@@ -1,0 +1,41 @@
+<?php
+// Anotações por tipo (Nota, Ligação, WhatsApp, Visita, Medição, E-mail) e histórico de etapas.
+declare(strict_types=1);
+
+final class AnotacaoRepository
+{
+    public static function criar(int $oportunidadeId, ?int $usuarioId, ?int $tipoId, string $texto, ?string $followupUtc): int
+    {
+        Db::q(
+            'INSERT INTO anotacoes (oportunidade_id, usuario_id, tipo_id, texto, proximo_followup_em, criado_em, atualizado_em) VALUES (?, ?, ?, ?, ?, ?, ?)',
+            [$oportunidadeId, $usuarioId, $tipoId, $texto, $followupUtc, agora_utc(), agora_utc()]
+        );
+        return Db::ultimoId();
+    }
+
+    /** Linha do tempo: anotações + mudanças de etapa, do mais novo para o mais antigo. */
+    public static function linhaDoTempo(int $oportunidadeId): array
+    {
+        return Db::todas(
+            "SELECT 'anotacao' AS item, a.id, a.criado_em, a.texto, a.proximo_followup_em, l.valor AS tipo, u.nome AS autor,
+                    NULL AS etapa_de, NULL AS etapa_para
+             FROM anotacoes a LEFT JOIN listas l ON l.id = a.tipo_id LEFT JOIN usuarios u ON u.id = a.usuario_id
+             WHERE a.oportunidade_id = ?
+             UNION ALL
+             SELECT 'etapa' AS item, h.id, h.criado_em, NULL, NULL, NULL, u.nome, ed.nome, ep.nome
+             FROM historico_etapas h LEFT JOIN usuarios u ON u.id = h.usuario_id
+             LEFT JOIN etapas ed ON ed.id = h.etapa_de JOIN etapas ep ON ep.id = h.etapa_para
+             WHERE h.oportunidade_id = ?
+             ORDER BY criado_em DESC, item, id DESC",
+            [$oportunidadeId, $oportunidadeId]
+        );
+    }
+
+    public static function registrarEtapa(int $oportunidadeId, ?int $de, int $para, ?int $usuarioId): void
+    {
+        Db::q(
+            'INSERT INTO historico_etapas (oportunidade_id, etapa_de, etapa_para, usuario_id, criado_em) VALUES (?, ?, ?, ?, ?)',
+            [$oportunidadeId, $de, $para, $usuarioId, agora_utc()]
+        );
+    }
+}

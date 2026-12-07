@@ -31,10 +31,31 @@ $r->get('/', [PaginaController::class, 'inicio']);
 $r->get('/conta/senha', [AuthController::class, 'senhaForm']);
 $r->post('/conta/senha', [AuthController::class, 'trocarSenha']);
 
+// Etapa 2: contatos, oportunidades, Kanban e leads
+$r->get('/contatos', [ContatosController::class, 'index']);
+$r->get('/contatos/novo', [ContatosController::class, 'novo']);
+$r->get('/contatos/buscar', [ContatosController::class, 'buscar']);
+$r->get('/contatos/{id}', [ContatosController::class, 'ver']);
+$r->post('/contatos/salvar', [ContatosController::class, 'salvar']);
+$r->post('/contatos/mesclar', [ContatosController::class, 'mesclar']);
+$r->post('/contatos/{id}/excluir-lgpd', [ContatosController::class, 'excluirLgpd']);
+$r->post('/oportunidades/criar', [OportunidadesController::class, 'criar']);
+$r->get('/oportunidades/{id}', [OportunidadesController::class, 'ficha']);
+$r->post('/oportunidades/{id}/dados', [OportunidadesController::class, 'salvarDados']);
+$r->post('/oportunidades/{id}/mover', [OportunidadesController::class, 'mover']);
+$r->post('/oportunidades/{id}/ambientes/salvar', [OportunidadesController::class, 'salvarAmbiente']);
+$r->post('/oportunidades/{id}/ambientes/apagar', [OportunidadesController::class, 'apagarAmbiente']);
+$r->post('/oportunidades/{id}/propostas/salvar', [OportunidadesController::class, 'salvarProposta']);
+$r->get('/oportunidades/{id}/propostas/{id}/arquivo', [OportunidadesController::class, 'arquivoProposta']);
+$r->post('/oportunidades/{id}/anotacoes', [OportunidadesController::class, 'anotar']);
+$r->get('/kanban', [KanbanController::class, 'index']);
+$r->get('/kanban/atualizacoes', [KanbanController::class, 'atualizacoes']);
+$r->get('/leads', [LeadsController::class, 'index']);
+$r->get('/leads/exportar', [LeadsController::class, 'csv']);
+$r->get('/leads/finalizados', [LeadsController::class, 'finalizados']);
+
 // Itens das etapas futuras: página "Em breve"
 $r->get('/conversas', fn() => PaginaController::emBreve('conversas', 'Conversas', 'Etapa 4 (WhatsApp)'));
-$r->get('/kanban', fn() => PaginaController::emBreve('kanban', 'Kanban', 'Etapa 2 (Contatos e funis)'));
-$r->get('/leads', fn() => PaginaController::emBreve('leads', 'Leads', 'Etapa 2 (Contatos e funis)'));
 $r->get('/tarefas', fn() => PaginaController::emBreve('tarefas', 'Tarefas', 'Etapa 3 (Tarefas e alertas)'));
 $r->get('/painel/trafego', fn() => PaginaController::emBreve('trafego', 'Painel de tráfego', 'Etapa 7 (Painéis)'));
 $r->get('/painel/atendimento', fn() => PaginaController::emBreve('atendimento', 'Painel de atendimento', 'Etapa 7 (Painéis)'));

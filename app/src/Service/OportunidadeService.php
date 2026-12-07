@@ -1,0 +1,379 @@
+<?php
+// Regras de negócio das oportunidades: criação sem duplicar contato, mudança de etapa e valores.
+// Nenhuma regra usa o NOME da etapa: só o tipo e os marcadores (exige_valor_orcamento, exige_motivo, marca_qualificado).
+declare(strict_types=1);
+
+final class OportunidadeService
+{
+    /**
+     * Cria oportunidade (modal rápido). Se o WhatsApp já existe com oportunidade aberta, não cria nada
+     * e devolve ['existe' => id]. Se o contato existe sem oportunidade aberta, cria nova no mesmo contato.
+     */
+    public static function criar(array $d, int $usuarioId): array
+    {
+        $whats = Telefone::normalizar((string) ($d['whatsapp'] ?? ''));
+        $erros = [];
+        if (($d['nome'] ?? '') === '') {
+            $erros[] = 'informe o nome';
+        }
+        if ($whats === null) {
+            $erros[] = 'informe um WhatsApp válido com DDD';
+        }
+        $funil = FunilRepository::buscar((int) ($d['funil_id'] ?? 0));
+        if (!$funil || (int) $funil['ativo'] !== 1) {
+            $erros[] = 'escolha o funil';
+        }
+        $linhaId = self::idDaLista($d['linha_principal_id'] ?? null, 'linha', true);
+        $origemId = self::idDaLista($d['origem_id'] ?? null, 'origem', true);
+        if (!$linhaId) {
+            $erros[] = 'escolha a linha principal';
+        }
+        if (!$origemId) {
+            $erros[] = 'escolha a origem';
+        }
+        if ($erros) {
+            throw new ErroValidacao('Confira: ' . implode(', ', $erros) . '.');
+        }
+        $prazo = (string) ($d['prazo_previsto'] ?? '');
+        if ($prazo !== '' && !Periodo::dataValida($prazo)) {
+            throw new ErroValidacao('Prazo previsto inválido.');
+        }
+
+        $contato = ContatoRepository::buscarPorWhatsapp($whats);
+        if ($contato) {
+            $aberta = OportunidadeRepository::abertaDoContato((int) $contato['id']);
+            if ($aberta) {
+                return ['existe' => (int) $aberta['id'], 'contato_id' => (int) $contato['id']];
+            }
+        }
+        $primeira = Db::linha("SELECT id FROM etapas WHERE funil_id = ? AND ativa = 1 AND tipo = 'aberta' ORDER BY ordem, id LIMIT 1", [(int) $funil['id']]);
+        if (!$primeira) {
+            throw new ErroValidacao('O funil escolhido não tem etapa aberta ativa.');
+        }
+
+        $id = Db::transacao(static function () use ($d, $contato, $whats, $funil, $primeira, $linhaId, $origemId, $prazo, $usuarioId): int {
+            if ($contato) {
+                $contatoId = (int) $contato['id'];
+                // Completa só o que está vazio no contato existente
+                $completar = [];
+                if (($d['cidade'] ?? '') !== '' && empty($contato['cidade'])) {
+                    $completar['cidade'] = $d['cidade'];
+                }
+                ContatoRepository::atualizar($contatoId, $completar);
+            } else {
+                $contatoId = ContatoRepository::criar([
+                    'nome' => $d['nome'],
+                    'whatsapp' => $whats,
+                    'whatsapp_variante' => Telefone::variante($whats),
+                    'cidade' => ($d['cidade'] ?? '') !== '' ? $d['cidade'] : null,
+                ]);
+            }
+            $id = OportunidadeRepository::criar([
+                'contato_id' => $contatoId,
+                'funil_id' => (int) $funil['id'],
+                'etapa_id' => (int) $primeira['id'],
+                'vendedor_id' => $usuarioId,
+                'linha_principal_id' => $linhaId,
+                'origem_id' => $origemId,
+                'tipo_produto_id' => self::idDaLista($d['tipo_produto_id'] ?? null, 'tipo_produto') ?? ($funil['tipo_produto_id'] !== null ? (int) $funil['tipo_produto_id'] : null),
+                'situacao_imovel_id' => self::idDaLista($d['situacao_imovel_id'] ?? null, 'situacao_imovel'),
+                'faixa_orcamento_id' => self::idDaLista($d['faixa_orcamento_id'] ?? null, 'faixa_orcamento'),
+                'prazo_previsto' => $prazo !== '' ? $prazo : null,
+            ]);
+            AnotacaoRepository::registrarEtapa($id, null, (int) $primeira['id'], $usuarioId);
+            if (($d['observacao'] ?? '') !== '') {
+                AnotacaoRepository::criar($id, $usuarioId, self::tipoAnotacaoNota(), (string) $d['observacao'], null);
+            }
+            return $id;
+        });
+        Auditoria::registrar('oportunidade_criada', 'oportunidades', $id, ['contato_existente' => (bool) $contato]);
+        $op = OportunidadeRepository::buscar($id);
+        Eventos::aoMudarEtapa($op, null, EtapaRepository::buscar((int) $primeira['id']));
+        return ['id' => $id, 'contato_id' => (int) $op['contato_id']];
+    }
+
+    /**
+     * Move a oportunidade para outra etapa do mesmo funil, aplicando as regras.
+     * $x = dados extras do modal: valor_orcamento, data_venda, valor_venda, venda_presencial,
+     *      motivo_id, motivo_obs, data_cancelamento.
+     * Lança ErroValidacao (com 'exige') quando falta algo.
+     */
+    public static function moverEtapa(int $oportunidadeId, int $etapaId, array $x, int $usuarioId): array
+    {
+        $op = OportunidadeRepository::buscar($oportunidadeId);
+        if (!$op) {
+            throw new ErroValidacao('Oportunidade não encontrada.');
+        }
+        $de = EtapaRepository::buscar((int) $op['etapa_id']);
+        $para = EtapaRepository::buscar($etapaId);
+        if (!$para || (int) $para['funil_id'] !== (int) $op['funil_id'] || (int) $para['ativa'] !== 1) {
+            throw new ErroValidacao('Etapa inválida para este funil.');
+        }
+        if ((int) $para['id'] === (int) $de['id']) {
+            return $op;
+        }
+
+        $mud = ['etapa_id' => (int) $para['id'], 'etapa_alterada_em' => agora_utc()];
+        $tipo = $para['tipo'];
+        $propostaNova = null;
+
+        // Saindo de venda (ganho/cancelado) para etapa que não é venda: desfaz os dados da venda
+        if (in_array($de['tipo'], ['ganho', 'cancelado'], true) && !in_array($tipo, ['ganho', 'cancelado'], true)) {
+            $mud += ['valor_venda' => null, 'data_venda' => null, 'venda_presencial' => 0, 'cancelado_em' => null, 'motivo_cancelamento_id' => null, 'motivo_obs' => null];
+        }
+        // Saindo de perdido/não qualificado (inclusive de um para o outro): limpa os motivos anteriores
+        if (in_array($de['tipo'], ['perdido', 'nao_qualificado'], true) && $tipo !== $de['tipo']) {
+            $mud += ['motivo_perda_id' => null, 'motivo_nao_qualificado_id' => null, 'motivo_obs' => null];
+            if ($de['tipo'] === 'nao_qualificado') {
+                $mud['qualificado'] = null;
+            }
+        }
+
+        // Etapa que exige valor do orçamento: cria a próxima versão de proposta como enviada
+        if ((int) $para['exige_valor_orcamento'] === 1) {
+            $valor = self::valor($x['valor_orcamento'] ?? $op['valor_orcamento']);
+            if ($valor === null || (float) $valor <= 0) {
+                throw new ErroValidacao('Informe o valor do orçamento.', ['valor_orcamento']);
+            }
+            $mud['valor_orcamento'] = $valor;
+            if ($op['valor_orcamento'] === null || (float) $op['valor_orcamento'] !== (float) $valor) {
+                $propostaNova = $valor;
+                $mud['orcamento_enviado_em'] = agora_utc();
+            }
+        }
+
+        switch ($tipo) {
+            case 'ganho':
+                $data = (string) ($x['data_venda'] ?? '');
+                if (!Periodo::dataValida($data) || $data > Periodo::hojeLocal()) {
+                    throw new ErroValidacao('Informe a data da venda (até hoje).', ['data_venda', 'valor_venda']);
+                }
+                $somaAmb = AmbienteRepository::soma($oportunidadeId);
+                $valorVenda = $somaAmb ?? self::valor($x['valor_venda'] ?? null);
+                if ($valorVenda === null || (float) $valorVenda <= 0) {
+                    throw new ErroValidacao('Informe o valor da venda.', ['data_venda', 'valor_venda']);
+                }
+                $mud += ['data_venda' => $data, 'valor_venda' => $valorVenda, 'fechado_em' => agora_utc(), 'cancelado_em' => null, 'motivo_cancelamento_id' => null];
+                $mud['venda_presencial'] = !empty($x['venda_presencial']) ? 1 : 0;
+                break;
+            case 'perdido':
+                $mud['motivo_perda_id'] = self::motivoObrigatorio($x, 'motivo_perda');
+                $mud['motivo_obs'] = self::obsSeOutro($x, (int) $mud['motivo_perda_id']);
+                $mud['fechado_em'] = agora_utc();
+                break;
+            case 'nao_qualificado':
+                $mud['motivo_nao_qualificado_id'] = self::motivoObrigatorio($x, 'motivo_nao_qualificado');
+                $mud['motivo_obs'] = self::obsSeOutro($x, (int) $mud['motivo_nao_qualificado_id']);
+                $mud['qualificado'] = 0;
+                $mud['fechado_em'] = agora_utc();
+                break;
+            case 'cancelado':
+                if ($de['tipo'] !== 'ganho') {
+                    throw new ErroValidacao('Só uma venda fechada pode ir para cancelada.');
+                }
+                $data = (string) ($x['data_cancelamento'] ?? '');
+                if (!Periodo::dataValida($data) || $data > Periodo::hojeLocal() || ($op['data_venda'] && $data < $op['data_venda'])) {
+                    throw new ErroValidacao('Informe a data do cancelamento (entre a data da venda e hoje).', ['data_cancelamento', 'motivo_id']);
+                }
+                $mud['motivo_cancelamento_id'] = self::motivoObrigatorio($x, 'motivo_cancelamento', ['data_cancelamento', 'motivo_id']);
+                $mud['motivo_obs'] = self::obsSeOutro($x, (int) $mud['motivo_cancelamento_id'], ['data_cancelamento', 'motivo_id']);
+                // Guarda o dia local ao meio-dia em UTC, para não mudar de dia na conversão
+                $mud['cancelado_em'] = (new DateTimeImmutable($data . ' 12:00:00', fuso_exibicao()))->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d H:i:s');
+                break;
+            default: // aberta
+                $mud['fechado_em'] = null;
+                if ((int) $para['exige_motivo'] === 1) {
+                    $obs = trim((string) ($x['motivo_obs'] ?? ''));
+                    if ($obs === '') {
+                        throw new ErroValidacao('Esta etapa exige um motivo.', ['motivo_obs']);
+                    }
+                    $mud['motivo_obs'] = mb_substr($obs, 0, 255);
+                }
+        }
+
+        // Qualificado: etapa com marcador ou qualquer etapa de ordem maior (aberta ou ganho), nos dois funis
+        if (in_array($tipo, ['aberta', 'ganho'], true) && self::etapaQualifica($para)) {
+            $mud['qualificado'] = 1;
+        }
+
+        $antes = array_intersect_key($op, $mud);
+        Db::transacao(static function () use ($oportunidadeId, $mud, $de, $para, $usuarioId, $propostaNova): void {
+            OportunidadeRepository::atualizar($oportunidadeId, $mud);
+            AnotacaoRepository::registrarEtapa($oportunidadeId, (int) $de['id'], (int) $para['id'], $usuarioId);
+            if ($propostaNova !== null) {
+                $versao = PropostaRepository::proximaVersao($oportunidadeId);
+                PropostaRepository::criar([
+                    'oportunidade_id' => $oportunidadeId, 'versao' => $versao, 'valor' => $propostaNova, 'desconto' => '0.00',
+                    'valor_final' => $propostaNova, 'enviada_em' => agora_utc(), 'status' => 'enviada',
+                ]);
+                PropostaRepository::substituirAnteriores($oportunidadeId, $versao);
+            }
+        });
+        Auditoria::registrar('etapa_alterada', 'oportunidades', $oportunidadeId, ['de' => (int) $de['id'], 'para' => (int) $para['id'], 'antes' => self::semDadosPessoais($antes)]);
+        $nova = OportunidadeRepository::buscar($oportunidadeId);
+        Eventos::aoMudarEtapa($nova, $de, $para);
+        return $nova;
+    }
+
+    /** Salva os campos editáveis da ficha (aba Dados). */
+    public static function salvarDados(int $oportunidadeId, array $d): void
+    {
+        $op = OportunidadeRepository::buscar($oportunidadeId);
+        if (!$op) {
+            throw new ErroValidacao('Oportunidade não encontrada.');
+        }
+        $prazo = trim((string) ($d['prazo_previsto'] ?? ''));
+        if ($prazo !== '' && !Periodo::dataValida($prazo)) {
+            throw new ErroValidacao('Prazo previsto inválido.');
+        }
+        $linha = self::idDaLista($d['linha_principal_id'] ?? null, 'linha');
+        $origem = self::idDaLista($d['origem_id'] ?? null, 'origem');
+        if (!$linha || !$origem) {
+            throw new ErroValidacao('Linha principal e origem são obrigatórias.');
+        }
+        $mud = [
+            'titulo' => self::texto($d['titulo'] ?? '', 150),
+            'linha_principal_id' => $linha,
+            'origem_id' => $origem,
+            'tipo_produto_id' => self::idDaLista($d['tipo_produto_id'] ?? null, 'tipo_produto'),
+            'situacao_imovel_id' => self::idDaLista($d['situacao_imovel_id'] ?? null, 'situacao_imovel'),
+            'faixa_orcamento_id' => self::idDaLista($d['faixa_orcamento_id'] ?? null, 'faixa_orcamento'),
+            'prazo_previsto' => $prazo !== '' ? $prazo : null,
+            'arquiteto_parceiro' => self::texto($d['arquiteto_parceiro'] ?? '', 150),
+            'concorrentes' => self::texto($d['concorrentes'] ?? '', 255),
+            'is_teste' => !empty($d['is_teste']) ? 1 : 0,
+        ];
+        // Qualificado manual (null = não avaliado). Não muda dentro de etapa "não qualificado".
+        if (array_key_exists('qualificado', $d) && $op['etapa_tipo'] !== 'nao_qualificado') {
+            $q = (string) $d['qualificado'];
+            $mud['qualificado'] = $q === '1' ? 1 : ($q === '0' ? 0 : null);
+        }
+        OportunidadeRepository::atualizar($oportunidadeId, $mud);
+        Auditoria::registrar('oportunidade_editada', 'oportunidades', $oportunidadeId, ['campos' => array_keys($mud)]);
+    }
+
+    /** Recalcula o valor da venda pela soma dos ambientes (quando a oportunidade está ganha). */
+    public static function recalcularVenda(int $oportunidadeId): void
+    {
+        $op = OportunidadeRepository::buscar($oportunidadeId);
+        if ($op && $op['etapa_tipo'] === 'ganho') {
+            $soma = AmbienteRepository::soma($oportunidadeId);
+            if ($soma !== null && (float) $soma > 0) {
+                OportunidadeRepository::atualizar($oportunidadeId, ['valor_venda' => $soma]);
+            }
+        }
+    }
+
+    /** Depois de criar/alterar proposta: valor_orcamento = valor final da última versão enviada. */
+    public static function sincronizarOrcamento(int $oportunidadeId): void
+    {
+        $ultima = PropostaRepository::ultimaEnviada($oportunidadeId);
+        if ($ultima) {
+            OportunidadeRepository::atualizar($oportunidadeId, [
+                'valor_orcamento' => $ultima['valor_final'],
+                'orcamento_enviado_em' => $ultima['enviada_em'],
+            ]);
+        }
+    }
+
+    /** Sugestão de funil pela linha: Cama → funil do tipo de produto Série; demais → Planejado. */
+    public static function funilSugeridoPorLinha(): array
+    {
+        $mapa = [];
+        $funis = Db::todas(
+            "SELECT f.id, l.valor AS tipo FROM funis f LEFT JOIN listas l ON l.id = f.tipo_produto_id WHERE f.ativo = 1 ORDER BY f.ordem"
+        );
+        $porTipo = [];
+        foreach ($funis as $f) {
+            $porTipo[(string) $f['tipo']] ??= (int) $f['id'];
+        }
+        foreach (ListaRepository::doTipo('linha', true) as $l) {
+            $tipo = mb_strtolower($l['valor']) === 'cama' ? 'Série' : 'Planejado';
+            $mapa[(int) $l['id']] = $porTipo[$tipo] ?? ($funis[0]['id'] ?? null);
+        }
+        return $mapa;
+    }
+
+    // ---------------- Apoio ----------------
+
+    /** A etapa marca qualificado? (marcador, ou ordem igual/maior que a 1ª etapa com marcador no funil) */
+    public static function etapaQualifica(array $etapa): bool
+    {
+        if ((int) $etapa['marca_qualificado'] === 1) {
+            return true;
+        }
+        $ordemQual = Db::valor('SELECT MIN(ordem) FROM etapas WHERE funil_id = ? AND marca_qualificado = 1', [(int) $etapa['funil_id']]);
+        return $ordemQual !== null && (int) $etapa['ordem'] > (int) $ordemQual;
+    }
+
+    public static function idDaLista(mixed $id, string $tipo, bool $soAtivos = false): ?int
+    {
+        if ($id === null || $id === '' || !ctype_digit((string) $id)) {
+            return null;
+        }
+        $item = ListaRepository::buscar((int) $id);
+        if (!$item || $item['tipo'] !== $tipo || ($soAtivos && (int) $item['ativo'] !== 1)) {
+            return null;
+        }
+        return (int) $id;
+    }
+
+    /** Converte "1.234,56" ou "1234.56" em "1234.56" (ou null). */
+    public static function valor(mixed $v): ?string
+    {
+        if ($v === null || $v === '') {
+            return null;
+        }
+        $s = trim((string) $v);
+        $s = preg_replace('/^R\$\s*/u', '', $s) ?? $s;
+        if (str_contains($s, ',')) {
+            $s = str_replace(['.', ','], ['', '.'], $s);
+        } elseif (preg_match('/^\d{1,3}(\.\d{3})+$/', $s)) {
+            $s = str_replace('.', '', $s); // "1.000" é mil no Brasil
+        }
+        $s = preg_replace('/[^\d.\-]/', '', $s) ?? '';
+        if (!is_numeric($s) || (float) $s < 0 || (float) $s > 9999999999.99) {
+            return null;
+        }
+        return number_format((float) $s, 2, '.', '');
+    }
+
+    private static function motivoObrigatorio(array $x, string $tipoLista, array $exige = ['motivo_id']): int
+    {
+        $id = self::idDaLista($x['motivo_id'] ?? null, $tipoLista, true);
+        if (!$id) {
+            throw new ErroValidacao('Escolha o motivo.', $exige);
+        }
+        return $id;
+    }
+
+    /** Motivo "Outro" exige texto. */
+    private static function obsSeOutro(array $x, int $motivoId, array $exige = ['motivo_id', 'motivo_obs']): ?string
+    {
+        $obs = trim((string) ($x['motivo_obs'] ?? ''));
+        $item = ListaRepository::buscar($motivoId);
+        if ($item && mb_strtolower($item['valor']) === 'outro' && $obs === '') {
+            throw new ErroValidacao('Descreva o motivo (opção "Outro").', array_merge($exige, ['motivo_obs']));
+        }
+        return $obs !== '' ? mb_substr($obs, 0, 255) : null;
+    }
+
+    private static function texto(mixed $v, int $max): ?string
+    {
+        $s = trim((string) $v);
+        return $s === '' ? null : mb_substr($s, 0, $max);
+    }
+
+    private static function tipoAnotacaoNota(): ?int
+    {
+        $id = Db::valor("SELECT id FROM listas WHERE tipo = 'tipo_anotacao' AND ativo = 1 ORDER BY ordem LIMIT 1");
+        return $id === null ? null : (int) $id;
+    }
+
+    /** Auditoria guarda só valores, nunca nome/telefone. */
+    private static function semDadosPessoais(array $a): array
+    {
+        unset($a['motivo_obs']);
+        return $a;
+    }
+}

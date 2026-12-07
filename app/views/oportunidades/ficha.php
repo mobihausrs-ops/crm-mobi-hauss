@@ -1,0 +1,281 @@
+<?php
+// Ficha da oportunidade (painel lateral do Kanban e página inteira).
+$id = (int) $op['id'];
+$base = url('/oportunidades/' . $id);
+$etapaAtual = null;
+foreach ($etapas as $e) {
+    if ((int) $e['id'] === (int) $op['etapa_id']) {
+        $etapaAtual = $e;
+    }
+}
+$somaAmb = AmbienteRepository::soma($id);
+$suf = 'f' . $id; // sufixo para IDs únicos na página
+?>
+<div class="ficha" data-ficha="<?= $id ?>" data-titulo="<?= h($contato['nome']) ?>">
+  <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+    <div class="flex-grow-1">
+      <div class="h5 mb-0"><?= h($contato['nome']) ?></div>
+      <div class="small text-body-secondary"><?= h(Telefone::formatar($contato['whatsapp'])) ?> · <?= h($op['funil_nome']) ?> · criado em <?= h(data_br($op['criado_em'], 'd/m/Y')) ?></div>
+    </div>
+    <a class="btn btn-success" href="<?= h(Telefone::linkWhatsapp($contato['whatsapp'])) ?>" target="_blank" rel="noopener"><i class="bi bi-whatsapp" aria-hidden="true"></i> Abrir no WhatsApp</a>
+  </div>
+
+  <div class="d-flex flex-wrap align-items-end gap-2 mb-3">
+    <div class="flex-grow-1">
+      <label class="form-label small mb-1" for="etapa<?= $suf ?>">Etapa</label>
+      <select class="form-select" id="etapa<?= $suf ?>" data-ficha-mover="<?= $id ?>" data-etapa-atual="<?= (int) $op['etapa_id'] ?>" data-orcamento="<?= h((string) $op['valor_orcamento']) ?>">
+        <?php foreach ($etapas as $e): ?>
+        <option value="<?= (int) $e['id'] ?>"<?= (int) $e['id'] === (int) $op['etapa_id'] ? ' selected' : '' ?>
+          data-etapa='<?= h(json_encode(['id' => (int) $e['id'], 'nome' => $e['nome'], 'tipo' => $e['tipo'], 'orc' => (int) $e['exige_valor_orcamento'], 'mot' => (int) $e['exige_motivo']], JSON_UNESCAPED_UNICODE)) ?>'><?= h($e['nome']) ?></option>
+        <?php endforeach; ?>
+      </select>
+    </div>
+    <div class="small text-body-secondary pb-2">
+      <?= $op['etapa_alterada_em'] ? 'na etapa ' . h(Tempo::ha($op['etapa_alterada_em'])) : '' ?>
+    </div>
+  </div>
+  <?php if ($op['etapa_tipo'] === 'ganho' || $op['etapa_tipo'] === 'cancelado'): ?>
+  <div class="alert <?= $op['etapa_tipo'] === 'ganho' ? 'alert-success' : 'alert-secondary' ?> py-2">
+    Venda de <?= h(moeda($op['valor_venda'])) ?> em <?= h($op['data_venda'] ? date('d/m/Y', strtotime($op['data_venda'])) : '') ?><?= (int) $op['venda_presencial'] ? ' (presencial)' : '' ?>.
+    <?php if ($op['etapa_tipo'] === 'cancelado'): ?> Cancelada em <?= h(data_br($op['cancelado_em'], 'd/m/Y')) ?>.<?php endif; ?>
+  </div>
+  <?php elseif (in_array($op['etapa_tipo'], ['perdido', 'nao_qualificado'], true)): ?>
+  <div class="alert alert-secondary py-2">
+    Motivo: <?= h((string) Db::valor('SELECT valor FROM listas WHERE id = ?', [(int) ($op['motivo_perda_id'] ?? $op['motivo_nao_qualificado_id'] ?? 0)])) ?><?= $op['motivo_obs'] ? ' · ' . h($op['motivo_obs']) : '' ?>
+  </div>
+  <?php endif; ?>
+
+  <ul class="nav nav-tabs abas-rolaveis" role="tablist">
+    <li class="nav-item" role="presentation"><button class="nav-link active" id="tDados<?= $suf ?>" data-bs-toggle="tab" data-bs-target="#pDados<?= $suf ?>" type="button" role="tab" aria-controls="pDados<?= $suf ?>" aria-selected="true">Dados</button></li>
+    <li class="nav-item" role="presentation"><button class="nav-link" id="tTempo<?= $suf ?>" data-bs-toggle="tab" data-bs-target="#pTempo<?= $suf ?>" type="button" role="tab" aria-controls="pTempo<?= $suf ?>" aria-selected="false">Linha do tempo</button></li>
+    <li class="nav-item" role="presentation"><button class="nav-link" id="tTarefas<?= $suf ?>" data-bs-toggle="tab" data-bs-target="#pTarefas<?= $suf ?>" type="button" role="tab" aria-controls="pTarefas<?= $suf ?>" aria-selected="false">Tarefas</button></li>
+    <li class="nav-item" role="presentation"><button class="nav-link" id="tConversa<?= $suf ?>" data-bs-toggle="tab" data-bs-target="#pConversa<?= $suf ?>" type="button" role="tab" aria-controls="pConversa<?= $suf ?>" aria-selected="false">Conversa</button></li>
+  </ul>
+
+  <div class="tab-content pt-3">
+    <!-- DADOS -->
+    <div class="tab-pane fade show active" id="pDados<?= $suf ?>" role="tabpanel" aria-labelledby="tDados<?= $suf ?>" tabindex="0">
+      <form method="post" action="<?= h($base . '/dados') ?>" data-ajax class="mb-4">
+        <?= Csrf::campo() ?>
+        <input type="hidden" name="_marcadores" value="1">
+        <div class="row g-2">
+          <div class="col-12">
+            <label class="form-label" for="titulo<?= $suf ?>">Título (opcional)</label>
+            <input class="form-control" id="titulo<?= $suf ?>" name="titulo" maxlength="150" value="<?= h($op['titulo']) ?>">
+          </div>
+          <?php foreach ([
+              ['linha_principal_id', 'Linha principal', 'linha', null],
+              ['origem_id', 'Origem', 'origem', null],
+              ['tipo_produto_id', 'Tipo de produto', 'tipo_produto', 'Não informado'],
+              ['situacao_imovel_id', 'Situação do imóvel', 'situacao_imovel', 'Não informado'],
+              ['faixa_orcamento_id', 'Faixa de orçamento', 'faixa_orcamento', 'Não informado'],
+          ] as [$campo, $rotulo, $lista, $vazio]): ?>
+          <div class="col-12 col-sm-6">
+            <label class="form-label" for="<?= $campo . $suf ?>"><?= h($rotulo) ?></label>
+            <select class="form-select" id="<?= $campo . $suf ?>" name="<?= $campo ?>"><?php View::partial('opcoes', ['itens' => $listas[$lista], 'sel' => (string) $op[$campo], 'vazio' => $vazio]); ?></select>
+          </div>
+          <?php endforeach; ?>
+          <div class="col-12 col-sm-6">
+            <label class="form-label" for="prazo<?= $suf ?>">Prazo previsto</label>
+            <input type="date" class="form-control" id="prazo<?= $suf ?>" name="prazo_previsto" value="<?= h($op['prazo_previsto']) ?>">
+          </div>
+          <div class="col-12 col-sm-6">
+            <label class="form-label" for="qual<?= $suf ?>">Qualificado</label>
+            <select class="form-select" id="qual<?= $suf ?>" name="qualificado"<?= $op['etapa_tipo'] === 'nao_qualificado' ? ' disabled' : '' ?>>
+              <option value=""<?= $op['qualificado'] === null ? ' selected' : '' ?>>Não avaliado</option>
+              <option value="1"<?= $op['qualificado'] !== null && (int) $op['qualificado'] === 1 ? ' selected' : '' ?>>Sim</option>
+              <option value="0"<?= $op['qualificado'] !== null && (int) $op['qualificado'] === 0 ? ' selected' : '' ?>>Não</option>
+            </select>
+          </div>
+          <div class="col-12 col-sm-6">
+            <label class="form-label" for="arq<?= $suf ?>">Arquiteto parceiro</label>
+            <input class="form-control" id="arq<?= $suf ?>" name="arquiteto_parceiro" maxlength="150" value="<?= h($op['arquiteto_parceiro']) ?>">
+          </div>
+          <div class="col-12">
+            <label class="form-label" for="conc<?= $suf ?>">Concorrentes</label>
+            <input class="form-control" id="conc<?= $suf ?>" name="concorrentes" maxlength="255" value="<?= h($op['concorrentes']) ?>">
+          </div>
+          <div class="col-12 col-sm-6">
+            <div class="form-check form-switch">
+              <input class="form-check-input" type="checkbox" role="switch" id="teste<?= $suf ?>" name="is_teste" value="1"<?= (int) $op['is_teste'] ? ' checked' : '' ?>>
+              <label class="form-check-label" for="teste<?= $suf ?>">Lead teste</label>
+            </div>
+          </div>
+          <div class="col-12 col-sm-6">
+            <div class="form-check form-switch">
+              <input class="form-check-input" type="checkbox" role="switch" id="rec<?= $suf ?>" name="cliente_recorrente" value="1"<?= (int) $contato['cliente_recorrente'] ? ' checked' : '' ?>>
+              <label class="form-check-label" for="rec<?= $suf ?>">Cliente recorrente</label>
+            </div>
+          </div>
+        </div>
+        <div class="d-flex flex-wrap gap-2 mt-2">
+          <button class="btn btn-primary" type="submit">Salvar dados</button>
+          <a class="btn btn-outline-secondary" href="<?= h(url('/contatos/' . (int) $contato['id'])) ?>">Contato e endereço</a>
+        </div>
+      </form>
+
+      <!-- Ambientes -->
+      <section class="mb-4" aria-labelledby="amb<?= $suf ?>">
+        <h3 class="h6" id="amb<?= $suf ?>">Ambientes <?= $somaAmb !== null ? '<span class="text-body-secondary fw-normal">· soma ' . h(moeda($somaAmb)) . '</span>' : '' ?></h3>
+        <?php foreach ($ambientes as $a): ?>
+        <form method="post" action="<?= h($base . '/ambientes/salvar') ?>" data-ajax class="row g-2 align-items-end mb-2 linha-ambiente">
+          <?= Csrf::campo() ?>
+          <input type="hidden" name="ambiente_id" value="<?= (int) $a['id'] ?>">
+          <div class="col-12 col-sm-4">
+            <label class="form-label small mb-1" for="aLinha<?= (int) $a['id'] ?>">Linha</label>
+            <select class="form-select" id="aLinha<?= (int) $a['id'] ?>" name="linha_id"><?php View::partial('opcoes', ['itens' => $listas['linha'], 'sel' => (string) $a['linha_id'], 'vazio' => '—']); ?></select>
+          </div>
+          <div class="col-7 col-sm-4">
+            <label class="form-label small mb-1" for="aDesc<?= (int) $a['id'] ?>">Descrição</label>
+            <input class="form-control" id="aDesc<?= (int) $a['id'] ?>" name="descricao" maxlength="255" value="<?= h($a['descricao']) ?>">
+          </div>
+          <div class="col-5 col-sm-2">
+            <label class="form-label small mb-1" for="aValor<?= (int) $a['id'] ?>">Valor</label>
+            <input class="form-control" id="aValor<?= (int) $a['id'] ?>" name="valor" inputmode="decimal" maxlength="20" value="<?= $a['valor'] !== null ? h(number_format((float) $a['valor'], 2, ',', '.')) : '' ?>">
+          </div>
+          <div class="col-12 col-sm-2 d-flex gap-1">
+            <button class="btn btn-outline-primary flex-grow-1" type="submit" aria-label="Salvar ambiente"><i class="bi bi-check-lg" aria-hidden="true"></i></button>
+            <button class="btn btn-outline-danger" type="submit" formaction="<?= h($base . '/ambientes/apagar') ?>" data-confirmar="Remover este ambiente?" aria-label="Remover ambiente"><i class="bi bi-trash" aria-hidden="true"></i></button>
+          </div>
+        </form>
+        <?php endforeach; ?>
+        <form method="post" action="<?= h($base . '/ambientes/salvar') ?>" data-ajax class="row g-2 align-items-end">
+          <?= Csrf::campo() ?>
+          <div class="col-12 col-sm-4">
+            <label class="form-label small mb-1" for="aLinhaNova<?= $suf ?>">Linha</label>
+            <select class="form-select" id="aLinhaNova<?= $suf ?>" name="linha_id"><?php View::partial('opcoes', ['itens' => $listas['linha'], 'sel' => '', 'vazio' => 'Escolha']); ?></select>
+          </div>
+          <div class="col-7 col-sm-4">
+            <label class="form-label small mb-1" for="aDescNova<?= $suf ?>">Descrição</label>
+            <input class="form-control" id="aDescNova<?= $suf ?>" name="descricao" maxlength="255">
+          </div>
+          <div class="col-5 col-sm-2">
+            <label class="form-label small mb-1" for="aValorNovo<?= $suf ?>">Valor</label>
+            <input class="form-control" id="aValorNovo<?= $suf ?>" name="valor" inputmode="decimal" maxlength="20" placeholder="0,00">
+          </div>
+          <div class="col-12 col-sm-2">
+            <button class="btn btn-outline-primary w-100" type="submit">Adicionar</button>
+          </div>
+        </form>
+      </section>
+
+      <!-- Propostas -->
+      <section class="mb-4" aria-labelledby="prop<?= $suf ?>">
+        <h3 class="h6" id="prop<?= $suf ?>">Propostas <span class="text-body-secondary fw-normal">· orçamento atual <?= h(moeda($op['valor_orcamento'])) ?></span></h3>
+        <?php if ($propostas): ?>
+        <ul class="list-group mb-2">
+          <?php foreach ($propostas as $p): ?>
+          <li class="list-group-item small d-flex flex-wrap gap-2 align-items-center">
+            <span class="fw-semibold">v<?= (int) $p['versao'] ?></span>
+            <span class="badge text-bg-light border"><?= h(ucfirst($p['status'])) ?></span>
+            <span><?= h(moeda($p['valor_final'])) ?><?= (float) $p['desconto'] > 0 ? ' (desconto ' . h(moeda($p['desconto'])) . ')' : '' ?></span>
+            <span class="text-body-secondary"><?= $p['enviada_em'] ? 'enviada ' . h(data_br($p['enviada_em'], 'd/m/Y')) : 'não enviada' ?><?= $p['valida_ate'] ? ' · válida até ' . h(date('d/m/Y', strtotime($p['valida_ate']))) : '' ?></span>
+            <?php if ($p['arquivo']): ?><a class="ms-auto link-alvo" href="<?= h($base . '/propostas/' . (int) $p['id'] . '/arquivo') ?>" target="_blank" rel="noopener"><i class="bi bi-file-earmark-pdf" aria-hidden="true"></i> PDF</a><?php endif; ?>
+          </li>
+          <?php endforeach; ?>
+        </ul>
+        <?php endif; ?>
+        <details>
+          <summary class="link-alvo">Nova versão da proposta</summary>
+          <form method="post" action="<?= h($base . '/propostas/salvar') ?>" data-ajax enctype="multipart/form-data" class="row g-2 mt-1">
+            <?= Csrf::campo() ?>
+            <div class="col-6 col-sm-3">
+              <label class="form-label small mb-1" for="pValor<?= $suf ?>">Valor</label>
+              <input class="form-control" id="pValor<?= $suf ?>" name="valor" inputmode="decimal" maxlength="20" required placeholder="0,00">
+            </div>
+            <div class="col-6 col-sm-3">
+              <label class="form-label small mb-1" for="pDesc<?= $suf ?>">Desconto</label>
+              <input class="form-control" id="pDesc<?= $suf ?>" name="desconto" inputmode="decimal" maxlength="20" placeholder="0,00">
+            </div>
+            <div class="col-6 col-sm-3">
+              <label class="form-label small mb-1" for="pVal<?= $suf ?>">Válida até</label>
+              <input type="date" class="form-control" id="pVal<?= $suf ?>" name="valida_ate">
+            </div>
+            <div class="col-6 col-sm-3">
+              <label class="form-label small mb-1" for="pStatus<?= $suf ?>">Situação</label>
+              <select class="form-select" id="pStatus<?= $suf ?>" name="status">
+                <option value="enviada">Enviada</option>
+                <option value="rascunho">Rascunho</option>
+                <option value="aceita">Aceita</option>
+                <option value="recusada">Recusada</option>
+              </select>
+            </div>
+            <div class="col-12">
+              <label class="form-label small mb-1" for="pArq<?= $suf ?>">Arquivo PDF (até 10 MB)</label>
+              <input type="file" class="form-control" id="pArq<?= $suf ?>" name="arquivo" accept="application/pdf,.pdf">
+            </div>
+            <div class="col-12">
+              <label class="form-label small mb-1" for="pObs<?= $suf ?>">Observação</label>
+              <input class="form-control" id="pObs<?= $suf ?>" name="observacao" maxlength="2000">
+            </div>
+            <div class="col-12"><button class="btn btn-outline-primary" type="submit">Salvar proposta</button></div>
+          </form>
+        </details>
+      </section>
+
+      <!-- Origem do anúncio -->
+      <section aria-labelledby="orig<?= $suf ?>">
+        <h3 class="h6" id="orig<?= $suf ?>">Origem do anúncio</h3>
+        <?php if ($origemAnuncio || $op['ctwa_clid']): ?>
+        <dl class="row small mb-0">
+          <dt class="col-5">Campanha</dt><dd class="col-7"><?= h($origemAnuncio['campanha'] ?? '') ?: h($op['campanha_id'] ?? '—') ?></dd>
+          <dt class="col-5">Conjunto</dt><dd class="col-7"><?= h($origemAnuncio['conjunto'] ?? '') ?: h($op['conjunto_id'] ?? '—') ?></dd>
+          <dt class="col-5">Anúncio</dt><dd class="col-7"><?= h($origemAnuncio['anuncio'] ?? '') ?: h($op['anuncio_id'] ?? '—') ?></dd>
+          <dt class="col-5">Atribuição</dt><dd class="col-7"><?= h($op['atribuicao_tipo']) ?></dd>
+        </dl>
+        <?php else: ?>
+        <p class="small text-body-secondary mb-0">Sem anúncio vinculado. A captura automática entra na Etapa 4 (WhatsApp).</p>
+        <?php endif; ?>
+      </section>
+    </div>
+
+    <!-- LINHA DO TEMPO -->
+    <div class="tab-pane fade" id="pTempo<?= $suf ?>" role="tabpanel" aria-labelledby="tTempo<?= $suf ?>" tabindex="0">
+      <form method="post" action="<?= h($base . '/anotacoes') ?>" data-ajax class="card card-body mb-3">
+        <?= Csrf::campo() ?>
+        <div class="row g-2">
+          <div class="col-12 col-sm-5">
+            <label class="form-label small mb-1" for="anTipo<?= $suf ?>">Tipo</label>
+            <select class="form-select" id="anTipo<?= $suf ?>" name="tipo_id"><?php View::partial('opcoes', ['itens' => $listas['tipo_anotacao'], 'sel' => '', 'vazio' => null]); ?></select>
+          </div>
+          <div class="col-12 col-sm-7">
+            <label class="form-label small mb-1" for="anFollow<?= $suf ?>">Próximo follow-up (opcional)</label>
+            <input type="datetime-local" class="form-control" id="anFollow<?= $suf ?>" name="proximo_followup">
+          </div>
+          <div class="col-12">
+            <label class="form-label small mb-1" for="anTexto<?= $suf ?>">Anotação</label>
+            <textarea class="form-control" id="anTexto<?= $suf ?>" name="texto" rows="2" maxlength="5000" required></textarea>
+          </div>
+          <div class="col-12"><button class="btn btn-primary" type="submit">Registrar</button></div>
+        </div>
+      </form>
+      <?php if (!$linhaDoTempo): ?>
+      <p class="text-body-secondary">Nada registrado ainda.</p>
+      <?php else: ?>
+      <ol class="list-unstyled linha-tempo">
+        <?php foreach ($linhaDoTempo as $t): ?>
+        <li class="mb-3">
+          <?php if ($t['item'] === 'etapa'): ?>
+          <div class="small"><i class="bi bi-arrow-right-circle text-primary" aria-hidden="true"></i>
+            <?= $t['etapa_de'] ? 'De <strong>' . h($t['etapa_de']) . '</strong> para ' : 'Entrou em ' ?><strong><?= h($t['etapa_para']) ?></strong>
+          </div>
+          <?php else: ?>
+          <div class="small"><span class="badge text-bg-light border"><?= h($t['tipo'] ?? 'Nota') ?></span></div>
+          <div class="texto-anotacao"><?= nl2br(h($t['texto'])) ?></div>
+          <?php if ($t['proximo_followup_em']): ?><div class="small text-primary"><i class="bi bi-alarm" aria-hidden="true"></i> Próximo follow-up: <?= h(data_br($t['proximo_followup_em'])) ?></div><?php endif; ?>
+          <?php endif; ?>
+          <div class="small text-body-secondary"><?= h($t['autor'] ?? 'Sistema') ?> · <span title="<?= h(data_br($t['criado_em'])) ?>"><?= h(Tempo::ha($t['criado_em'])) ?></span></div>
+        </li>
+        <?php endforeach; ?>
+      </ol>
+      <?php endif; ?>
+    </div>
+
+    <div class="tab-pane fade" id="pTarefas<?= $suf ?>" role="tabpanel" aria-labelledby="tTarefas<?= $suf ?>" tabindex="0">
+      <p class="text-body-secondary">As tarefas entram na Etapa 3 (tarefas e alertas).</p>
+    </div>
+    <div class="tab-pane fade" id="pConversa<?= $suf ?>" role="tabpanel" aria-labelledby="tConversa<?= $suf ?>" tabindex="0">
+      <p class="text-body-secondary">A conversa do WhatsApp entra na Etapa 4. Por enquanto use "Abrir no WhatsApp".</p>
+    </div>
+  </div>
+</div>

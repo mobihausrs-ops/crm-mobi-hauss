@@ -1,0 +1,702 @@
+/* CRM Mobi Hauss - contatos, nova oportunidade, Kanban e ficha (sem build, sem dependências além do Bootstrap e SortableJS). */
+(function () {
+  'use strict';
+
+  var BASE = document.body.getAttribute('data-base') || '';
+  function csrf() { return (document.querySelector('input[name="_csrf"]') || {}).value || ''; }
+
+  // ---------------------------------------------------------------- apoio
+  var fmtMoeda = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
+  function moeda(v) { return v === null || v === undefined || v === '' ? '—' : fmtMoeda.format(Number(v)); }
+  function valorBr(v) {
+    if (v === null || v === undefined || v === '') { return ''; }
+    return Number(v).toLocaleString('pt-BR', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  }
+  function hojeLocal() {
+    var d = new Date();
+    return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+  }
+  function lerJson(r) {
+    return r.json().catch(function () { return { ok: false, erro: 'Resposta inesperada do servidor (' + r.status + ').' }; })
+      .then(function (j) { j.status = r.status; return j; });
+  }
+  function postJson(url, corpo) {
+    return fetch(url, {
+      method: 'POST', credentials: 'same-origin',
+      headers: { 'Content-Type': 'application/json', 'Accept': 'application/json', 'X-CSRF-Token': csrf() },
+      body: JSON.stringify(corpo)
+    }).then(lerJson);
+  }
+  function postForm(url, dados) {
+    return fetch(url, {
+      method: 'POST', credentials: 'same-origin',
+      headers: { 'Accept': 'application/json', 'X-Requested-With': 'fetch', 'X-CSRF-Token': csrf() },
+      body: dados
+    }).then(lerJson);
+  }
+  var ERRO_REDE = 'Sem conexão com o servidor. Tente de novo.';
+
+  // Aviso flutuante (região viva para leitor de tela)
+  var aviso = document.createElement('div');
+  aviso.className = 'aviso-ordem';
+  aviso.setAttribute('role', 'status');
+  aviso.setAttribute('aria-live', 'polite');
+  document.body.appendChild(aviso);
+  var timerAviso = null;
+  function avisar(texto, erro) {
+    aviso.textContent = texto;
+    aviso.classList.toggle('text-danger', !!erro);
+    clearTimeout(timerAviso);
+    timerAviso = setTimeout(function () { aviso.textContent = ''; }, erro ? 7000 : 3500);
+  }
+
+  // Cor das colunas do Kanban (via JS por causa do CSP)
+  document.querySelectorAll('.kanban-cabeca[data-cor]').forEach(function (el) {
+    var cor = el.getAttribute('data-cor');
+    if (/^#[0-9a-fA-F]{6}$/.test(cor)) { el.style.borderTopColor = cor; }
+  });
+
+  // ---------------------------------------------------------------- máscara de WhatsApp
+  function formatarWhatsapp(valor) {
+    var d = valor.replace(/\D/g, '');
+    var internacional = valor.trim().charAt(0) === '+' || (d.length > 11 && d.indexOf('55') === 0);
+    if (internacional) {
+      if (d.indexOf('55') !== 0) { return valor; } // outro país: não mexe
+      d = d.slice(2);
+    }
+    d = d.slice(0, 11);
+    var s = '';
+    if (d.length > 0) { s = '(' + d.slice(0, 2); }
+    if (d.length >= 3) { s += ') '; }
+    if (d.length > 2) {
+      var corpo = d.slice(2);
+      var corte = d.length === 11 ? 5 : 4;
+      s += corpo.length > corte ? corpo.slice(0, corte) + '-' + corpo.slice(corte) : corpo;
+    }
+    return (internacional ? '+55 ' : '') + s;
+  }
+  document.addEventListener('input', function (ev) {
+    var el = ev.target;
+    if (!el.matches || !el.matches('[data-mascara-whatsapp]')) { return; }
+    if (ev.inputType && ev.inputType.indexOf('delete') === 0) { return; }
+    el.value = formatarWhatsapp(el.value);
+  });
+  document.addEventListener('blur', function (ev) {
+    var el = ev.target;
+    if (el.matches && el.matches('[data-mascara-whatsapp]') && el.value) { el.value = formatarWhatsapp(el.value); }
+  }, true);
+
+  // ---------------------------------------------------------------- ViaCEP (falha silenciosa)
+  document.querySelectorAll('[data-viacep]').forEach(function (campo) {
+    var ultimo = campo.value.replace(/\D/g, '');
+    function buscar() {
+      var cep = campo.value.replace(/\D/g, '');
+      if (cep.length === 8) { campo.value = cep.slice(0, 5) + '-' + cep.slice(5); }
+      if (cep.length !== 8 || cep === ultimo) { return; }
+      ultimo = cep;
+      fetch('https://viacep.com.br/ws/' + cep + '/json/', { credentials: 'omit' })
+        .then(function (r) { return r.ok ? r.json() : null; })
+        .then(function (j) {
+          if (!j || j.erro) { return; }
+          var mapa = { endereco: j.logradouro, bairro: j.bairro, cidadeContato: j.localidade, uf: j.uf };
+          Object.keys(mapa).forEach(function (id) {
+            var el = document.getElementById(id);
+            if (el && mapa[id]) { el.value = mapa[id]; }
+          });
+        })
+        .catch(function () { /* silencioso: a pessoa digita o endereço */ });
+    }
+    campo.addEventListener('input', buscar);
+    campo.addEventListener('blur', buscar);
+  });
+
+  // ---------------------------------------------------------------- busca de contato (mesclar)
+  document.querySelectorAll('[data-busca-contato]').forEach(function (campo) {
+    var alvo = document.querySelector(campo.getAttribute('data-busca-contato'));
+    var ignorar = campo.getAttribute('data-ignorar');
+    var removerId = document.getElementById('removerId');
+    var botao = document.getElementById('botaoMesclar');
+    var timer = null;
+    var seq = 0;
+    function limparEscolha() {
+      if (removerId) { removerId.value = ''; }
+      if (botao) { botao.disabled = true; }
+    }
+    campo.addEventListener('input', function () {
+      clearTimeout(timer);
+      limparEscolha();
+      var q = campo.value.trim();
+      if (q.length < 2) { alvo.innerHTML = ''; return; }
+      timer = setTimeout(function () {
+        var meu = ++seq;
+        fetch(campo.getAttribute('data-busca-url') + '?q=' + encodeURIComponent(q), { credentials: 'same-origin', headers: { 'Accept': 'application/json' } })
+          .then(lerJson)
+          .then(function (j) {
+            if (meu !== seq) { return; }
+            alvo.innerHTML = '';
+            var itens = (j.itens || []).filter(function (c) { return String(c.id) !== ignorar; });
+            if (!itens.length) {
+              var p = document.createElement('div');
+              p.className = 'list-group-item small text-body-secondary';
+              p.textContent = 'Nenhum contato encontrado.';
+              alvo.appendChild(p);
+              return;
+            }
+            itens.forEach(function (c) {
+              var b = document.createElement('button');
+              b.type = 'button';
+              b.className = 'list-group-item list-group-item-action';
+              b.setAttribute('aria-pressed', 'false');
+              b.textContent = c.nome + ' · ' + c.whatsapp + (c.cidade ? ' · ' + c.cidade : '');
+              b.addEventListener('click', function () {
+                alvo.querySelectorAll('button').forEach(function (o) { o.classList.remove('active'); o.setAttribute('aria-pressed', 'false'); });
+                b.classList.add('active');
+                b.setAttribute('aria-pressed', 'true');
+                if (removerId) { removerId.value = c.id; }
+                if (botao) { botao.disabled = false; }
+              });
+              alvo.appendChild(b);
+            });
+          })
+          .catch(function () { avisar(ERRO_REDE, true); });
+      }, 300);
+    });
+  });
+
+  // ---------------------------------------------------------------- Leads: trocar funil invalida a etapa
+  document.querySelectorAll('[data-limpa-etapa]').forEach(function (sel) {
+    sel.addEventListener('change', function () {
+      var etapa = document.querySelector(sel.getAttribute('data-limpa-etapa'));
+      if (etapa) { etapa.value = ''; etapa.disabled = true; }
+    });
+  });
+
+  // ---------------------------------------------------------------- modal "Mudar de etapa" (regras)
+  var modalMoverEl = document.getElementById('modalMover');
+  var formMover = document.getElementById('formMover');
+  var MOTIVOS_POR_TIPO = { perdido: 'motivo_perda', nao_qualificado: 'motivo_nao_qualificado', cancelado: 'motivo_cancelamento' };
+
+  function camposDaEtapa(etapa) {
+    var c = [];
+    if (etapa.orc) { c.push('valor_orcamento'); }
+    if (etapa.tipo === 'ganho') { c.push('data_venda', 'valor_venda'); }
+    if (etapa.tipo === 'perdido' || etapa.tipo === 'nao_qualificado') { c.push('motivo_id'); }
+    if (etapa.tipo === 'cancelado') { c.push('data_cancelamento', 'motivo_id'); }
+    if (etapa.tipo === 'aberta' && etapa.mot) { c.push('motivo_obs'); }
+    return c;
+  }
+
+  /** Abre o modal com os campos pedidos. Resolve com os dados ou rejeita se a pessoa cancelar. */
+  var fechandoMover = null; // o Bootstrap ignora show() enquanto o modal ainda está fechando
+  function pedirExtras(etapa, campos, ctx, erro, anteriores) {
+    return (fechandoMover || Promise.resolve()).then(function () { return abrirModalMover(etapa, campos, ctx, erro, anteriores); });
+  }
+  function abrirModalMover(etapa, campos, ctx, erro, anteriores) {
+    return new Promise(function (resolve, reject) {
+      if (!modalMoverEl || !formMover || typeof bootstrap === 'undefined') { reject(new Error('Modal indisponível.')); return; }
+      var modal = bootstrap.Modal.getOrCreateInstance(modalMoverEl);
+      var resolvido = false;
+      var q = function (s) { return formMover.querySelector(s); };
+      var motivo = q('#mvMotivo');
+      var obs = q('#mvObs');
+      var rotuloObs = formMover.querySelector('label[for="mvObs"]');
+      var caixaErro = q('[data-erro]');
+      formMover.reset();
+      formMover.querySelectorAll('[data-campo]').forEach(function (el) {
+        el.classList.toggle('d-none', campos.indexOf(el.getAttribute('data-campo')) === -1);
+      });
+      formMover.querySelectorAll('.is-invalid').forEach(function (el) { el.classList.remove('is-invalid'); });
+      var aParte = campos.indexOf('motivo_obs') !== -1 && campos.indexOf('motivo_id') === -1;
+      q('[data-aviso-ambientes]').classList.toggle('d-none', etapa.tipo !== 'ganho');
+      // Motivos da lista certa
+      motivo.innerHTML = '';
+      var tpl = MOTIVOS_POR_TIPO[etapa.tipo] ? formMover.querySelector('template[data-motivos="' + MOTIVOS_POR_TIPO[etapa.tipo] + '"]') : null;
+      if (tpl) { motivo.appendChild(tpl.content.cloneNode(true)); }
+      function alternarObs() {
+        if (aParte) { return; }
+        var opt = motivo.options[motivo.selectedIndex];
+        var outro = !!(opt && opt.getAttribute('data-outro') === '1');
+        q('[data-campo="motivo_obs"]').classList.toggle('d-none', !outro);
+      }
+      motivo.onchange = alternarObs;
+      rotuloObs.textContent = aParte ? 'Motivo da mudança de etapa' : 'Descreva o motivo';
+      // Valores iniciais
+      var hoje = hojeLocal();
+      q('#mvDataVenda').max = hoje;
+      q('#mvDataCanc').max = hoje;
+      q('#mvDataVenda').value = hoje;
+      q('#mvDataCanc').value = hoje;
+      if (ctx && ctx.orcamento) { q('#mvOrcamento').value = valorBr(ctx.orcamento); }
+      anteriores = anteriores || {};
+      Object.keys(anteriores).forEach(function (k) {
+        var el = formMover.elements[k];
+        if (!el) { return; }
+        if (el.type === 'checkbox') { el.checked = !!anteriores[k]; } else { el.value = anteriores[k]; }
+      });
+      alternarObs();
+      if (erro && Array.isArray(ctx && ctx.exige)) {
+        ctx.exige.forEach(function (k) { var el = formMover.elements[k]; if (el) { el.classList.add('is-invalid'); } });
+      }
+      var textos = {
+        ganho: 'Registre a venda.',
+        perdido: 'Informe o motivo da perda.',
+        nao_qualificado: 'Informe por que o lead não é qualificado.',
+        cancelado: 'Informe a data e o motivo do cancelamento.'
+      };
+      q('[data-mover-texto]').textContent = (ctx && ctx.nome ? ctx.nome + ' → ' : 'Mover para ') + etapa.nome + '. ' + (textos[etapa.tipo] || (etapa.orc ? 'Informe o valor do orçamento enviado.' : 'Informe o motivo.'));
+      caixaErro.textContent = erro || '';
+      caixaErro.classList.toggle('d-none', !erro);
+      q('#modalMoverTitulo').textContent = 'Mudar para ' + etapa.nome;
+
+      function aoEnviar(ev) {
+        ev.preventDefault();
+        var dados = {};
+        var faltando = [];
+        formMover.querySelectorAll('[data-campo]:not(.d-none) input, [data-campo]:not(.d-none) select').forEach(function (el) {
+          if (!el.name || el.closest('.d-none')) { return; }
+          if (el.type === 'checkbox') { if (el.checked) { dados[el.name] = 1; } return; }
+          dados[el.name] = el.value.trim();
+          var opcional = el.name === 'valor_venda'; // com ambientes o servidor usa a soma
+          var vazio = dados[el.name] === '';
+          el.classList.toggle('is-invalid', vazio && !opcional);
+          if (vazio && !opcional) { faltando.push(el); }
+        });
+        if (faltando.length) {
+          caixaErro.textContent = 'Preencha os campos destacados.';
+          caixaErro.classList.remove('d-none');
+          faltando[0].focus();
+          return;
+        }
+        resolvido = true;
+        limpar();
+        fechandoMover = new Promise(function (ok) {
+          modalMoverEl.addEventListener('hidden.bs.modal', function () { fechandoMover = null; ok(); }, { once: true });
+        });
+        modal.hide();
+        resolve(dados);
+      }
+      function aoFechar() {
+        limpar();
+        if (!resolvido) { reject({ cancelado: true }); }
+      }
+      function limpar() {
+        formMover.removeEventListener('submit', aoEnviar);
+        modalMoverEl.removeEventListener('hidden.bs.modal', aoFechar);
+      }
+      formMover.addEventListener('submit', aoEnviar);
+      modalMoverEl.addEventListener('hidden.bs.modal', aoFechar);
+      modalMoverEl.addEventListener('shown.bs.modal', function foco() {
+        modalMoverEl.removeEventListener('shown.bs.modal', foco);
+        var primeiro = formMover.querySelector('.is-invalid') || formMover.querySelector('[data-campo]:not(.d-none) input:not([type=checkbox]), [data-campo]:not(.d-none) select');
+        if (primeiro) { primeiro.focus(); }
+      });
+      modal.show();
+    });
+  }
+
+  /**
+   * Move a oportunidade de etapa: abre o modal quando a etapa tem regras e repete
+   * quando o servidor pede mais dados. Resolve com { ok, cartao } ou rejeita.
+   */
+  function moverOportunidade(id, etapa, ctx) {
+    ctx = ctx || {};
+    var campos = camposDaEtapa(etapa);
+    function tentar(extras) {
+      return postJson(BASE + '/oportunidades/' + id + '/mover', { etapa_id: etapa.id, extras: extras }).then(function (r) {
+        if (r.ok) { return r; }
+        if (r.status === 422 && r.exige && r.exige.length) {
+          var todos = campos.slice();
+          r.exige.forEach(function (c) { if (todos.indexOf(c) === -1) { todos.push(c); } });
+          return pedirExtras(etapa, todos, { nome: ctx.nome, orcamento: ctx.orcamento, exige: r.exige }, r.erro, extras).then(tentar);
+        }
+        throw new Error(r.erro || 'Não foi possível mudar a etapa.');
+      }, function (e) {
+        if (e && e.cancelado) { throw e; }
+        throw new Error(ERRO_REDE);
+      });
+    }
+    if (!campos.length) { return tentar({}); }
+    return pedirExtras(etapa, campos, ctx, '', null).then(tentar);
+  }
+
+  // ---------------------------------------------------------------- Kanban
+  var kanban = document.getElementById('kanban');
+  var Quadro = null;
+  if (kanban) {
+    Quadro = (function () {
+      var agora = kanban.getAttribute('data-agora');
+      var ocupado = 0; // arrastando ou com modal aberto: o polling espera
+      var modelo = document.getElementById('modeloCartao');
+
+      function lista(etapaId) { return kanban.querySelector('ol.kanban-lista[data-etapa-id="' + etapaId + '"]'); }
+      function etapaDe(ol) { return JSON.parse(ol.getAttribute('data-etapa')); }
+      kanban.querySelectorAll('ol.kanban-lista').forEach(function (ol) { ol.setAttribute('data-etapa-id', etapaDe(ol).id); });
+
+      function coluna(ol) { return ol.closest('.kanban-coluna'); }
+      function somar(ol, qtd, valor) {
+        var col = coluna(ol);
+        var elQtd = col.querySelector('[data-qtd]');
+        var elSoma = col.querySelector('[data-soma]');
+        var n = Math.max(0, parseInt(elQtd.textContent, 10) + qtd);
+        var s = Math.max(0, (parseFloat(col.getAttribute('data-soma-valor') || '0')) + valor);
+        elQtd.textContent = n;
+        col.setAttribute('data-soma-valor', s.toFixed(2));
+        elSoma.textContent = moeda(s);
+      }
+      function valorCartao(li) { var v = li.getAttribute('data-valor'); return v === '' || v === null ? 0 : parseFloat(v); }
+      function vazio(ol) { ol.classList.toggle('kanban-vazia', !ol.querySelector('.kanban-cartao')); }
+
+      function preencher(li, c) {
+        li.setAttribute('data-id', c.id);
+        li.setAttribute('data-valor', c.valor === null ? '' : c.valor);
+        li.setAttribute('data-orcamento', c.valor_orcamento === null ? '' : c.valor_orcamento);
+        var set = function (k, t) { var el = li.querySelector('[data-c="' + k + '"]'); if (el) { el.textContent = t; } return el; };
+        var tog = function (k, mostrar) { var el = li.querySelector('[data-c="' + k + '"]'); if (el) { el.classList.toggle('d-none', !mostrar); } return el; };
+        set('nome', c.nome);
+        set('linha', c.linha);
+        set('cidade', c.cidade);
+        set('cidade-sep', c.cidade ? ' · ' : '');
+        set('origem', c.origem);
+        tog('origem', !!c.origem);
+        tog('anuncio', c.anuncio);
+        tog('teste', c.teste);
+        tog('presencial', c.presencial);
+        set('sem_resposta', c.sem_resposta ? 'Sem resposta há ' + c.sem_resposta : '');
+        tog('sem_resposta', !!c.sem_resposta);
+        set('valor_txt', c.valor_txt);
+        set('dias', c.dias_etapa === 0 ? 'hoje na etapa' : 'há ' + c.dias_etapa + (c.dias_etapa === 1 ? ' dia' : ' dias') + ' na etapa');
+        var a = li.querySelector('[data-abrir-ficha]');
+        if (a) { a.href = BASE + '/oportunidades/' + c.id; }
+        var sel = li.querySelector('[data-mover-cartao]');
+        if (sel) {
+          sel.id = 'mover' + c.id;
+          sel.value = '';
+          var lab = li.querySelector('label[for^="mover"]');
+          if (lab) { lab.setAttribute('for', 'mover' + c.id); lab.textContent = 'Mover ' + c.nome + ' para'; }
+        }
+      }
+      function novoCartao(c) {
+        var li = modelo.content.firstElementChild.cloneNode(true);
+        preencher(li, c);
+        return li;
+      }
+
+      // Totais iniciais em número (para somar sem ler o texto formatado)
+      kanban.querySelectorAll('.kanban-coluna').forEach(function (col) {
+        var total = 0;
+        col.querySelectorAll('.kanban-cartao').forEach(function (li) { total += valorCartao(li); });
+        col.setAttribute('data-soma-valor', col.getAttribute('data-soma-inicial') || total.toFixed(2));
+      });
+      kanban.querySelectorAll('ol.kanban-lista').forEach(vazio);
+
+      /** Move o cartão já solto em "para". Desfaz se o servidor recusar ou a pessoa cancelar. */
+      function mover(li, de, para, indiceAntigo) {
+        var etapa = etapaDe(para);
+        var valorAntes = valorCartao(li);
+        var nome = (li.querySelector('[data-c="nome"]') || {}).textContent || '';
+        ocupado++;
+        li.classList.add('kanban-salvando');
+        li.setAttribute('aria-busy', 'true');
+        moverOportunidade(li.getAttribute('data-id'), etapa, { nome: nome, orcamento: li.getAttribute('data-orcamento') })
+          .then(function (r) {
+            somar(de, -1, -valorAntes);
+            if (r.cartao) { preencher(li, r.cartao); }
+            somar(para, 1, valorCartao(li));
+            avisar(nome + ' movido para ' + etapa.nome + '.');
+          })
+          .catch(function (e) {
+            var ref = de.children[indiceAntigo] || null;
+            de.insertBefore(li, ref);
+            if (!(e && e.cancelado)) { avisar(e.message || 'Não foi possível mudar a etapa.', true); } else { avisar('Movimento cancelado.'); }
+          })
+          .then(function () {
+            li.classList.remove('kanban-salvando');
+            li.removeAttribute('aria-busy');
+            vazio(de); vazio(para);
+            var foco = li.querySelector('[data-mover-cartao]');
+            if (foco && document.activeElement === document.body) { foco.focus(); }
+            ocupado--;
+          });
+      }
+
+      // Arrastar (SortableJS)
+      if (typeof Sortable !== 'undefined') {
+        kanban.querySelectorAll('ol.kanban-lista').forEach(function (ol) {
+          Sortable.create(ol, {
+            group: 'kanban',
+            handle: '.alca',
+            animation: 150,
+            ghostClass: 'sortable-ghost',
+            sort: false,
+            onStart: function () { ocupado++; },
+            onEnd: function (ev) {
+              ocupado--;
+              if (ev.from === ev.to) { return; }
+              mover(ev.item, ev.from, ev.to, ev.oldIndex);
+            }
+          });
+        });
+      }
+
+      // Alternativa sem arrastar: "Mover para…"
+      kanban.addEventListener('change', function (ev) {
+        var sel = ev.target.closest('[data-mover-cartao]');
+        if (!sel || !sel.value) { return; }
+        var li = sel.closest('.kanban-cartao');
+        var de = li.parentElement;
+        var para = lista(sel.value);
+        sel.value = '';
+        if (!para || para === de) { return; }
+        var indice = Array.prototype.indexOf.call(de.children, li);
+        para.insertBefore(li, para.firstChild);
+        mover(li, de, para, indice);
+      });
+
+      // Atualização automática (a cada 20 s, só com a aba visível)
+      function aplicar(r) {
+        if (!r || !r.ok) { return; }
+        agora = r.agora;
+        var porId = {};
+        (r.cartoes || []).forEach(function (c) { porId[c.id] = c; });
+        (r.alterados || []).forEach(function (id) {
+          var li = kanban.querySelector('.kanban-cartao[data-id="' + id + '"]');
+          var c = porId[id];
+          var destino = c && !c.excluido ? lista(c.etapa_id) : null;
+          if (li && li.classList.contains('kanban-salvando')) { return; }
+          if (li) {
+            var de = li.parentElement;
+            if (destino === de) { // mesma coluna: atualiza no lugar
+              var antes = valorCartao(li);
+              preencher(li, c);
+              somar(de, 0, valorCartao(li) - antes);
+              return;
+            }
+            somar(de, -1, -valorCartao(li));
+            li.remove();
+            vazio(de);
+          }
+          if (destino) {
+            var novo = li || novoCartao(c);
+            preencher(novo, c);
+            destino.insertBefore(novo, destino.firstChild);
+            somar(destino, 1, valorCartao(novo));
+            vazio(destino);
+          }
+        });
+      }
+      function atualizar() {
+        var url = kanban.getAttribute('data-atualizar-url');
+        url += (url.indexOf('?') === -1 ? '?' : '&') + 'desde=' + encodeURIComponent(agora);
+        return fetch(url, { credentials: 'same-origin', headers: { 'Accept': 'application/json' } })
+          .then(lerJson).then(aplicar).catch(function () { /* tenta no próximo ciclo */ });
+      }
+      setInterval(function () {
+        if (document.visibilityState !== 'visible' || ocupado > 0) { return; }
+        atualizar();
+      }, 20000);
+      document.addEventListener('visibilitychange', function () {
+        if (document.visibilityState === 'visible' && ocupado === 0) { atualizar(); }
+      });
+      return { atualizar: atualizar };
+    })();
+  }
+
+  // ---------------------------------------------------------------- Ficha (painel lateral ou página)
+  var painelEl = document.getElementById('painelFicha');
+  var painelCorpo = document.getElementById('painelFichaCorpo');
+  var fichaPagina = document.getElementById('fichaPagina');
+  var fichaAtual = null; // id da oportunidade aberta no painel
+
+  function abaAtiva(raiz) {
+    var a = raiz.querySelector('.nav-tabs .nav-link.active');
+    return a ? a.getAttribute('data-bs-target') : null;
+  }
+  function carregarFicha(id, raiz, aba) {
+    return fetch(BASE + '/oportunidades/' + id + '?parcial=1', { credentials: 'same-origin', headers: { 'X-Requested-With': 'fetch' } })
+      .then(function (r) {
+        if (!r.ok) { throw new Error(r.status === 404 ? 'Oportunidade não encontrada.' : 'Não foi possível abrir a ficha.'); }
+        return r.text();
+      })
+      .then(function (html) {
+        raiz.innerHTML = html;
+        if (aba && typeof bootstrap !== 'undefined') {
+          var botao = raiz.querySelector('[data-bs-target="' + aba + '"]');
+          if (botao) { bootstrap.Tab.getOrCreateInstance(botao).show(); }
+        }
+        var ficha = raiz.querySelector('[data-ficha]');
+        if (ficha && raiz === painelCorpo) {
+          document.getElementById('painelFichaTitulo').textContent = ficha.getAttribute('data-titulo') || 'Oportunidade';
+        }
+      });
+  }
+  function recarregarFicha(raiz) {
+    var ficha = raiz.querySelector('[data-ficha]');
+    if (!ficha) { return Promise.resolve(); }
+    return carregarFicha(ficha.getAttribute('data-ficha'), raiz, abaAtiva(raiz)).catch(function (e) { avisar(e.message, true); });
+  }
+  function abrirFichaPainel(id) {
+    if (!painelEl || typeof bootstrap === 'undefined') { window.location.href = BASE + '/oportunidades/' + id; return; }
+    fichaAtual = id;
+    painelCorpo.innerHTML = '<div class="text-center py-5"><div class="spinner-border text-primary" role="status"><span class="visually-hidden">Carregando…</span></div></div>';
+    document.getElementById('painelFichaTitulo').textContent = 'Oportunidade';
+    document.getElementById('fichaPaginaInteira').href = BASE + '/oportunidades/' + id;
+    bootstrap.Offcanvas.getOrCreateInstance(painelEl).show();
+    carregarFicha(id, painelCorpo, null).catch(function (e) {
+      painelCorpo.innerHTML = '';
+      var p = document.createElement('div');
+      p.className = 'alert alert-danger';
+      p.textContent = e.message || 'Não foi possível abrir a ficha.';
+      painelCorpo.appendChild(p);
+    });
+  }
+  if (painelEl) {
+    painelEl.addEventListener('hidden.bs.offcanvas', function () { fichaAtual = null; painelCorpo.innerHTML = ''; });
+  }
+  document.addEventListener('click', function (ev) {
+    var a = ev.target.closest('a[data-abrir-ficha]');
+    if (!a || !painelEl || ev.ctrlKey || ev.metaKey || ev.shiftKey || ev.button !== 0) { return; }
+    ev.preventDefault();
+    var li = a.closest('.kanban-cartao');
+    abrirFichaPainel(li ? li.getAttribute('data-id') : a.getAttribute('href').split('/').pop());
+  });
+
+  // Mudar etapa pela ficha
+  document.addEventListener('change', function (ev) {
+    var sel = ev.target.closest('[data-ficha-mover]');
+    if (!sel) { return; }
+    var atual = sel.getAttribute('data-etapa-atual');
+    var opt = sel.options[sel.selectedIndex];
+    if (!opt || sel.value === atual) { return; }
+    var etapa = JSON.parse(opt.getAttribute('data-etapa'));
+    var raiz = sel.closest('#painelFichaCorpo, #fichaPagina');
+    var ficha = sel.closest('[data-ficha]');
+    sel.disabled = true;
+    moverOportunidade(sel.getAttribute('data-ficha-mover'), etapa, { nome: ficha ? ficha.getAttribute('data-titulo') : '', orcamento: sel.getAttribute('data-orcamento') })
+      .then(function () {
+        avisar('Etapa alterada para ' + etapa.nome + '.');
+        if (Quadro) { Quadro.atualizar(); }
+        return raiz ? recarregarFicha(raiz) : null;
+      })
+      .catch(function (e) {
+        sel.value = atual;
+        if (!(e && e.cancelado)) { avisar(e.message || 'Não foi possível mudar a etapa.', true); }
+      })
+      .then(function () { sel.disabled = false; });
+  });
+
+  // ---------------------------------------------------------------- confirmação e formulários por fetch
+  document.addEventListener('submit', function (ev) {
+    var form = ev.target;
+    var botao = ev.submitter || null;
+    var pergunta = (botao && botao.getAttribute('data-confirmar')) || form.getAttribute('data-confirmar');
+    if (pergunta && !window.confirm(pergunta)) { ev.preventDefault(); return; }
+    if (!form.hasAttribute('data-ajax')) { return; }
+    ev.preventDefault();
+    var raiz = form.closest('#painelFichaCorpo, #fichaPagina');
+    var dados = new FormData(form);
+    var acao = botao && botao.hasAttribute('formaction') ? botao.formAction : form.action;
+    var botoes = form.querySelectorAll('button[type=submit]');
+    botoes.forEach(function (b) { b.disabled = true; });
+    postForm(acao, dados)
+      .then(function (r) {
+        if (!r.ok) { throw new Error(r.erro || 'Não foi possível salvar.'); }
+        avisar(r.msg || 'Salvo.');
+        if (Quadro) { Quadro.atualizar(); }
+        if (raiz) { return recarregarFicha(raiz); }
+        return null;
+      })
+      .catch(function (e) { avisar(e.message || ERRO_REDE, true); })
+      .then(function () { botoes.forEach(function (b) { if (b.isConnected) { b.disabled = false; } }); });
+  });
+
+  // ---------------------------------------------------------------- Nova oportunidade (modal rápido)
+  var modalNovaEl = document.getElementById('modalNovaOportunidade');
+  var formNova = document.getElementById('formNovaOportunidade');
+  if (modalNovaEl && formNova) {
+    var sugestao = {};
+    try { sugestao = JSON.parse(formNova.getAttribute('data-sugestao-funil') || '{}'); } catch (e) { sugestao = {}; }
+    var erroNova = formNova.querySelector('[data-erro]');
+    var existeNova = formNova.querySelector('[data-existe]');
+    var funilEscolhidoAMao = false;
+
+    function limparAvisos() {
+      erroNova.classList.add('d-none');
+      existeNova.classList.add('d-none');
+      formNova.querySelectorAll('.is-invalid').forEach(function (el) { el.classList.remove('is-invalid'); });
+    }
+    document.addEventListener('click', function (ev) {
+      var b = ev.target.closest('[data-nova-oportunidade]');
+      if (!b) { return; }
+      formNova.reset();
+      limparAvisos();
+      funilEscolhidoAMao = false;
+      var kb = document.getElementById('kanban');
+      if (kb) { formNova.elements.funil_id.value = kb.getAttribute('data-funil'); }
+      ['nome', 'whatsapp', 'cidade'].forEach(function (k) {
+        var v = b.getAttribute('data-' + k);
+        if (v) { formNova.elements[k].value = v; }
+      });
+      bootstrap.Modal.getOrCreateInstance(modalNovaEl).show(b);
+    });
+    modalNovaEl.addEventListener('shown.bs.modal', function () {
+      var alvo = formNova.elements.nome.value ? formNova.elements.linha_principal_id : formNova.elements.nome;
+      alvo.focus();
+    });
+    formNova.elements.funil_id.addEventListener('change', function () { funilEscolhidoAMao = true; });
+    formNova.elements.linha_principal_id.addEventListener('change', function () {
+      var f = sugestao[this.value];
+      if (f && !funilEscolhidoAMao) { formNova.elements.funil_id.value = f; }
+    });
+    formNova.addEventListener('submit', function (ev) {
+      ev.preventDefault();
+      limparAvisos();
+      var faltando = [];
+      ['nome', 'whatsapp', 'linha_principal_id', 'funil_id', 'origem_id'].forEach(function (k) {
+        var el = formNova.elements[k];
+        if (!el.value.trim()) { el.classList.add('is-invalid'); faltando.push(el); }
+      });
+      if (faltando.length) {
+        erroNova.textContent = 'Preencha os campos obrigatórios destacados.';
+        erroNova.classList.remove('d-none');
+        faltando[0].focus();
+        return;
+      }
+      var enviar = formNova.querySelector('button[type=submit]');
+      enviar.disabled = true;
+      postForm(formNova.action, new FormData(formNova))
+        .then(function (r) {
+          if (r.ok) {
+            bootstrap.Modal.getOrCreateInstance(modalNovaEl).hide();
+            avisar(r.msg || 'Oportunidade criada.');
+            var kb = document.getElementById('kanban');
+            if (Quadro && kb && kb.getAttribute('data-funil') === formNova.elements.funil_id.value) {
+              Quadro.atualizar().then(function () { abrirFichaPainel(r.oportunidade_id); });
+            } else {
+              window.location.href = BASE + '/oportunidades/' + r.oportunidade_id;
+            }
+            return;
+          }
+          if (r.status === 409 && r.oportunidade_id) {
+            existeNova.querySelector('[data-abrir-existente]').href = BASE + '/oportunidades/' + r.oportunidade_id;
+            existeNova.classList.remove('d-none');
+            existeNova.querySelector('[data-abrir-existente]').focus();
+            return;
+          }
+          erroNova.textContent = r.erro || 'Não foi possível criar a oportunidade.';
+          erroNova.classList.remove('d-none');
+          erroNova.focus();
+        })
+        .catch(function () {
+          erroNova.textContent = ERRO_REDE;
+          erroNova.classList.remove('d-none');
+        })
+        .then(function () { enviar.disabled = false; });
+    });
+    existeNova.querySelector('[data-abrir-existente]').addEventListener('click', function (ev) {
+      if (!painelEl) { return; }
+      ev.preventDefault();
+      bootstrap.Modal.getOrCreateInstance(modalNovaEl).hide();
+      abrirFichaPainel(this.getAttribute('href').split('/').pop());
+    });
+  }
+})();
