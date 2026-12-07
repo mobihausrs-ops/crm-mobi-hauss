@@ -18,7 +18,9 @@ final class OportunidadeRepository
                e.tipo AS etapa_tipo,
                ll.valor AS linha, lo.valor AS origem,
                (SELECT COUNT(*) FROM tarefas t WHERE t.oportunidade_id = o.id AND t.concluida_em IS NULL AND t.cancelada_em IS NULL) AS tarefas_pendentes,
-               (SELECT MIN(t.vence_em) FROM tarefas t WHERE t.oportunidade_id = o.id AND t.concluida_em IS NULL AND t.cancelada_em IS NULL) AS tarefa_proxima
+               (SELECT MIN(t.vence_em) FROM tarefas t WHERE t.oportunidade_id = o.id AND t.concluida_em IS NULL AND t.cancelada_em IS NULL) AS tarefa_proxima,
+               (SELECT MAX(cv.id) FROM conversas cv WHERE cv.oportunidade_id = o.id) AS conversa_id,
+               (SELECT cv.aguardando_desde FROM conversas cv WHERE cv.oportunidade_id = o.id AND cv.status <> 'encerrada' ORDER BY cv.id DESC LIMIT 1) AS conversa_aguardando
         FROM oportunidades o
         JOIN contatos c ON c.id = o.contato_id
         JOIN etapas e ON e.id = o.etapa_id

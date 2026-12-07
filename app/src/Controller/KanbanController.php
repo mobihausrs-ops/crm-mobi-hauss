@@ -56,9 +56,13 @@ final class KanbanController
         $valor = in_array($c['etapa_tipo'], ['ganho', 'cancelado'], true) ? $c['valor_venda'] : $c['valor_orcamento'];
         $diasEtapa = $c['etapa_alterada_em'] ? (int) floor((time() - strtotime($c['etapa_alterada_em'] . ' UTC')) / 86400) : 0;
         $semResposta = null;
-        if ($c['etapa_tipo'] === 'aberta' && $c['primeira_resposta_em'] === null) {
-            $base = $c['primeira_mensagem_em'] ?? $c['criado_em'];
-            $semResposta = Tempo::decorrido($base);
+        if ($c['etapa_tipo'] === 'aberta') {
+            if (!empty($c['conversa_id'])) {
+                // Com conversa: última mensagem do cliente ainda sem resposta (Etapa 4)
+                $semResposta = $c['conversa_aguardando'] ? Tempo::decorrido($c['conversa_aguardando']) : null;
+            } elseif ($c['primeira_resposta_em'] === null) {
+                $semResposta = Tempo::decorrido($c['primeira_mensagem_em'] ?? $c['criado_em']);
+            }
         }
         return [
             'id' => (int) $c['id'],

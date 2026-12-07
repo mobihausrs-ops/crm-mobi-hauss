@@ -273,8 +273,11 @@ final class Automacoes
     }
 
     /**
-     * Leads sem atendimento: oportunidade aberta sem primeira resposta, contando só o horário comercial
-     * desde a primeira mensagem (ou a criação). Antes da Etapa 4, uma anotação conta como resposta.
+     * Leads sem atendimento (contando só o horário comercial):
+     * - com conversa no WhatsApp: a mensagem do cliente mais antiga ainda sem resposta (conversas.aguardando_desde).
+     *   Cada mensagem sem resposta gera a sua chave de alerta; responder (CRM ou celular) encerra o alerta.
+     * - sem conversa: regra da Etapa 3 (sem primeira resposta desde a primeira mensagem ou a criação; anotação ou
+     *   mudança de etapa contam como resposta).
      * Cada item: id, nome, vendedor_id, inicio, alerta_em, escalar_em.
      */
     public static function listarSemAtendimento(?array $escopo = null, ?string $agora = null): array
@@ -285,13 +288,18 @@ final class Automacoes
         }
         $agora ??= agora_utc();
         [$esc, $p] = $escopo ?? ['1=1', []];
+        $desde = gmdate('Y-m-d H:i:s', strtotime($agora . ' UTC') - self::JANELA_ATENDIMENTO_DIAS * 86400);
         $linhas = Db::todas(
-            "SELECT o.id, o.vendedor_id, COALESCE(o.primeira_mensagem_em, o.criado_em) AS inicio, c.nome
-             FROM oportunidades o JOIN etapas e ON e.id = o.etapa_id JOIN contatos c ON c.id = o.contato_id
-             WHERE e.tipo = 'aberta' AND o.excluido_em IS NULL AND o.primeira_resposta_em IS NULL
-               AND COALESCE(o.primeira_mensagem_em, o.criado_em) >= ? AND $esc
-             ORDER BY inicio LIMIT 500",
-            array_merge([gmdate('Y-m-d H:i:s', strtotime($agora . ' UTC') - self::JANELA_ATENDIMENTO_DIAS * 86400)], $p)
+            "SELECT * FROM (
+                SELECT o.id, o.vendedor_id, c.nome,
+                       CASE WHEN cv.id IS NULL THEN COALESCE(o.primeira_mensagem_em, o.criado_em) ELSE cv.aguardando_desde END AS inicio
+                FROM oportunidades o JOIN etapas e ON e.id = o.etapa_id JOIN contatos c ON c.id = o.contato_id
+                LEFT JOIN conversas cv ON cv.id = (SELECT MAX(x.id) FROM conversas x WHERE x.oportunidade_id = o.id)
+                WHERE e.tipo = 'aberta' AND o.excluido_em IS NULL AND $esc
+                  AND ((cv.id IS NULL AND o.primeira_resposta_em IS NULL)
+                       OR (cv.id IS NOT NULL AND cv.aguardando_desde IS NOT NULL AND cv.status <> 'encerrada'))
+             ) t WHERE t.inicio >= ? ORDER BY t.inicio LIMIT 500",
+            array_merge($p, [$desde])
         );
         $min = self::minutosAlerta();
         $esc30 = max($min, (int) $cfg['escalonar_min']);

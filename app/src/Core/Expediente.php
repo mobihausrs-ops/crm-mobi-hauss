@@ -64,6 +64,44 @@ final class Expediente
         return null;
     }
 
+    /**
+     * Minutos de expediente entre dois momentos UTC (tempo de resposta descontando fora do horário comercial).
+     * Sem nenhum dia de expediente configurado, devolve os minutos corridos.
+     */
+    public static function minutosEntre(string $inicioUtc, string $fimUtc): int
+    {
+        $utc = new DateTimeZone('UTC');
+        $ini = (new DateTimeImmutable($inicioUtc, $utc))->setTimezone(fuso_exibicao());
+        $fim = (new DateTimeImmutable($fimUtc, $utc))->setTimezone(fuso_exibicao());
+        if ($fim <= $ini) {
+            return 0;
+        }
+        $temDia = false;
+        foreach (self::DIAS as $d) {
+            if (self::janela((new DateTimeImmutable('2026-01-05', fuso_exibicao()))->modify('+' . (array_search($d, self::DIAS, true) - 1) . ' day')) !== null) {
+                $temDia = true;
+                break;
+            }
+        }
+        if (!$temDia) {
+            return intdiv($fim->getTimestamp() - $ini->getTimestamp(), 60);
+        }
+        $seg = 0;
+        $dia = $ini->setTime(0, 0);
+        for ($i = 0; $i < 800 && $dia <= $fim; $i++) {
+            $j = self::janela($dia);
+            if ($j !== null) {
+                $a = max($j[0]->getTimestamp(), $ini->getTimestamp());
+                $b = min($j[1]->getTimestamp(), $fim->getTimestamp());
+                if ($b > $a) {
+                    $seg += $b - $a;
+                }
+            }
+            $dia = $dia->modify('+1 day');
+        }
+        return intdiv($seg, 60);
+    }
+
     /** Agora está dentro do expediente? */
     public static function aberto(?string $agoraUtc = null): bool
     {

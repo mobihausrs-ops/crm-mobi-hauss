@@ -156,3 +156,21 @@ function encerrar_resposta(): void
         flush();
     }
 }
+
+/** Texto em minúsculas, sem acento e com espaços simples (comparação da frase inicial dos anúncios). */
+function texto_normalizado(string $s): string
+{
+    $s = mb_strtolower($s, 'UTF-8');
+    if (class_exists('Normalizer')) {
+        $n = Normalizer::normalize($s, Normalizer::FORM_D);
+        if (is_string($n)) {
+            $s = preg_replace('/\p{Mn}+/u', '', $n) ?? $s;
+        }
+    } else {
+        $s = strtr($s, ['á' => 'a', 'à' => 'a', 'â' => 'a', 'ã' => 'a', 'ä' => 'a', 'é' => 'e', 'ê' => 'e', 'è' => 'e', 'ë' => 'e',
+            'í' => 'i', 'ì' => 'i', 'î' => 'i', 'ï' => 'i', 'ó' => 'o', 'ò' => 'o', 'ô' => 'o', 'õ' => 'o', 'ö' => 'o',
+            'ú' => 'u', 'ù' => 'u', 'û' => 'u', 'ü' => 'u', 'ç' => 'c', 'ñ' => 'n']);
+    }
+    $s = preg_replace('/[^\p{L}\p{N}]+/u', ' ', $s) ?? $s;
+    return trim(preg_replace('/\s+/u', ' ', $s) ?? $s);
+}
