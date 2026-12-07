@@ -121,6 +121,11 @@ final class OportunidadeRepository
         } elseif (($f['qualificado'] ?? '') === 'nao_avaliado') {
             $w[] = 'o.qualificado IS NULL';
         }
+        // Alertas (Etapa 3): a lista de IDs vem do cálculo com horário comercial
+        if (($f['alerta'] ?? '') !== '') {
+            $ids = array_map(static fn($l) => (int) $l['id'], $f['alerta'] === 'parada' ? Alertas::paradas() : Alertas::semAtendimento());
+            $w[] = $ids ? 'o.id IN (' . implode(',', $ids) . ')' : '1=0';
+        }
         if (($f['q'] ?? '') !== '') {
             $q = '%' . ContatoRepository::escaparLike((string) $f['q']) . '%';
             $cond = 'c.nome LIKE ? OR o.titulo LIKE ? OR c.email LIKE ?';

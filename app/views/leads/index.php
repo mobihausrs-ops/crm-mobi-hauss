@@ -4,6 +4,14 @@ $query = http_build_query($filtrosAtivos);
 $qualificadoTxt = static fn($q) => $q === null ? 'Não avaliado' : ((int) $q ? 'Sim' : 'Não');
 ?>
 <?php View::partial('abas_leads', ['ativa' => 'leads']); ?>
+<?php if ($f['alerta'] !== ''): ?>
+<div class="alert <?= $f['alerta'] === 'sem_atendimento' ? 'alert-danger' : 'alert-warning' ?> d-flex flex-wrap align-items-center gap-2">
+  <span class="flex-grow-1"><?= $f['alerta'] === 'sem_atendimento'
+      ? 'Mostrando os leads sem atendimento há mais de ' . Automacoes::minutosAlerta() . ' min de expediente. Registre uma anotação na ficha para marcar a resposta.'
+      : 'Mostrando as oportunidades paradas na mesma etapa além do prazo (Configurações &gt; Automações).' ?></span>
+  <a class="btn btn-outline-secondary" href="<?= h(url('/leads')) ?>">Ver todos</a>
+</div>
+<?php endif; ?>
 <form method="get" action="<?= h(url('/leads')) ?>" class="card card-body mb-3" role="search">
   <div class="row g-2 align-items-end">
     <div class="col-12 col-md-4 col-xl-3">
@@ -57,6 +65,7 @@ $qualificadoTxt = static fn($q) => $q === null ? 'Não avaliado' : ((int) $q ? '
       </select>
     </div>
     <input type="hidden" name="vendedor" value="<?= h($f['vendedor']) ?>">
+    <?php if ($f['alerta'] !== ''): ?><input type="hidden" name="alerta" value="<?= h($f['alerta']) ?>"><?php endif; ?>
     <div class="col-6 col-md-4 col-xl-2">
       <div class="form-check">
         <input class="form-check-input" type="checkbox" id="lTestes" name="so_testes" value="1"<?= $f['so_testes'] === '1' ? ' checked' : '' ?>>

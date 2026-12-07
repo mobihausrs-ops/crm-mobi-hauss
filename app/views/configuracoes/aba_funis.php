@@ -144,6 +144,11 @@ foreach ($funis as $f) {
             <label class="form-label" for="etapaProb">Probabilidade (%)</label>
             <input type="number" class="form-control" id="etapaProb" name="probabilidade" min="0" max="100" step="1" value="0" inputmode="numeric" required>
           </div>
+          <div class="col-12">
+            <label class="form-label" for="etapaDias">Alerta de parada (dias)</label>
+            <input type="number" class="form-control" id="etapaDias" name="dias_parada" min="1" max="365" step="1" inputmode="numeric" placeholder="Padrão das automações" aria-describedby="etapaDiasAjuda">
+            <div class="form-text" id="etapaDiasAjuda">Avisa quando uma oportunidade fica nesta etapa por mais dias que isso. Vazio usa o padrão de Configurações &gt; Automações.</div>
+          </div>
         </div>
         <fieldset>
           <legend class="form-label fs-6">Marcadores</legend>

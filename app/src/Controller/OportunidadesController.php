@@ -183,6 +183,7 @@ final class OportunidadesController
             }
             throw $e;
         }
+        Eventos::aoSalvarProposta($id);
         Auditoria::registrar('proposta_salva', 'oportunidades', $id, ['versao' => $versao, 'status' => $status]);
         Retorno::ok("Proposta v$versao salva.", "/oportunidades/$id");
     }
@@ -223,9 +224,12 @@ final class OportunidadesController
             }
             $followupUtc = $dt->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d H:i:s');
         }
-        AnotacaoRepository::criar($id, Auth::id(), $tipo, $texto, $followupUtc);
-        OportunidadeRepository::atualizar($id, ['ultimo_contato_em' => agora_utc()]);
-        Retorno::ok('Anotação registrada.', "/oportunidades/$id");
+        $anotacaoId = AnotacaoRepository::criar($id, Auth::id(), $tipo, $texto, $followupUtc);
+        $msg = 'Anotação registrada.';
+        if ($followupUtc !== null && Automacoes::tarefaDoFollowup($anotacaoId)) {
+            $msg = 'Anotação registrada e follow-up agendado para ' . data_br($followupUtc) . '.';
+        }
+        Retorno::ok($msg, "/oportunidades/$id");
     }
 
     // ---------------- Apoio ----------------

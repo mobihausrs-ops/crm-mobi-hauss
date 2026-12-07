@@ -13,16 +13,18 @@ $menu = [
 if (Acesso::ehGestor()) {
     $menu[] = ['configuracoes', '/configuracoes', 'bi-gear', 'Configurações'];
 }
-// Contadores do cabeçalho (zerados até as etapas 3 e 4)
-$tarefasHoje = 0;
-$conversasSemResposta = 0;
+// Contadores do cabeçalho (atualizados pelo polling de /alertas a cada 30 s)
+$alertas = Alertas::resumo();
+$tarefasHoje = $alertas['tarefas_hoje'];
+$semAtendimento = $alertas['sem_atendimento'];
+$notificacoes = NotificacaoRepository::ultimas((int) Auth::id(), 10);
 ?>
 <!doctype html>
 <html lang="pt-BR">
 <head>
 <?php View::partial('head', ['titulo' => $titulo ?? '']); ?>
 </head>
-<body class="app" data-base="<?= h(rtrim(url('/'), '/')) ?>">
+<body class="app" data-base="<?= h(rtrim(url('/'), '/')) ?>" data-alertas-url="<?= h(url('/alertas')) ?>">
 <a class="visually-hidden-focusable" href="#conteudo">Pular para o conteúdo</a>
 
 <aside class="offcanvas-lg offcanvas-start menu-lateral" tabindex="-1" id="menuLateral" aria-labelledby="menuLateralTitulo">
@@ -60,14 +62,41 @@ $conversasSemResposta = 0;
     <button class="btn btn-primary btn-nova-oportunidade" type="button" data-nova-oportunidade aria-label="Nova oportunidade" title="Nova oportunidade">
       <i class="bi bi-plus-lg" aria-hidden="true"></i><span class="d-none d-md-inline">Nova oportunidade</span>
     </button>
-    <a class="btn btn-icone position-relative" href="<?= h(url('/tarefas')) ?>" aria-label="Tarefas de hoje: <?= $tarefasHoje ?>" title="Tarefas de hoje">
+    <a class="btn btn-icone position-relative" href="<?= h(url('/tarefas?aba=' . ($alertas['atrasadas'] ? 'atrasadas' : 'hoje'))) ?>" data-contador-link="tarefas" aria-label="Tarefas de hoje e atrasadas: <?= $tarefasHoje ?>" title="Tarefas de hoje e atrasadas">
       <i class="bi bi-calendar-check fs-5" aria-hidden="true"></i>
-      <span class="badge rounded-pill <?= $tarefasHoje ? 'text-bg-primary' : 'text-bg-secondary' ?> contador" aria-hidden="true"><?= $tarefasHoje ?></span>
+      <span class="badge rounded-pill <?= $alertas['atrasadas'] ? 'text-bg-danger' : ($tarefasHoje ? 'text-bg-primary' : 'text-bg-secondary') ?> contador" data-contador="tarefas" aria-hidden="true"><?= $tarefasHoje ?></span>
     </a>
-    <a class="btn btn-icone position-relative" href="<?= h(url('/conversas')) ?>" aria-label="Conversas sem resposta: <?= $conversasSemResposta ?>" title="Conversas sem resposta">
+    <a class="btn btn-icone position-relative" href="<?= h(url('/leads?alerta=sem_atendimento')) ?>" data-contador-link="sem_atendimento" aria-label="Leads sem atendimento: <?= $semAtendimento ?>" title="Leads sem atendimento">
       <i class="bi bi-chat-dots fs-5" aria-hidden="true"></i>
-      <span class="badge rounded-pill <?= $conversasSemResposta ? 'text-bg-danger' : 'text-bg-secondary' ?> contador" aria-hidden="true"><?= $conversasSemResposta ?></span>
+      <span class="badge rounded-pill <?= $semAtendimento ? 'text-bg-danger' : 'text-bg-secondary' ?> contador" data-contador="sem_atendimento" aria-hidden="true"><?= $semAtendimento ?></span>
     </a>
+    <div class="dropdown" id="sino">
+      <button class="btn btn-icone position-relative" type="button" data-bs-toggle="dropdown" data-bs-auto-close="outside" aria-expanded="false" aria-label="Notificações: <?= (int) $alertas['notificacoes'] ?> não lidas" title="Notificações" data-sino data-lidas-url="<?= h(url('/notificacoes/lidas')) ?>">
+        <i class="bi bi-bell fs-5" aria-hidden="true"></i>
+        <span class="badge rounded-pill <?= $alertas['notificacoes'] ? 'text-bg-danger' : 'text-bg-secondary' ?> contador" data-contador="notificacoes" aria-hidden="true"><?= (int) $alertas['notificacoes'] ?></span>
+      </button>
+      <div class="dropdown-menu dropdown-menu-end lista-notificacoes p-0">
+        <div class="d-flex align-items-center justify-content-between px-3 py-2 border-bottom">
+          <span class="fw-semibold">Notificações</span>
+          <div class="form-check form-switch m-0">
+            <input class="form-check-input" type="checkbox" role="switch" id="somAlertas">
+            <label class="form-check-label small" for="somAlertas">Som</label>
+          </div>
+        </div>
+        <?php if (!$notificacoes): ?>
+        <p class="px-3 py-3 mb-0 small text-body-secondary">Nenhuma notificação.</p>
+        <?php else: ?>
+        <ul class="list-unstyled mb-0">
+          <?php foreach ($notificacoes as $n): ?>
+          <li><a class="dropdown-item text-wrap py-2<?= $n['lida_em'] === null ? ' fw-semibold' : '' ?>" href="<?= h($n['link'] ? url($n['link']) : '#') ?>">
+            <span class="d-block small"><?= h($n['texto']) ?></span>
+            <span class="d-block small text-body-secondary fw-normal"><?= h(Tempo::ha($n['criado_em'])) ?></span>
+          </a></li>
+          <?php endforeach; ?>
+        </ul>
+        <?php endif; ?>
+      </div>
+    </div>
     <div class="dropdown">
       <button class="btn btn-usuario dropdown-toggle" type="button" data-bs-toggle="dropdown" aria-expanded="false">
         <i class="bi bi-person-circle" aria-hidden="true"></i>
@@ -89,12 +118,18 @@ $conversasSemResposta = 0;
   </header>
 
   <main id="conteudo" class="conteudo p-3 p-md-4" tabindex="-1">
+    <div class="alert alert-danger d-flex align-items-center gap-2 alerta-atendimento<?= $semAtendimento ? '' : ' d-none' ?>" role="alert" data-alerta-atendimento>
+      <i class="bi bi-exclamation-triangle-fill" aria-hidden="true"></i>
+      <span class="flex-grow-1" data-alerta-texto><?= $semAtendimento ? h($semAtendimento . ($semAtendimento === 1 ? ' lead sem atendimento' : ' leads sem atendimento') . ' há mais de ' . Automacoes::minutosAlerta() . ' min.') : '' ?></span>
+      <a class="btn btn-danger" href="<?= h(url('/leads?alerta=sem_atendimento')) ?>">Ver leads</a>
+    </div>
     <?php View::partial('flash'); ?>
     <?= $conteudo ?>
   </main>
 </div>
 
 <?php View::partial('nova_oportunidade'); ?>
+<?php View::partial('tarefas_modais'); ?>
 <?php View::partial('scripts', ['usaSortable' => $usaSortable ?? false, 'areaLogada' => true]); ?>
 </body>
 </html>

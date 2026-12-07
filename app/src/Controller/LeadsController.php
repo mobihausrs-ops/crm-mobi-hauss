@@ -83,6 +83,7 @@ final class LeadsController
         $f = KanbanController::filtros();
         $f['funil'] = ctype_digit((string) ($_GET['funil'] ?? '')) ? (string) $_GET['funil'] : '';
         $f['etapa'] = ctype_digit((string) ($_GET['etapa'] ?? '')) ? (string) $_GET['etapa'] : '';
+        $f['alerta'] = in_array($_GET['alerta'] ?? '', ['sem_atendimento', 'parada'], true) ? (string) $_GET['alerta'] : '';
         $q = (string) ($_GET['qualificado'] ?? '');
         $f['qualificado'] = in_array($q, ['0', '1', 'nao_avaliado'], true) ? $q : '';
         return $f;

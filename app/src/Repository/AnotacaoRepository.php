@@ -10,7 +10,13 @@ final class AnotacaoRepository
             'INSERT INTO anotacoes (oportunidade_id, usuario_id, tipo_id, texto, proximo_followup_em, criado_em, atualizado_em) VALUES (?, ?, ?, ?, ?, ?, ?)',
             [$oportunidadeId, $usuarioId, $tipoId, $texto, $followupUtc, agora_utc(), agora_utc()]
         );
-        return Db::ultimoId();
+        $id = Db::ultimoId();
+        // Antes da Etapa 4 (WhatsApp), uma anotação registrada conta como resposta ao lead
+        Db::q(
+            'UPDATE oportunidades SET ultimo_contato_em = ?, primeira_resposta_em = COALESCE(primeira_resposta_em, ?) WHERE id = ?',
+            [agora_utc(), agora_utc(), $oportunidadeId]
+        );
+        return $id;
     }
 
     /** Linha do tempo: anotações + mudanças de etapa, do mais novo para o mais antigo. */

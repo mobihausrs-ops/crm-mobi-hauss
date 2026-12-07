@@ -19,6 +19,7 @@ $v = $c ?? ['id' => 0, 'nome' => '', 'linha' => '', 'cidade' => '', 'origem' => 
   </div>
   <div class="d-flex align-items-center gap-2 mt-1 small">
     <span class="fw-semibold" data-c="valor_txt"><?= h($v['valor_txt']) ?></span>
+    <button type="button" class="btn btn-icone btn-tarefa-cartao" data-nova-tarefa data-oportunidade="<?= (int) $v['id'] ?>" data-nome="<?= h($v['nome']) ?>" aria-label="Nova tarefa para <?= h($v['nome']) ?>" title="Nova tarefa"><i class="bi bi-calendar-plus" aria-hidden="true"></i></button>
     <span class="text-body-secondary ms-auto" data-c="dias"><?= (int) $v['dias_etapa'] === 0 ? 'hoje na etapa' : 'há ' . (int) $v['dias_etapa'] . ((int) $v['dias_etapa'] === 1 ? ' dia' : ' dias') . ' na etapa' ?></span>
   </div>
   <div class="mt-1 input-group">
