@@ -19,9 +19,9 @@ return [
         'modo' => 'smtp',              // smtp | mail | log (log = só grava em storage/logs/emails.log, para teste)
         'smtp_host' => 'smtp.hostinger.com',
         'smtp_porta' => 465,           // 465 (SSL) ou 587 (STARTTLS)
-        'smtp_usuario' => 'XXXX',      // e-mail completo da conta criada no hPanel
+        'smtp_usuario' => 'financeiro@mobihauss.com.br', // conta de e-mail da Hostinger
         'smtp_senha' => 'XXXX',
-        'remetente' => 'XXXX',         // normalmente o mesmo e-mail do smtp_usuario
+        'remetente' => 'financeiro@mobihauss.com.br',
         'remetente_nome' => 'CRM Mobi Hauss',
     ],
 ];

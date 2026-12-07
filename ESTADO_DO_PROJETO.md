@@ -138,7 +138,7 @@ Todas as tabelas de negócio têm `criado_em` e `atualizado_em`. A exclusão de 
 ## Configurações necessárias (`app/config.php`)
 - `app.url`, `app.chave` (gerada), `app.cdn`, `app.debug` (false em produção).
 - `db.*`: host, porta, nome, usuario, senha.
-- `email.*`: modo smtp, smtp.hostinger.com, porta 465, smtp_usuario, smtp_senha e remetente. **A usuária preenche no hPanel; sem isso a recuperação de senha não envia e-mail.**
+- `email.*`: modo smtp, smtp.hostinger.com, porta 465. Conta definida pela usuária: **financeiro@mobihauss.com.br** (smtp_usuario e remetente). A senha (smtp_senha) a usuária digita direto no `app/config.php` pelo Gerenciador de arquivos do hPanel; sem ela a recuperação de senha não envia e-mail.
 
 ## Instalação
 1. Subir `app/` ao lado de `public_html/`, fora da pasta pública. Se a pasta do subdomínio for outra, ajustar `public_html/caminho_app.php`.
@@ -161,7 +161,7 @@ A interface foi conferida em 390x844, 1366x768 e 1366x625: sem rolagem lateral, 
 
 ## Pendências
 - **Usuária:**
-  - Preencher o SMTP em `app/config.php`.
+  - Digitar a senha do e-mail financeiro@mobihauss.com.br em `app/config.php` (campo smtp_senha) e conferir smtp_usuario e remetente com esse e-mail.
   - Confirmar o horário comercial e as probabilidades das etapas em Configurações.
   - Informar a cidade e a área atendida e o e-mail do gestor (ficha do projeto).
 - **Publicação (Etapa 8, ou quando for pedida), skill 11:**
