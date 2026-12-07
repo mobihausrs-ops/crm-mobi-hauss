@@ -130,9 +130,9 @@ if (Requisicao::metodo() === 'POST' && $requisitosOk) {
                     'modo' => 'smtp',
                     'smtp_host' => 'smtp.hostinger.com',
                     'smtp_porta' => 465,
-                    'smtp_usuario' => '',
+                    'smtp_usuario' => 'financeiro@mobihauss.com.br',
                     'smtp_senha' => '',
-                    'remetente' => '',
+                    'remetente' => 'financeiro@mobihauss.com.br',
                     'remetente_nome' => 'CRM Mobi Hauss',
                 ],
             ];
@@ -155,7 +155,7 @@ if (Requisicao::metodo() === 'POST' && $requisitosOk) {
             $lista = '<li>' . implode('</li><li>', array_map('h', $aplicadas)) . '</li>';
             pagina('Instalação concluída', '<div class="alert alert-success">CRM instalado. Migrations aplicadas:<ul class="mb-0">' . $lista . '</ul></div>'
                 . '<div class="alert alert-warning"><strong>Agora apague o arquivo <code>install.php</code></strong> da pasta pública pelo Gerenciador de arquivos do hPanel. Ele já está bloqueado, mas não deve ficar no servidor.</div>'
-                . '<div class="alert alert-info">Para a recuperação de senha funcionar, preencha os dados do e-mail (SMTP) em <code>app/config.php</code>.</div>'
+                . '<div class="alert alert-info">Para a recuperação de senha funcionar, digite a senha do e-mail financeiro@mobihauss.com.br no campo <code>smtp_senha</code> de <code>app/config.php</code>.</div>'
                 . '<a class="btn btn-primary" href="' . h($v['url']) . '/login">Ir para o login</a>');
             exit;
         } catch (Throwable $e) {
