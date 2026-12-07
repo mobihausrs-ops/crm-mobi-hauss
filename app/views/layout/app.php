@@ -24,7 +24,7 @@ $notificacoes = NotificacaoRepository::ultimas((int) Auth::id(), 10);
 <head>
 <?php View::partial('head', ['titulo' => $titulo ?? '']); ?>
 </head>
-<body class="app" data-base="<?= h(rtrim(url('/'), '/')) ?>" data-alertas-url="<?= h(url('/alertas')) ?>" data-fuso="<?= h(fuso_exibicao()->getName()) ?>">
+<body class="app<?= !empty($classeBody) ? ' ' . h($classeBody) : '' ?>" data-base="<?= h(rtrim(url('/'), '/')) ?>" data-alertas-url="<?= h(url('/alertas')) ?>" data-fuso="<?= h(fuso_exibicao()->getName()) ?>"<?= !empty($pollingProprio) ? ' data-polling-proprio="1"' : '' ?>>
 <a class="visually-hidden-focusable" href="#conteudo">Pular para o conteúdo</a>
 
 <aside class="offcanvas-lg offcanvas-start menu-lateral" tabindex="-1" id="menuLateral" aria-labelledby="menuLateralTitulo">
@@ -132,6 +132,6 @@ $notificacoes = NotificacaoRepository::ultimas((int) Auth::id(), 10);
 
 <?php View::partial('nova_oportunidade'); ?>
 <?php View::partial('tarefas_modais'); ?>
-<?php View::partial('scripts', ['usaSortable' => $usaSortable ?? false, 'areaLogada' => true]); ?>
+<?php View::partial('scripts', ['usaSortable' => $usaSortable ?? false, 'areaLogada' => true, 'scriptsExtras' => $scriptsExtras ?? []]); ?>
 </body>
 </html>
