@@ -104,3 +104,35 @@ body { background: #f4f5f7; }
 .alert code { color: #212529; }
 /* Botão Editar das etapas sempre alinhado à direita */
 .lista-ordenavel .btn-editar { margin-left: auto; }
+
+/* Botão "Nova oportunidade" no cabeçalho */
+.btn-nova-oportunidade { min-width: 44px; white-space: nowrap; }
+
+/* Listas de leads e contatos */
+.link-linha { min-height: 44px; }
+.table > :not(caption) > * > * { padding: .6rem .75rem; }
+
+/* Kanban: colunas lado a lado com rolagem horizontal */
+.kanban { position: relative; display: flex; gap: .75rem; overflow-x: auto; align-items: flex-start; padding-bottom: .75rem; scroll-snap-type: x proximity; scrollbar-width: thin; }
+.kanban-coluna { flex: 0 0 290px; background: #e9ecef; border-radius: 8px; display: flex; flex-direction: column; max-height: calc(100vh - 210px); scroll-snap-align: start; }
+@media (max-width: 575.98px) { .kanban-coluna { flex-basis: 85vw; max-height: none; } }
+.kanban-cabeca { padding: .6rem .75rem; border-top: 4px solid #6c757d; border-radius: 8px 8px 0 0; background: #f8f9fa; position: sticky; top: 0; z-index: 1; }
+.kanban-lista { margin: 0; padding: .5rem; overflow-y: auto; min-height: 80px; flex: 1 1 auto; }
+.kanban-lista.kanban-vazia::after { content: "Arraste um cartão para cá"; display: block; text-align: center; color: #6c757d; font-size: .85rem; padding: 1rem .5rem; border: 2px dashed #ced4da; border-radius: 6px; }
+.kanban-cartao { position: relative; background: #fff; border: 1px solid #dee2e6; border-radius: 6px; padding: .5rem .5rem .5rem .25rem; margin-bottom: .5rem; box-shadow: 0 1px 2px rgba(0,0,0,.05); }
+.kanban-abrir { min-height: 44px; display: block; border-radius: 4px; }
+.kanban-abrir:hover [data-c="nome"] { text-decoration: underline; }
+.kanban-cartao .seletor-mover { min-height: 44px; color: #495057; }
+.kanban-salvando { background: #eef1f4; border-style: dashed; cursor: progress; pointer-events: none; }
+.pagination .page-link { min-height: 44px; display: flex; align-items: center; }
+.btn-mover-ir { font-size: .875rem; }
+.kanban-cartao .badge { font-weight: 500; }
+@media (max-height: 700px) and (min-width: 992px) { .kanban-coluna { max-height: calc(100vh - 170px); } }
+
+/* Ficha (painel lateral) */
+.painel-ficha { --bs-offcanvas-width: 640px; }
+@media (max-width: 575.98px) { .painel-ficha { --bs-offcanvas-width: 100vw; } }
+.ficha .tab-pane { min-height: 120px; }
+.linha-tempo > li { border-left: 3px solid #dee2e6; padding-left: .75rem; }
+.texto-anotacao { white-space: normal; overflow-wrap: anywhere; }
+details > summary { cursor: pointer; color: var(--cor-marca); font-weight: 500; }

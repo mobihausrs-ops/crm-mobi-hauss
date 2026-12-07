@@ -1,0 +1,67 @@
+<?php
+// Modal das regras ao mudar de etapa (orçamento, venda, perda, não qualificado, cancelamento).
+// Espera: $motivos = ['motivo_perda' => [...], 'motivo_nao_qualificado' => [...], 'motivo_cancelamento' => [...]]
+?>
+<div class="modal fade" id="modalMover" tabindex="-1" aria-labelledby="modalMoverTitulo" aria-hidden="true" data-bs-backdrop="static">
+  <div class="modal-dialog modal-dialog-scrollable">
+    <form class="modal-content" id="formMover" novalidate>
+      <div class="modal-header">
+        <h2 class="modal-title h5" id="modalMoverTitulo">Mudar de etapa</h2>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Cancelar"></button>
+      </div>
+      <div class="modal-body">
+        <p class="mb-3" data-mover-texto></p>
+        <div class="alert alert-danger d-none" role="alert" data-erro></div>
+
+        <div class="mb-3 d-none" data-campo="valor_orcamento">
+          <label class="form-label" for="mvOrcamento">Valor do orçamento (R$)</label>
+          <input class="form-control" id="mvOrcamento" name="valor_orcamento" inputmode="decimal" maxlength="20" placeholder="0,00" aria-describedby="mvOrcAjuda">
+          <div class="form-text" id="mvOrcAjuda">Registra a proposta como enviada hoje.</div>
+        </div>
+
+        <div class="row g-2 mb-3 d-none" data-campo="data_venda">
+          <div class="col-6">
+            <label class="form-label" for="mvDataVenda">Data da venda</label>
+            <input type="date" class="form-control" id="mvDataVenda" name="data_venda">
+          </div>
+          <div class="col-6" data-campo="valor_venda">
+            <label class="form-label" for="mvValorVenda">Valor da venda (R$)</label>
+            <input class="form-control" id="mvValorVenda" name="valor_venda" inputmode="decimal" maxlength="20" placeholder="0,00">
+          </div>
+          <div class="col-12 small text-body-secondary d-none" data-aviso-ambientes>Com ambientes cadastrados, o valor da venda é a soma dos ambientes.</div>
+          <div class="col-12">
+            <div class="form-check">
+              <input class="form-check-input" type="checkbox" id="mvPresencial" name="venda_presencial" value="1">
+              <label class="form-check-label" for="mvPresencial">Venda feita na loja (presencial)</label>
+            </div>
+          </div>
+        </div>
+
+        <div class="mb-3 d-none" data-campo="data_cancelamento">
+          <label class="form-label" for="mvDataCanc">Data do cancelamento</label>
+          <input type="date" class="form-control" id="mvDataCanc" name="data_cancelamento">
+        </div>
+
+        <div class="mb-3 d-none" data-campo="motivo_id">
+          <label class="form-label" for="mvMotivo">Motivo</label>
+          <select class="form-select" id="mvMotivo" name="motivo_id"></select>
+          <?php foreach ($motivos as $tipo => $itens): ?>
+          <template data-motivos="<?= h($tipo) ?>">
+            <option value="">Escolha o motivo</option>
+            <?php foreach ($itens as $m): ?><option value="<?= (int) $m['id'] ?>" data-outro="<?= mb_strtolower($m['valor']) === 'outro' ? '1' : '0' ?>"><?= h($m['valor']) ?></option><?php endforeach; ?>
+          </template>
+          <?php endforeach; ?>
+        </div>
+
+        <div class="mb-3 d-none" data-campo="motivo_obs">
+          <label class="form-label" for="mvObs">Descreva o motivo</label>
+          <input class="form-control" id="mvObs" name="motivo_obs" maxlength="255">
+        </div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal">Cancelar</button>
+        <button type="submit" class="btn btn-primary">Confirmar</button>
+      </div>
+    </form>
+  </div>
+</div>

@@ -1,6 +1,6 @@
 # ESTADO DO PROJETO — CRM Mobi Hauss
 
-Atualizado ao fim da **Etapa 1 (Base)**, em 07/12/2026. Este arquivo é o único contexto que a próxima etapa recebe.
+Atualizado ao fim da **Etapa 2 (Contatos, oportunidades e funis Kanban)**, em 07/12/2026. Este arquivo é o único contexto que a próxima etapa recebe.
 
 ## Stack e regras fixas
 - PHP 8.1+ (testado em 8.3), sem framework e sem Composer; MySQL/MariaDB InnoDB utf8mb4; PDO com prepared statements.
@@ -16,7 +16,7 @@ Atualizado ao fim da **Etapa 1 (Base)**, em 07/12/2026. Este arquivo é o único
   - `caminho_app.php`: define onde fica `app/`
   - `.htaccess`
   - `robots.txt`
-  - `assets/css/app.css` e `assets/js/app.js`
+  - `assets/css/app.css`, `assets/js/app.js` (geral) e `assets/js/oportunidades.js` (máscara de WhatsApp, ViaCEP, modal Nova oportunidade, Kanban, ficha, formulários por fetch; carregado só na área logada)
 - `app/`: fora da pasta pública
   - `bootstrap.php`
   - `config.php`: gerado pelo instalador
@@ -33,7 +33,7 @@ Atualizado ao fim da **Etapa 1 (Base)**, em 07/12/2026. Este arquivo é o único
   - Config, Db (PDO singleton: `q`, `linha`, `todas`, `valor`, `transacao`)
   - Sessao (cookie HttpOnly, Secure e SameSite=Lax; expira com 8 h sem uso)
   - Auth: login, logout, "lembrar de mim" com seletor e validador que giram a cada uso, bloqueio de 15 min após 5 erros, troca de senha que derruba as outras sessões
-  - Csrf (campo `_csrf` ou cabeçalho `X-CSRF-Token`), LimiteTentativas (por hash do IP)
+  - Csrf (campo `_csrf` ou cabeçalho `X-CSRF-Token`), LimiteTentativas (por hash do IP); desde a Etapa 2 o login certo zera a contagem do IP (loja com vários vendedores no mesmo IP)
   - Acesso, View (layout + partials), Flash, Log, Auditoria
   - Senha (regras: 8+ caracteres, maiúscula, minúscula e número)
   - Requisicao, Resposta (cabeçalhos de segurança e CSP com nonce, sem `unsafe-inline`), Roteador
@@ -50,13 +50,49 @@ Atualizado ao fim da **Etapa 1 (Base)**, em 07/12/2026. Este arquivo é o único
   - FunilService: cria funil com as etapas padrão; regras para desativar funil e etapa.
 - **Controller:** AuthController, PaginaController, ConfiguracoesController, UsuariosController.
 
+### Criado na Etapa 2
+- **Core:**
+  - Telefone: `normalizar()` para E.164 (+55), `variante()` (com/sem o 9º dígito), `chave()` (a mesma para as duas variantes), `travar()`/`destravar()` (GET_LOCK pelo número, evita contato duplicado quando dois cadastros chegam juntos), `formatar()`, `linkWhatsapp()`.
+  - Periodo (datas locais → intervalo UTC), Tempo (`decorrido`, `ha`), ErroValidacao (mensagem + lista `exige` de campos), Retorno (mesma ação responde JSON para fetch ou redireciona com aviso).
+  - Log mascara telefones, e-mails e o valor de "Duplicate entry" antes de gravar.
+  - `bootstrap.php` descarta parâmetros de URL em forma de lista (`?q[]=`).
+- **Repository:** ContatoRepository, OportunidadeRepository (filtros com escopo, cartões do Kanban, totais por etapa, alterados desde, lista de leads, finalizados do mês), AmbienteRepository, PropostaRepository, AnotacaoRepository (linha do tempo = anotações + mudanças de etapa, em ordem cronológica).
+- **Service:**
+  - OportunidadeService: `criar` (deduplicação por WhatsApp; entra na 1ª etapa aberta; vendedor = usuário logado), `moverEtapa` (todas as regras por tipo e marcadores, transação com `SELECT ... FOR UPDATE` que recusa se outra pessoa mudou a etapa no meio), `salvarDados`, `recalcularVenda`, `sincronizarOrcamento`, `funilSugeridoPorLinha`, `valor()` (aceita 1.234,56 / 1234,56 / 1234.56 e recusa o resto).
+  - ContatoService: `salvar` (deduplicação nas duas variantes, inclusive contatos mesclados), `mesclar`, `excluirLgpd`.
+  - Propostas: upload de PDF (finfo + assinatura %PDF-, até 10 MB ou o limite do PHP, nome aleatório em `app/storage/propostas/AAAA/MM/`), `limiteTexto()`, `apagarArquivo()`.
+  - Eventos: `aoMudarEtapa($oportunidade, $de, $para)` vazio, chamado depois de cada mudança e na criação. **A Etapa 6 usa este gancho.**
+- **Controller:** ContatosController, OportunidadesController, KanbanController, LeadsController.
+- **Regras de negócio implementadas (nenhuma usa o nome da etapa):**
+  - Etapa com `exige_valor_orcamento`: pede o valor e cria a próxima versão de proposta como enviada (grava `orcamento_enviado_em`).
+  - Tipo ganho: data da venda (até hoje) e valor da venda obrigatórios; com ambientes, o valor é a soma deles; marcador `venda_presencial`.
+  - Tipo perdido / nao_qualificado: motivo da lista certa obrigatório e texto se o motivo for "Outro"; não qualificado grava qualificado = 0.
+  - Tipo cancelado: só vindo de ganho; data (entre a venda e hoje) e motivo obrigatórios; `cancelado_em` = meio-dia local.
+  - Etapa aberta com `exige_motivo`: pede o texto do motivo.
+  - Qualificado = 1 ao entrar em etapa com `marca_qualificado` ou de ordem maior (aberta ou ganho), nos dois funis.
+  - Sair de venda desfaz os dados da venda; sair de perdido/não qualificado limpa os motivos.
+  - Toda mudança grava `historico_etapas`, `etapa_alterada_em` e auditoria.
+  - Selo "Sem resposta há X" = etapa aberta e `primeira_resposta_em` vazio, contado de `primeira_mensagem_em` ou `criado_em` (o cálculo real vem na Etapa 4).
+  - Contato mesclado vira apelido (`excluido_em` + `contato_mesclado_em_id`): o número dele continua achando o contato principal.
+  - LGPD: apaga contato, apelidos, oportunidades, anotações, propostas e PDFs, ambientes, histórico, conversas, mensagens e toques; apaga a auditoria dessas entidades e registra só `exclusao_lgpd` com ID e data.
+
 ## Rotas
 - **Públicas:** GET/POST `/login`, GET/POST `/esqueci-senha`, GET/POST `/redefinir-senha?token=`.
 - **Com login:**
   - POST `/sair`
   - GET `/`: Início, com cartões zerados
   - GET/POST `/conta/senha`
-  - **"Em breve":** `/conversas`, `/kanban`, `/leads`, `/tarefas`, `/painel/trafego`, `/painel/atendimento`
+  - **"Em breve":** `/conversas`, `/tarefas`, `/painel/trafego`, `/painel/atendimento`
+  - **Etapa 2:**
+    - GET `/contatos`, `/contatos/novo`, `/contatos/{id}`, `/contatos/buscar?q=` (JSON); POST `/contatos/salvar`
+    - POST `/contatos/mesclar` e `/contatos/{id}/excluir-lgpd` (só gestor; LGPD exige digitar EXCLUIR)
+    - POST `/oportunidades/criar` (modal; 409 com `oportunidade_id` quando o WhatsApp já tem oportunidade aberta)
+    - GET `/oportunidades/{id}` (página) ou `?parcial=1` (HTML do painel lateral)
+    - POST `/oportunidades/{id}/dados`, `/ambientes/salvar`, `/ambientes/apagar`, `/propostas/salvar` (multipart), `/anotacoes`
+    - POST JSON `/oportunidades/{id}/mover` `{etapa_id, extras}` → `{ok, cartao}` ou 422 `{erro, exige}`
+    - GET `/oportunidades/{id}/propostas/{id}/arquivo` (PDF com `Content-Security-Policy: sandbox`)
+    - GET `/kanban?funil=&linha=&origem=&campanha=&vendedor=&de=&ate=&so_testes=&q=`, GET JSON `/kanban/atualizacoes?desde=` (polling de 20 s, só com a aba visível)
+    - GET `/leads` (filtros + paginação de 50), `/leads/exportar` (CSV `;` UTF-8 com BOM, proteção contra fórmula, em lotes de 1000), `/leads/finalizados?mes=AAAA-MM` (leads de teste aparecem com selo e ficam fora da soma)
 - **Só gestor:**
   - GET `/configuracoes?aba=funis|listas|horario|empresa`
   - POST `/configuracoes/funis/salvar` e `/configuracoes/etapas/salvar`
@@ -117,6 +153,9 @@ Todas as tabelas de negócio têm `criado_em` e `atualizado_em`. A exclusão de 
 - `mensagens`: wamid único.
 - `referrals`
 
+**Migration 002_followup_anotacoes.sql (Etapa 2)**
+- `anotacoes.proximo_followup_em` DATETIME NULL (UTC) com índice. A Etapa 3 transforma em tarefa.
+
 **Meta Marketing API**
 - `meta_campanhas`, `meta_conjuntos`, `meta_anuncios`: id da Meta em VARCHAR(32), com linha_id e frase_inicial.
 - `meta_insights_diarios`: PK (data, nivel, objeto_id); a data é a data local da conta de anúncios.
@@ -159,6 +198,12 @@ Todos os testes mínimos passaram:
 
 A interface foi conferida em 390x844, 1366x768 e 1366x625: sem rolagem lateral, alvos de 44px, campos com fonte de 16px, axe sem violações de contraste no layout e console sem erros. Os prints estão em `crm-etapa1/testes/` (pasta do projeto).
 
+## Testes da Etapa 2 (cópia local)
+- Testes mínimos do documento, todos passaram: duplicidade por WhatsApp (com e sem o 9º dígito, pelo modal e pelo cadastro, inclusive dois cadastros ao mesmo tempo); mover cartões em todas as regras (orçamento, ganho, perdido, não qualificado, cancelado, cancelar o modal desfaz); recusa de venda sem valor, com valor 0 e com data futura; histórico gravado; CSV (BOM, `;`, acentos, fórmula neutralizada, WhatsApp como texto); Kanban atualizando em outra aba; exclusão LGPD.
+- Revisão de código e segurança (skill 02): SQL, XSS, CSRF, escopo/IDOR, upload e CSV sem falhas. As corridas apontadas (dois usuários movendo o mesmo cartão; contato duplicado pelas duas variantes; versão de proposta repetida) foram corrigidas e repetidas: 0 inconsistências, 0 duplicados, 0 erros 500.
+- Navegador (skill 08) em 390x844, 1366x768 e 1366x625: sem erros de JS, sem 5xx, inputs com 16px, foco visível, modais com foco preso; corrigidos a rolagem lateral do Kanban, o "Mover para…" que movia com a seta do teclado (agora tem botão Mover) e o foco que se perdia ao fechar painel e modais. Prints em `crm-etapa2/testes/` (pasta do projeto).
+- Não testado aqui: ViaCEP com sucesso (a rede deste ambiente bloqueia; a falha é silenciosa), Excel real, Safari e permissão de vendedor pela tela (testada por requisição).
+
 ## Pendências
 - **Usuária:**
   - Digitar a senha do e-mail financeiro@mobihauss.com.br em `app/config.php` (campo smtp_senha) e conferir smtp_usuario e remetente com esse e-mail.
@@ -174,4 +219,12 @@ A interface foi conferida em 390x844, 1366x768 e 1366x625: sem rolagem lateral, 
   - O foco do X do menu do celular aparece cinza, não laranja.
   - Tab "morto" no modal, que é o comportamento padrão do Bootstrap.
   - `ConfiguracoesController` com cerca de 350 linhas: separar quando crescer.
-- **Etapa 2:** usar `Acesso::escopoLeads()` em toda consulta de oportunidades e criar o gancho `Eventos::aoMudarEtapa`.
+- **Para as próximas etapas (vindo da Etapa 2):**
+  - Etapa 3: transformar `anotacoes.proximo_followup_em` em tarefa.
+  - Etapa 4: o webhook deve criar contato e oportunidade por `OportunidadeService::criar` (já tem a trava por número); preencher `primeira_mensagem_em`/`primeira_resposta_em`; a exclusão LGPD deve apagar também os arquivos de mídia das mensagens e o `webhook_log` do número.
+  - Etapa 6: usar `Eventos::aoMudarEtapa` (chamado fora da transação); prever evento quando o valor da venda muda por ambientes (`recalcularVenda`); a LGPD deve tratar `eventos_conversao.payload_json`.
+  - O polling não percebe troca de nome do contato nem exclusão LGPD até recarregar a página.
+  - "Outro" nos motivos e a sugestão de funil (Cama → Série) dependem do texto da lista; se o gestor renomear, a regra muda. Avaliar um marcador na tabela `listas` numa migration futura.
+  - Mesclar mantém cada oportunidade com a própria origem de anúncio (não existe origem no contato) e pode deixar o contato com duas oportunidades abertas.
+  - Busca por nome/telefone vai na URL e aparece no log de acesso do servidor (padrão de busca por GET).
+- **Publicação (skill 11):** conferir no hPanel `upload_max_filesize` e `post_max_size` de pelo menos 12M (PDF das propostas até 10 MB); hoje a mensagem mostra o limite real.

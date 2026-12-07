@@ -22,7 +22,7 @@ $conversasSemResposta = 0;
 <head>
 <?php View::partial('head', ['titulo' => $titulo ?? '']); ?>
 </head>
-<body class="app">
+<body class="app" data-base="<?= h(rtrim(url('/'), '/')) ?>">
 <a class="visually-hidden-focusable" href="#conteudo">Pular para o conteúdo</a>
 
 <aside class="offcanvas-lg offcanvas-start menu-lateral" tabindex="-1" id="menuLateral" aria-labelledby="menuLateralTitulo">
@@ -57,6 +57,9 @@ $conversasSemResposta = 0;
       <i class="bi bi-list fs-4" aria-hidden="true"></i>
     </button>
     <h1 class="h5 mb-0 text-truncate flex-grow-1"><?= h($titulo ?? '') ?></h1>
+    <button class="btn btn-primary btn-nova-oportunidade" type="button" data-nova-oportunidade aria-label="Nova oportunidade" title="Nova oportunidade">
+      <i class="bi bi-plus-lg" aria-hidden="true"></i><span class="d-none d-md-inline">Nova oportunidade</span>
+    </button>
     <a class="btn btn-icone position-relative" href="<?= h(url('/tarefas')) ?>" aria-label="Tarefas de hoje: <?= $tarefasHoje ?>" title="Tarefas de hoje">
       <i class="bi bi-calendar-check fs-5" aria-hidden="true"></i>
       <span class="badge rounded-pill <?= $tarefasHoje ? 'text-bg-primary' : 'text-bg-secondary' ?> contador" aria-hidden="true"><?= $tarefasHoje ?></span>
@@ -91,6 +94,7 @@ $conversasSemResposta = 0;
   </main>
 </div>
 
-<?php View::partial('scripts', ['usaSortable' => $usaSortable ?? false]); ?>
+<?php View::partial('nova_oportunidade'); ?>
+<?php View::partial('scripts', ['usaSortable' => $usaSortable ?? false, 'areaLogada' => true]); ?>
 </body>
 </html>

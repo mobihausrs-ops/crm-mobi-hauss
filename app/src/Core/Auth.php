@@ -89,6 +89,7 @@ final class Auth
             UsuarioRepository::trocarSenha((int) $u['id'], Senha::hash($senha));
             $u = UsuarioRepository::buscar((int) $u['id']);
         }
+        LimiteTentativas::limpar('login');
         self::iniciarSessao($u);
         if ($lembrar) {
             self::criarCookieLembrar((int) $u['id']);
