@@ -6,7 +6,11 @@
       <input type="hidden" name="id" value="<?= (int) $c['id'] ?>">
       <div class="card-header bg-transparent d-flex flex-wrap align-items-center gap-2">
         <h2 class="h6 mb-0 flex-grow-1">Dados do contato</h2>
+        <?php if (!empty($conversaId)): ?>
+        <a class="btn btn-success" href="<?= h(url('/conversas?c=' . (int) $conversaId)) ?>"><i class="bi bi-chat-dots" aria-hidden="true"></i> Abrir conversa</a>
+        <?php else: ?>
         <a class="btn btn-success" href="<?= h(Telefone::linkWhatsapp($c['whatsapp'])) ?>" target="_blank" rel="noopener"><i class="bi bi-whatsapp" aria-hidden="true"></i> Abrir no WhatsApp</a>
+        <?php endif; ?>
       </div>
       <div class="card-body">
         <?= View::capturar('contatos/campos', ['c' => $c]) ?>

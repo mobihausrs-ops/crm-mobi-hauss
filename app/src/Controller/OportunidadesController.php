@@ -247,6 +247,47 @@ final class OportunidadesController
         return $op;
     }
 
+    /**
+     * POST (só gestor): corrige a atribuição de anúncio quando a captura automática errou ou não pegou.
+     * Aceita o ID do anúncio (preenche conjunto e campanha pelo cadastro de anúncios, quando existe) ou só a campanha.
+     * Campos vazios limpam a atribuição.
+     */
+    public static function corrigirAtribuicao(int $id): void
+    {
+        Acesso::exigirGestor();
+        $op = self::oportunidade($id);
+        $anuncio = post_texto('anuncio_id', 32);
+        $campanha = post_texto('campanha_id', 32);
+        foreach ([$anuncio, $campanha] as $v) {
+            if ($v !== '' && !preg_match('/^\d{1,32}$/', $v)) {
+                Retorno::erro('Informe o ID do anúncio ou da campanha só com números.', "/oportunidades/$id");
+            }
+        }
+        $conjunto = null;
+        if ($anuncio !== '') {
+            $a = Db::linha('SELECT conjunto_id, campanha_id FROM meta_anuncios WHERE id = ?', [$anuncio]);
+            if ($a) {
+                $conjunto = $a['conjunto_id'];
+                $campanha = $campanha !== '' ? $campanha : (string) ($a['campanha_id'] ?? '');
+            }
+        }
+        if ($conjunto !== null && $campanha === '') {
+            $campanha = (string) (Db::valor('SELECT campanha_id FROM meta_conjuntos WHERE id = ?', [$conjunto]) ?? '');
+        }
+        $origemId = post_int('origem_id');
+        if ($origemId !== null && !Db::valor("SELECT 1 FROM listas WHERE id = ? AND tipo = 'origem'", [$origemId])) {
+            Retorno::erro('Origem inválida.', "/oportunidades/$id");
+        }
+        $tipo = ($anuncio !== '' || $campanha !== '') ? 'manual' : 'nenhuma';
+        Db::q('UPDATE oportunidades SET anuncio_id = ?, conjunto_id = ?, campanha_id = ?, atribuicao_tipo = ?, origem_id = COALESCE(?, origem_id) WHERE id = ?',
+            [$anuncio !== '' ? $anuncio : null, $conjunto, $campanha !== '' ? $campanha : null, $tipo, $origemId, $id]);
+        Auditoria::registrar('atribuicao_corrigida', 'oportunidades', $id, [
+            'antes' => ['anuncio' => $op['anuncio_id'], 'campanha' => $op['campanha_id'], 'tipo' => $op['atribuicao_tipo'], 'origem' => $op['origem_id']],
+            'depois' => ['anuncio' => $anuncio ?: null, 'campanha' => $campanha ?: null, 'tipo' => $tipo, 'origem' => $origemId ?? $op['origem_id']],
+        ]);
+        Retorno::ok('Atribuição corrigida.', "/oportunidades/$id");
+    }
+
     public static function dadosFicha(array $op): array
     {
         $id = (int) $op['id'];
@@ -257,6 +298,13 @@ final class OportunidadesController
                 'conjunto' => $op['conjunto_id'] ? Db::valor('SELECT nome FROM meta_conjuntos WHERE id = ?', [$op['conjunto_id']]) : null,
                 'anuncio' => $op['anuncio_id'] ? Db::valor('SELECT nome FROM meta_anuncios WHERE id = ?', [$op['anuncio_id']]) : null,
             ];
+        }
+        // Conversa do WhatsApp desta oportunidade (Etapa 4): últimas mensagens para a aba "Conversa"
+        $conversa = ConversaRepository::daOportunidade($id);
+        $ultimas = [];
+        if ($conversa) {
+            [$linhas] = ConversaRepository::mensagens((int) $conversa['id'], 8);
+            $ultimas = array_map([ConversaRepository::class, 'mensagemJson'], $linhas);
         }
         $listas = [];
         foreach (['linha', 'origem', 'tipo_produto', 'situacao_imovel', 'faixa_orcamento', 'tipo_anotacao'] as $t) {
@@ -271,6 +319,8 @@ final class OportunidadesController
             'linhaDoTempo' => AnotacaoRepository::linhaDoTempo($id),
             'origemAnuncio' => $origemAnuncio,
             'listas' => $listas,
+            'conversa' => $conversa,
+            'ultimasMsgs' => $ultimas,
         ];
     }
 }

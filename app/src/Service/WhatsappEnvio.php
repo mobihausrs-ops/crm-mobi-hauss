@@ -80,6 +80,10 @@ final class WhatsappEnvio
         self::exigirConfigurado();
         [$rel, $abs, $mime, $cat, $tam, $nome] = WhatsappMidia::receberUpload($arquivo);
         $legenda = mb_substr(trim($legenda), 0, 1024);
+        if ($cat === 'audio' && $legenda !== '') {
+            WhatsappMidia::apagarArquivo($rel);
+            throw new ErroValidacao('O WhatsApp não aceita legenda em áudio. Envie o áudio sem texto e escreva o texto em outra mensagem.');
+        }
         $up = WhatsappMidia::subir($abs, $mime, $nome);
         if (!$up['ok'] || !is_string($up['dados']['id'] ?? null)) {
             WhatsappMidia::apagarArquivo($rel);
