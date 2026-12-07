@@ -41,7 +41,11 @@ final class Sessao
             self::destruir();
             session_start();
         }
-        $_SESSION['_ultimo_uso'] = $agora;
+        // Consultas automáticas (alertas a cada 30 s, Kanban a cada 20 s) não contam como uso:
+        // uma aba esquecida aberta expira depois das 8 h sem atividade da pessoa
+        if (($_SERVER['HTTP_X_POLLING'] ?? '') !== '1' || !isset($_SESSION['_ultimo_uso'])) {
+            $_SESSION['_ultimo_uso'] = $agora;
+        }
     }
 
     /** Novo ID de sessão (no login e na troca de senha). */

@@ -368,6 +368,12 @@
         tog('anuncio', c.anuncio);
         tog('teste', c.teste);
         tog('presencial', c.presencial);
+        var elT = set('tarefas', c.tarefas ? c.tarefas + (c.tarefas === 1 ? ' tarefa' : ' tarefas') + (c.tarefa_atrasada ? ' (atrasada)' : '') : '');
+        if (elT) {
+          elT.classList.toggle('d-none', !c.tarefas);
+          elT.classList.toggle('text-bg-danger', !!c.tarefa_atrasada);
+          elT.classList.toggle('text-bg-info', !c.tarefa_atrasada);
+        }
         set('sem_resposta', c.sem_resposta ? 'Sem resposta há ' + c.sem_resposta : '');
         tog('sem_resposta', !!c.sem_resposta);
         set('valor_txt', c.valor_txt);
@@ -381,6 +387,8 @@
           var lab = li.querySelector('label[for^="mover"]');
           if (lab) { lab.setAttribute('for', 'mover' + c.id); lab.textContent = 'Mover ' + c.nome + ' para'; }
         }
+        var nt = li.querySelector('[data-nova-tarefa]');
+        if (nt) { nt.setAttribute('data-oportunidade', c.id); nt.setAttribute('data-nome', c.nome); nt.setAttribute('aria-label', 'Nova tarefa para ' + c.nome); }
         var ir = li.querySelector('[data-mover-ir]');
         if (ir) { ir.setAttribute('aria-label', 'Mover ' + c.nome); }
       }
@@ -499,7 +507,7 @@
       function atualizar() {
         var url = kanban.getAttribute('data-atualizar-url');
         url += (url.indexOf('?') === -1 ? '?' : '&') + 'desde=' + encodeURIComponent(agora);
-        return fetch(url, { credentials: 'same-origin', headers: { 'Accept': 'application/json' } })
+        return fetch(url, { credentials: 'same-origin', headers: { 'Accept': 'application/json', 'X-Polling': '1' } })
           .then(lerJson).then(aplicar).catch(function () { /* tenta no próximo ciclo */ });
       }
       setInterval(function () {
@@ -735,6 +743,376 @@
       origemPainel = origemNova;
       bootstrap.Modal.getOrCreateInstance(modalNovaEl).hide();
       abrirFichaPainel(this.getAttribute('href').split('/').pop());
+    });
+  }
+
+  // ---------------------------------------------------------------- Tarefas (Etapa 3)
+  function recarregarContexto() {
+    var raiz = (painelCorpo && painelCorpo.querySelector('[data-ficha]')) ? painelCorpo : (fichaPagina || null);
+    atualizarAlertas();
+    if (raiz && raiz.querySelector('[data-ficha]')) { return recarregarFicha(raiz); }
+    if (document.querySelector('.lista-tarefas, [data-pagina-tarefas]')) {
+      // Depois de recarregar, repete o aviso e leva o foco ao título (não ao topo da página)
+      try { sessionStorage.setItem('crmAvisoRecarga', aviso.textContent || 'Tarefas atualizadas.'); } catch (e) { /* ignora */ }
+      window.location.reload();
+    }
+    return Promise.resolve();
+  }
+  (function () {
+    var msg = null;
+    try { msg = sessionStorage.getItem('crmAvisoRecarga'); sessionStorage.removeItem('crmAvisoRecarga'); } catch (e) { msg = null; }
+    if (!msg) { return; }
+    var titulo = document.querySelector('h1');
+    if (titulo) { titulo.setAttribute('tabindex', '-1'); titulo.focus(); }
+    setTimeout(function () { avisar(msg); }, 300);
+  })();
+  // Data e hora "agora + N horas" no fuso da loja (não no do navegador), para o campo datetime-local
+  function localAgora(horas) {
+    var d = new Date(Date.now() + (horas || 0) * 3600000);
+    var fuso = document.body.getAttribute('data-fuso') || undefined;
+    try {
+      var p = {};
+      new Intl.DateTimeFormat('en-CA', { timeZone: fuso, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', hourCycle: 'h23' })
+        .formatToParts(d).forEach(function (x) { p[x.type] = x.value; });
+      return p.year + '-' + p.month + '-' + p.day + 'T' + p.hour + ':00';
+    } catch (e) {
+      return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0') + 'T' + String(d.getHours()).padStart(2, '0') + ':00';
+    }
+  }
+
+  var modalTarefaEl = document.getElementById('modalTarefa');
+  var formTarefa = document.getElementById('formTarefa');
+  if (modalTarefaEl && formTarefa) {
+    var erroTarefa = formTarefa.querySelector('[data-erro]');
+    var blocoEscolhida = formTarefa.querySelector('[data-oportunidade-escolhida]');
+    var blocoBusca = formTarefa.querySelector('[data-oportunidade-busca]');
+    var buscaOp = document.getElementById('tfBusca');
+    var resultadosOp = formTarefa.querySelector('[data-oportunidade-resultados]');
+    var origemTarefa = null;
+    function escolherOportunidade(id, nome) {
+      formTarefa.elements.oportunidade_id.value = id || '';
+      formTarefa.querySelector('[data-oportunidade-nome]').textContent = nome || '';
+      blocoEscolhida.classList.toggle('d-none', !id);
+      blocoBusca.classList.toggle('d-none', !!id);
+      resultadosOp.innerHTML = '';
+      buscaOp.value = '';
+    }
+    function abrirTarefa(dados, origem) {
+      formTarefa.reset();
+      erroTarefa.classList.add('d-none');
+      formTarefa.querySelectorAll('.is-invalid').forEach(function (el) { el.classList.remove('is-invalid'); });
+      formTarefa.elements.id.value = dados.id || '';
+      formTarefa.elements.titulo.value = dados.titulo || '';
+      formTarefa.elements.tipo.value = dados.tipo || 'follow_up';
+      formTarefa.elements.vence.value = dados.vence || localAgora(1);
+      formTarefa.elements.descricao.value = dados.descricao || '';
+      escolherOportunidade(dados.oportunidade_id, dados.nome);
+      // Na edição o vínculo com a oportunidade não muda
+      formTarefa.querySelector('[data-trocar-oportunidade]').classList.toggle('d-none', !!dados.id);
+      formTarefa.querySelector('[data-bloco-oportunidade]').classList.toggle('d-none', !!dados.id && !dados.oportunidade_id);
+      document.getElementById('modalTarefaTitulo').textContent = dados.id ? 'Editar tarefa' : 'Nova tarefa';
+      origemTarefa = origem || null;
+      bootstrap.Modal.getOrCreateInstance(modalTarefaEl).show();
+    }
+    modalTarefaEl.addEventListener('shown.bs.modal', function () { formTarefa.elements.titulo.focus(); });
+    modalTarefaEl.addEventListener('hidden.bs.modal', function () {
+      if (origemTarefa && origemTarefa.isConnected) { origemTarefa.focus(); }
+    });
+    document.addEventListener('click', function (ev) {
+      var nova = ev.target.closest('[data-nova-tarefa]');
+      var editar = ev.target.closest('[data-editar-tarefa]');
+      if (nova) {
+        abrirTarefa({ oportunidade_id: nova.getAttribute('data-oportunidade'), nome: nova.getAttribute('data-nome') }, nova);
+      } else if (editar) {
+        var d = {};
+        try { d = JSON.parse(editar.getAttribute('data-editar-tarefa')); } catch (e) { d = {}; }
+        abrirTarefa(d, editar);
+      }
+    });
+    formTarefa.querySelector('[data-trocar-oportunidade]').addEventListener('click', function () {
+      escolherOportunidade('', '');
+      buscaOp.focus();
+    });
+    var timerBuscaOp = null;
+    var seqBuscaOp = 0;
+    buscaOp.addEventListener('input', function () {
+      clearTimeout(timerBuscaOp);
+      var q = buscaOp.value.trim();
+      if (q.length < 2) { resultadosOp.innerHTML = ''; return; }
+      timerBuscaOp = setTimeout(function () {
+        var meu = ++seqBuscaOp;
+        fetch(buscaOp.getAttribute('data-busca-url') + '?q=' + encodeURIComponent(q), { credentials: 'same-origin', headers: { 'Accept': 'application/json' } })
+          .then(lerJson).then(function (j) {
+            if (meu !== seqBuscaOp) { return; }
+            resultadosOp.innerHTML = '';
+            (j.itens || []).forEach(function (o) {
+              var b = document.createElement('button');
+              b.type = 'button';
+              b.className = 'list-group-item list-group-item-action';
+              b.textContent = o.nome + ' · ' + o.whatsapp + ' · ' + o.funil + ' / ' + o.etapa;
+              b.addEventListener('click', function () { escolherOportunidade(o.id, o.nome); formTarefa.elements.titulo.focus(); });
+              resultadosOp.appendChild(b);
+            });
+            if (!(j.itens || []).length) {
+              var p = document.createElement('div');
+              p.className = 'list-group-item small text-body-secondary';
+              p.textContent = 'Nenhuma oportunidade encontrada.';
+              resultadosOp.appendChild(p);
+            }
+          }).catch(function () { avisar(ERRO_REDE, true); });
+      }, 300);
+    });
+    formTarefa.addEventListener('submit', function (ev) {
+      ev.preventDefault();
+      var faltando = [];
+      ['titulo', 'vence'].forEach(function (k) {
+        var el = formTarefa.elements[k];
+        el.classList.toggle('is-invalid', !el.value.trim());
+        if (!el.value.trim()) { faltando.push(el); }
+      });
+      if (faltando.length) {
+        erroTarefa.textContent = 'Preencha o título e a data.';
+        erroTarefa.classList.remove('d-none');
+        faltando[0].focus();
+        return;
+      }
+      var botao = formTarefa.querySelector('button[type=submit]');
+      botao.disabled = true;
+      postForm(formTarefa.action, new FormData(formTarefa)).then(function (r) {
+        if (!r.ok) { throw new Error(r.erro || 'Não foi possível salvar a tarefa.'); }
+        var novaNoCartao = !formTarefa.elements.id.value && origemTarefa && origemTarefa.closest('.kanban-cartao');
+        bootstrap.Modal.getOrCreateInstance(modalTarefaEl).hide();
+        avisar(r.msg || 'Tarefa salva.');
+        if (novaNoCartao) {
+          // Atualiza na hora o indicador de tarefas pendentes do cartão
+          var elT = novaNoCartao.querySelector('[data-c="tarefas"]');
+          if (elT) {
+            var n = (parseInt(elT.textContent, 10) || 0) + 1;
+            var atrasada = / \(atrasada\)$/.test(elT.textContent);
+            elT.textContent = n + (n === 1 ? ' tarefa' : ' tarefas') + (atrasada ? ' (atrasada)' : '');
+            elT.classList.remove('d-none');
+          }
+        }
+        return recarregarContexto();
+      }).catch(function (e) {
+        erroTarefa.textContent = e.message || ERRO_REDE;
+        erroTarefa.classList.remove('d-none');
+        erroTarefa.focus();
+      }).then(function () { botao.disabled = false; });
+    });
+  }
+
+  // Concluir / reabrir
+  var modalPosEl = document.getElementById('modalPosFollowup');
+  var formPos = document.getElementById('formPosFollowup');
+  var posOrigem = null;
+  function enviarAcaoTarefa(url) {
+    var dados = new FormData();
+    dados.append('_csrf', csrf());
+    return postForm(url, dados);
+  }
+  document.addEventListener('click', function (ev) {
+    var concluir = ev.target.closest('[data-concluir-tarefa]');
+    var reabrir = ev.target.closest('[data-reabrir-tarefa]');
+    var botao = concluir || reabrir;
+    if (!botao) { return; }
+    botao.disabled = true;
+    enviarAcaoTarefa(botao.getAttribute(concluir ? 'data-concluir-tarefa' : 'data-reabrir-tarefa')).then(function (r) {
+      if (!r.ok) { throw new Error(r.erro || 'Não foi possível atualizar a tarefa.'); }
+      avisar(r.msg || 'Tarefa atualizada.');
+      if (concluir && r.follow_up && r.oportunidade_id && modalPosEl && formPos) {
+        formPos.reset();
+        formPos.setAttribute('action', formPos.getAttribute('data-acao-base') + r.oportunidade_id + '/anotacoes');
+        formPos.querySelector('[data-pos-texto]').textContent = 'Follow-up com ' + (r.nome || 'o cliente') + ' concluído. Quer registrar o que aconteceu e agendar o próximo?';
+        formPos.querySelector('[data-erro]').classList.add('d-none');
+        posOrigem = botao.closest('.tarefa') ? null : botao;
+        bootstrap.Modal.getOrCreateInstance(modalPosEl).show();
+        return null;
+      }
+      return recarregarContexto();
+    }).catch(function (e) {
+      avisar(e.message || ERRO_REDE, true);
+    }).then(function () { if (botao.isConnected) { botao.disabled = false; } });
+  });
+  if (modalPosEl && formPos) {
+    var tipoPadrao = Array.prototype.find.call(formPos.elements.tipo_id.options, function (o) { return /whats/i.test(o.text); });
+    modalPosEl.addEventListener('show.bs.modal', function () { if (tipoPadrao) { formPos.elements.tipo_id.value = tipoPadrao.value; } });
+    modalPosEl.addEventListener('shown.bs.modal', function () { formPos.elements.texto.focus(); });
+    modalPosEl.addEventListener('hidden.bs.modal', function () {
+      recarregarContexto();
+      if (posOrigem && posOrigem.isConnected) { posOrigem.focus(); }
+    });
+    formPos.addEventListener('submit', function (ev) {
+      ev.preventDefault();
+      var erro = formPos.querySelector('[data-erro]');
+      var semTexto = !formPos.elements.texto.value.trim();
+      var proximo = formPos.elements.proximo_followup.value;
+      if (semTexto && !proximo) {
+        erro.textContent = 'Escreva a anotação, agende o próximo follow-up ou clique em "Agora não".';
+        erro.classList.remove('d-none');
+        formPos.elements.texto.focus();
+        return;
+      }
+      var botao = formPos.querySelector('button[type=submit]');
+      botao.disabled = true;
+      var envio;
+      if (semTexto) {
+        // Só agendar o próximo: cria a tarefa de follow-up direto, sem anotação
+        var fTarefa = document.getElementById('formTarefa');
+        var dados = new FormData();
+        dados.append('_csrf', csrf());
+        dados.append('oportunidade_id', (formPos.getAttribute('action').match(/\/(\d+)\/anotacoes$/) || [])[1] || '');
+        dados.append('titulo', 'Follow-up');
+        dados.append('tipo', 'follow_up');
+        dados.append('vence', proximo);
+        envio = postForm(fTarefa ? fTarefa.getAttribute('action') : BASE + '/tarefas/salvar', dados);
+      } else {
+        envio = postForm(formPos.getAttribute('action'), new FormData(formPos));
+      }
+      envio.then(function (r) {
+        if (!r.ok) { throw new Error(r.erro || 'Não foi possível registrar.'); }
+        avisar(r.msg || 'Anotação registrada.');
+        bootstrap.Modal.getOrCreateInstance(modalPosEl).hide();
+      }).catch(function (e) {
+        erro.textContent = e.message || ERRO_REDE;
+        erro.classList.remove('d-none');
+      }).then(function () { botao.disabled = false; });
+    });
+  }
+
+  // ---------------------------------------------------------------- Alertas do cabeçalho (polling a cada 30 s)
+  var URL_ALERTAS = document.body.getAttribute('data-alertas-url');
+  var somAlertas = document.getElementById('somAlertas');
+  try { if (somAlertas) { somAlertas.checked = localStorage.getItem('crmSomAlertas') === '1'; } } catch (e) { /* sem localStorage */ }
+  if (somAlertas) {
+    somAlertas.addEventListener('change', function () {
+      try { localStorage.setItem('crmSomAlertas', somAlertas.checked ? '1' : '0'); } catch (e) { /* ignora */ }
+      if (somAlertas.checked) { tocarAlerta(); }
+    });
+  }
+  // O navegador só libera áudio depois de um clique ou tecla na página: até lá o som espera
+  var interagiu = false;
+  ['pointerdown', 'keydown'].forEach(function (ev) {
+    document.addEventListener(ev, function () { interagiu = true; }, { once: true, capture: true });
+  });
+  function tocarAlerta() {
+    if (!interagiu) { return; }
+    try {
+      var Ctx = window.AudioContext || window.webkitAudioContext;
+      if (!Ctx) { return; }
+      var ctx = new Ctx();
+      var osc = ctx.createOscillator();
+      var ganho = ctx.createGain();
+      osc.type = 'sine';
+      osc.frequency.value = 880;
+      ganho.gain.setValueAtTime(0.0001, ctx.currentTime);
+      ganho.gain.exponentialRampToValueAtTime(0.08, ctx.currentTime + 0.02);
+      ganho.gain.exponentialRampToValueAtTime(0.0001, ctx.currentTime + 0.35);
+      osc.connect(ganho);
+      ganho.connect(ctx.destination);
+      osc.start();
+      osc.stop(ctx.currentTime + 0.4);
+      osc.onended = function () { ctx.close(); };
+    } catch (e) { /* navegador sem áudio */ }
+  }
+  function badge(nome, n, vermelho, azul) {
+    var el = document.querySelector('[data-contador="' + nome + '"]');
+    if (!el) { return; }
+    el.textContent = n;
+    el.classList.remove('text-bg-danger', 'text-bg-primary', 'text-bg-secondary');
+    el.classList.add(vermelho ? 'text-bg-danger' : (azul ? 'text-bg-primary' : 'text-bg-secondary'));
+  }
+  function aplicarAlertas(a) {
+    if (!a || !a.ok) { return; }
+    badge('tarefas', a.tarefas_hoje, a.atrasadas > 0, a.tarefas_hoje > 0);
+    badge('sem_atendimento', a.sem_atendimento, a.sem_atendimento > 0, false);
+    badge('notificacoes', a.notificacoes, a.notificacoes > 0, false);
+    var lt = document.querySelector('[data-contador-link="tarefas"]');
+    if (lt) { lt.setAttribute('aria-label', 'Tarefas de hoje e atrasadas: ' + a.tarefas_hoje); }
+    var ls = document.querySelector('[data-contador-link="sem_atendimento"]');
+    if (ls) { ls.setAttribute('aria-label', 'Leads sem atendimento: ' + a.sem_atendimento); }
+    var sino = document.querySelector('[data-sino]');
+    if (sino) { sino.setAttribute('aria-label', 'Notificações: ' + a.notificacoes + ' não lidas'); }
+    var faixa = document.querySelector('[data-alerta-atendimento]');
+    if (faixa) {
+      faixa.classList.toggle('d-none', !a.sem_atendimento);
+      faixa.querySelector('[data-alerta-texto]').textContent = a.sem_atendimento
+        ? a.sem_atendimento + (a.sem_atendimento === 1 ? ' lead sem atendimento' : ' leads sem atendimento') + ' há mais de ' + a.minutos + ' min.' : '';
+    }
+    // Som só quando um lead novo passa do tempo de alerta (o alerta mais recente avança); não repete a cada consulta
+    var ultimo = a.ultimo_alerta_em || '';
+    var visto = null;
+    try { visto = sessionStorage.getItem('crmUltimoAlerta'); } catch (e) { visto = null; }
+    try { sessionStorage.setItem('crmUltimoAlerta', ultimo); } catch (e) { /* ignora */ }
+    if (visto !== null && ultimo !== '' && ultimo > visto && somAlertas && somAlertas.checked) { tocarAlerta(); }
+    if (a.ultimas) { montarNotificacoes(a.ultimas); }
+  }
+  // Lista do sino, refeita a cada consulta (só com textContent: nada de HTML vindo do servidor)
+  function montarNotificacoes(itens) {
+    var caixa = document.querySelector('[data-lista-notificacoes]');
+    var aberto = document.querySelector('#sino .dropdown-menu.show');
+    if (!caixa || aberto) { return; } // com o sino aberto, não troca a lista que a pessoa está lendo
+    caixa.textContent = '';
+    if (!itens.length) {
+      var p = document.createElement('p');
+      p.className = 'px-3 py-3 mb-0 small text-body-secondary';
+      p.textContent = 'Nenhuma notificação.';
+      caixa.appendChild(p);
+      return;
+    }
+    var ul = document.createElement('ul');
+    ul.className = 'list-unstyled mb-0';
+    itens.forEach(function (n) {
+      var li = document.createElement('li');
+      var aEl = document.createElement('a');
+      aEl.className = 'dropdown-item text-wrap py-2' + (n.lida ? '' : ' fw-semibold');
+      aEl.setAttribute('href', n.link || '#');
+      aEl.setAttribute('data-notificacao-id', String(n.id));
+      if (!n.lida) { aEl.setAttribute('data-nao-lida', ''); }
+      var t = document.createElement('span');
+      t.className = 'd-block small';
+      t.textContent = n.texto;
+      var q = document.createElement('span');
+      q.className = 'd-block small text-body-secondary fw-normal';
+      q.textContent = n.quando;
+      aEl.appendChild(t);
+      aEl.appendChild(q);
+      li.appendChild(aEl);
+      ul.appendChild(li);
+    });
+    caixa.appendChild(ul);
+  }
+  function atualizarAlertas() {
+    if (!URL_ALERTAS) { return Promise.resolve(); }
+    return fetch(URL_ALERTAS, { credentials: 'same-origin', headers: { 'Accept': 'application/json', 'X-Polling': '1' } })
+      .then(lerJson).then(aplicarAlertas).catch(function () { /* tenta de novo no próximo ciclo */ });
+  }
+  if (URL_ALERTAS) {
+    atualizarAlertas();
+    setInterval(function () { if (document.visibilityState === 'visible') { atualizarAlertas(); } }, 30000);
+    document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') { atualizarAlertas(); } });
+  }
+
+  // Sino: ao abrir, marca como lidas só as notificações que estão na lista exibida
+  var sinoEl = document.getElementById('sino');
+  if (sinoEl) {
+    sinoEl.addEventListener('shown.bs.dropdown', function () {
+      var ids = Array.prototype.map.call(sinoEl.querySelectorAll('[data-nao-lida]'), function (el) {
+        return parseInt(el.getAttribute('data-notificacao-id'), 10);
+      });
+      if (!ids.length) { return; }
+      postJson(sinoEl.querySelector('[data-sino]').getAttribute('data-lidas-url'), { ids: ids }).then(function (r) {
+        if (!r.ok) { return; }
+        sinoEl.querySelectorAll('[data-nao-lida]').forEach(function (el) { el.removeAttribute('data-nao-lida'); });
+        var n = typeof r.notificacoes === 'number' ? r.notificacoes : 0;
+        badge('notificacoes', n, n > 0, false);
+        var b = sinoEl.querySelector('[data-sino]');
+        if (b) { b.setAttribute('aria-label', 'Notificações: ' + n + ' não lidas'); }
+      }).catch(function () { /* tenta na próxima abertura */ });
+    });
+    // Ao fechar, os itens lidos perdem o negrito
+    sinoEl.addEventListener('hidden.bs.dropdown', function () {
+      sinoEl.querySelectorAll('[data-notificacao-id]:not([data-nao-lida])').forEach(function (el) { el.classList.remove('fw-semibold'); });
     });
   }
 })();

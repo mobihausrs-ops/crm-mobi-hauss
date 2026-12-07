@@ -16,7 +16,9 @@ final class OportunidadeRepository
                o.primeira_resposta_em, o.criado_em, o.atualizado_em, o.excluido_em, o.venda_presencial,
                c.nome AS contato_nome, c.cidade, c.whatsapp,
                e.tipo AS etapa_tipo,
-               ll.valor AS linha, lo.valor AS origem
+               ll.valor AS linha, lo.valor AS origem,
+               (SELECT COUNT(*) FROM tarefas t WHERE t.oportunidade_id = o.id AND t.concluida_em IS NULL AND t.cancelada_em IS NULL) AS tarefas_pendentes,
+               (SELECT MIN(t.vence_em) FROM tarefas t WHERE t.oportunidade_id = o.id AND t.concluida_em IS NULL AND t.cancelada_em IS NULL) AS tarefa_proxima
         FROM oportunidades o
         JOIN contatos c ON c.id = o.contato_id
         JOIN etapas e ON e.id = o.etapa_id
@@ -120,6 +122,11 @@ final class OportunidadeRepository
             $p[] = (int) $f['qualificado'];
         } elseif (($f['qualificado'] ?? '') === 'nao_avaliado') {
             $w[] = 'o.qualificado IS NULL';
+        }
+        // Alertas (Etapa 3): a lista de IDs vem do cálculo com horário comercial
+        if (($f['alerta'] ?? '') !== '') {
+            $ids = array_map(static fn($l) => (int) $l['id'], $f['alerta'] === 'parada' ? Alertas::paradas() : Alertas::semAtendimento());
+            $w[] = $ids ? 'o.id IN (' . implode(',', $ids) . ')' : '1=0';
         }
         if (($f['q'] ?? '') !== '') {
             $q = '%' . ContatoRepository::escaparLike((string) $f['q']) . '%';

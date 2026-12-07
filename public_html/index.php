@@ -40,6 +40,7 @@ $r->post('/contatos/salvar', [ContatosController::class, 'salvar']);
 $r->post('/contatos/mesclar', [ContatosController::class, 'mesclar']);
 $r->post('/contatos/{id}/excluir-lgpd', [ContatosController::class, 'excluirLgpd']);
 $r->post('/oportunidades/criar', [OportunidadesController::class, 'criar']);
+$r->get('/oportunidades/buscar', [TarefasController::class, 'buscarOportunidades']);
 $r->get('/oportunidades/{id}', [OportunidadesController::class, 'ficha']);
 $r->post('/oportunidades/{id}/dados', [OportunidadesController::class, 'salvarDados']);
 $r->post('/oportunidades/{id}/mover', [OportunidadesController::class, 'mover']);
@@ -53,10 +54,15 @@ $r->get('/kanban/atualizacoes', [KanbanController::class, 'atualizacoes']);
 $r->get('/leads', [LeadsController::class, 'index']);
 $r->get('/leads/exportar', [LeadsController::class, 'csv']);
 $r->get('/leads/finalizados', [LeadsController::class, 'finalizados']);
+$r->get('/tarefas', [TarefasController::class, 'index']);
+$r->post('/tarefas/salvar', [TarefasController::class, 'salvar']);
+$r->post('/tarefas/{id}/concluir', [TarefasController::class, 'concluir']);
+$r->post('/tarefas/{id}/reabrir', [TarefasController::class, 'reabrir']);
+$r->get('/alertas', [TarefasController::class, 'alertas']);
+$r->post('/notificacoes/lidas', [TarefasController::class, 'marcarNotificacoesLidas']);
 
 // Itens das etapas futuras: página "Em breve"
 $r->get('/conversas', fn() => PaginaController::emBreve('conversas', 'Conversas', 'Etapa 4 (WhatsApp)'));
-$r->get('/tarefas', fn() => PaginaController::emBreve('tarefas', 'Tarefas', 'Etapa 3 (Tarefas e alertas)'));
 $r->get('/painel/trafego', fn() => PaginaController::emBreve('trafego', 'Painel de tráfego', 'Etapa 7 (Painéis)'));
 $r->get('/painel/atendimento', fn() => PaginaController::emBreve('atendimento', 'Painel de atendimento', 'Etapa 7 (Painéis)'));
 
@@ -69,6 +75,7 @@ $r->post('/configuracoes/listas/salvar', [ConfiguracoesController::class, 'salva
 $r->post('/configuracoes/listas/ordenar', [ConfiguracoesController::class, 'ordenarLista']);
 $r->post('/configuracoes/horario/salvar', [ConfiguracoesController::class, 'salvarHorario']);
 $r->post('/configuracoes/empresa/salvar', [ConfiguracoesController::class, 'salvarEmpresa']);
+$r->post('/configuracoes/automacoes/salvar', [ConfiguracoesController::class, 'salvarAutomacoes']);
 
 // Usuários (oculto no menu na v1)
 $r->get('/usuarios', [UsuariosController::class, 'index']);

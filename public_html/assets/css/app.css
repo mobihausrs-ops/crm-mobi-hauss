@@ -136,3 +136,11 @@ body { background: #f4f5f7; }
 .linha-tempo > li { border-left: 3px solid #dee2e6; padding-left: .75rem; }
 .texto-anotacao { white-space: normal; overflow-wrap: anywhere; }
 details > summary { cursor: pointer; color: var(--cor-marca); font-weight: 500; }
+
+/* Etapa 3: tarefas, notificações e alertas */
+.lista-notificacoes { width: min(360px, calc(100vw - 24px)); max-height: 70vh; overflow-y: auto; }
+.lista-notificacoes .dropdown-item { white-space: normal; }
+.tarefa-concluida .fw-semibold { text-decoration: line-through; color: #495057; }
+.acoes-tarefa .btn { min-width: 44px; }
+.btn-tarefa-cartao { color: #495057; }
+.alerta-atendimento { border-left: 6px solid #b02a37; }

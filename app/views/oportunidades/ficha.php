@@ -9,6 +9,8 @@ foreach ($etapas as $e) {
     }
 }
 $somaAmb = AmbienteRepository::soma($id);
+$tarefasOp = TarefaRepository::daOportunidade($id);
+$pendentesOp = count(array_filter($tarefasOp, static fn($t) => $t['concluida_em'] === null));
 $suf = 'f' . $id; // sufixo para IDs únicos na página
 ?>
 <div class="ficha" data-ficha="<?= $id ?>" data-titulo="<?= h($contato['nome']) ?>">
@@ -48,7 +50,7 @@ $suf = 'f' . $id; // sufixo para IDs únicos na página
   <ul class="nav nav-tabs abas-rolaveis" role="tablist">
     <li class="nav-item" role="presentation"><button class="nav-link active" id="tDados<?= $suf ?>" data-bs-toggle="tab" data-bs-target="#pDados<?= $suf ?>" type="button" role="tab" aria-controls="pDados<?= $suf ?>" aria-selected="true">Dados</button></li>
     <li class="nav-item" role="presentation"><button class="nav-link" id="tTempo<?= $suf ?>" data-bs-toggle="tab" data-bs-target="#pTempo<?= $suf ?>" type="button" role="tab" aria-controls="pTempo<?= $suf ?>" aria-selected="false">Linha do tempo</button></li>
-    <li class="nav-item" role="presentation"><button class="nav-link" id="tTarefas<?= $suf ?>" data-bs-toggle="tab" data-bs-target="#pTarefas<?= $suf ?>" type="button" role="tab" aria-controls="pTarefas<?= $suf ?>" aria-selected="false">Tarefas</button></li>
+    <li class="nav-item" role="presentation"><button class="nav-link" id="tTarefas<?= $suf ?>" data-bs-toggle="tab" data-bs-target="#pTarefas<?= $suf ?>" type="button" role="tab" aria-controls="pTarefas<?= $suf ?>" aria-selected="false">Tarefas<?= $pendentesOp ? ' <span class="badge rounded-pill text-bg-primary">' . $pendentesOp . '</span>' : '' ?></button></li>
     <li class="nav-item" role="presentation"><button class="nav-link" id="tConversa<?= $suf ?>" data-bs-toggle="tab" data-bs-target="#pConversa<?= $suf ?>" type="button" role="tab" aria-controls="pConversa<?= $suf ?>" aria-selected="false">Conversa</button></li>
   </ul>
 
@@ -272,7 +274,16 @@ $suf = 'f' . $id; // sufixo para IDs únicos na página
     </div>
 
     <div class="tab-pane fade" id="pTarefas<?= $suf ?>" role="tabpanel" aria-labelledby="tTarefas<?= $suf ?>" tabindex="0">
-      <p class="text-body-secondary">As tarefas entram na Etapa 3 (tarefas e alertas).</p>
+      <div class="d-flex justify-content-end mb-2">
+        <button class="btn btn-primary" type="button" data-nova-tarefa data-oportunidade="<?= $id ?>" data-nome="<?= h($contato['nome']) ?>"><i class="bi bi-plus-lg" aria-hidden="true"></i> Nova tarefa</button>
+      </div>
+      <?php if (!$tarefasOp): ?>
+      <p class="text-body-secondary">Nenhuma tarefa para esta oportunidade.</p>
+      <?php else: ?>
+      <ul class="list-group lista-tarefas">
+        <?php foreach ($tarefasOp as $t): echo View::capturar('tarefas/item', ['t' => $t, 'semOportunidade' => true]); endforeach; ?>
+      </ul>
+      <?php endif; ?>
     </div>
     <div class="tab-pane fade" id="pConversa<?= $suf ?>" role="tabpanel" aria-labelledby="tConversa<?= $suf ?>" tabindex="0">
       <p class="text-body-secondary">A conversa do WhatsApp entra na Etapa 4. Por enquanto use "Abrir no WhatsApp".</p>

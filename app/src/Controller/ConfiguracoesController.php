@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 final class ConfiguracoesController
 {
-    public const ABAS = ['funis' => 'Funis e etapas', 'listas' => 'Listas', 'horario' => 'Horário comercial', 'empresa' => 'Dados da empresa'];
+    public const ABAS = ['funis' => 'Funis e etapas', 'listas' => 'Listas', 'horario' => 'Horário comercial', 'empresa' => 'Dados da empresa', 'automacoes' => 'Automações'];
     public const DIAS = ['seg' => 'Segunda', 'ter' => 'Terça', 'qua' => 'Quarta', 'qui' => 'Quinta', 'sex' => 'Sexta', 'sab' => 'Sábado', 'dom' => 'Domingo'];
     public const FUSOS = [
         'America/Sao_Paulo' => 'Brasília (America/Sao_Paulo)',
@@ -50,6 +50,19 @@ final class ConfiguracoesController
                 'fuso' => (string) ConfiguracaoRepository::get('fuso_horario', 'America/Sao_Paulo'),
                 'alertaMin' => (string) ConfiguracaoRepository::get('alerta_sem_atendimento_min', '10'),
             ];
+        } elseif ($aba === 'automacoes') {
+            // Depois de um erro, a tela volta com o que a pessoa digitou (não com o salvo)
+            $cfgTela = Automacoes::config();
+            $digitado = Flash::antigos()['automacoes'] ?? null;
+            if (is_array($digitado)) {
+                foreach ($cfgTela as $k => $v) {
+                    if (isset($digitado[$k]) && is_array($digitado[$k])) {
+                        $cfgTela[$k] = array_merge($v, array_intersect_key($digitado[$k], $v));
+                    }
+                }
+            }
+            $dados += ['cfg' => $cfgTela, 'alertaMin' => Automacoes::minutosAlerta(),
+                       'ultimoCron' => ConfiguracaoRepository::get('cron_ultima_execucao')];
         } else {
             $empresa = [];
             foreach (array_keys(self::CAMPOS_EMPRESA) as $c) {
@@ -107,9 +120,13 @@ final class ConfiguracoesController
             'exige_valor_orcamento' => post_bool('exige_valor_orcamento'),
             'exige_motivo' => post_bool('exige_motivo'),
             'marca_qualificado' => post_bool('marca_qualificado'),
+            'dias_parada' => post_texto('dias_parada', 3) === '' ? null : post_int('dias_parada'),
             'ativa' => post_bool('ativa'),
         ];
         $erros = [];
+        if ($d['dias_parada'] !== null && ($d['dias_parada'] < 1 || $d['dias_parada'] > 365)) {
+            $erros[] = 'o alerta de parada deve ser de 1 a 365 dias (ou vazio)';
+        }
         if ($d['nome'] === '') {
             $erros[] = 'informe o nome';
         }
@@ -253,6 +270,10 @@ final class ConfiguracoesController
             }
             $horario[$dia] = [$abre, $fecha];
         }
+        if (!array_filter($horario)) {
+            // Sem nenhum dia aberto o alerta de lead sem atendimento nunca dispararia
+            self::voltar('horario', null, 'Deixe pelo menos um dia aberto: o alerta de lead sem atendimento conta só o horário comercial.');
+        }
         $fuso = post_texto('fuso_horario', 60);
         if (!isset(self::FUSOS[$fuso])) {
             self::voltar('horario', null, 'Escolha um fuso horário da lista.');
@@ -267,6 +288,64 @@ final class ConfiguracoesController
         Auditoria::registrar('horario_editado', 'configuracoes', null, ['horario' => $horario, 'fuso' => $fuso, 'alerta_min' => $alerta]);
         Flash::sucesso('Horário comercial salvo.');
         redirecionar('/configuracoes?aba=horario');
+    }
+
+    /** Automações: liga/desliga e prazos. */
+    public static function salvarAutomacoes(): void
+    {
+        Acesso::exigirGestor();
+        $cfg = Automacoes::PADRAO;
+        foreach (array_keys($cfg) as $k) {
+            $cfg[$k]['ativo'] = post_bool($k . '_ativo') === 1;
+        }
+        $digitado = $cfg;
+        $digitado['orcamento']['dias'] = post_texto('orcamento_dias', 60);
+        foreach ([['atendimento', 'escalonar_min'], ['proposta_vencendo', 'dias'], ['parada', 'dias'], ['prazo_imovel', 'dias'], ['recompra', 'dias']] as [$r, $c]) {
+            $digitado[$r][$c] = post_texto($r . '_' . $c, 10);
+        }
+        $digitado['resumo_diario']['hora'] = post_texto('resumo_diario_hora', 5);
+        Flash::guardarAntigos(['automacoes' => $digitado]);
+        $dias = [];
+        foreach (preg_split('/[\s,;]+/', post_texto('orcamento_dias', 60), -1, PREG_SPLIT_NO_EMPTY) ?: [] as $d) {
+            if (!ctype_digit($d) || (int) $d < 1 || (int) $d > 365) {
+                self::voltar('automacoes', null, 'Dias do follow-up do orçamento: use números de 1 a 365 separados por vírgula (ex.: 1, 3, 7, 15).');
+            }
+            $dias[] = (int) $d;
+        }
+        $dias = array_values(array_unique($dias));
+        sort($dias);
+        if (!$dias || count($dias) > 10) {
+            self::voltar('automacoes', null, 'Informe de 1 a 10 prazos para o follow-up do orçamento.');
+        }
+        $cfg['orcamento']['dias'] = $dias;
+        $numeros = [
+            ['atendimento', 'escalonar_min', 'O escalonamento por e-mail', 1, 1440],
+            ['proposta_vencendo', 'dias', 'O aviso de proposta vencendo', 0, 60],
+            ['parada', 'dias', 'O alerta de oportunidade parada', 1, 365],
+            ['prazo_imovel', 'dias', 'O aviso do prazo do imóvel', 1, 365],
+            ['recompra', 'dias', 'A tarefa de recompra', 1, 1095],
+        ];
+        foreach ($numeros as [$regra, $campo, $rotulo, $min, $max]) {
+            $v = post_int($regra . '_' . $campo);
+            if ($v === null || $v < $min || $v > $max) {
+                self::voltar('automacoes', null, "$rotulo deve ficar entre $min e $max.");
+            }
+            $cfg[$regra][$campo] = $v;
+        }
+        $hora = post_texto('resumo_diario_hora', 5);
+        if (!preg_match('/^([01]\d|2[0-3]):[0-5]\d$/', $hora)) {
+            self::voltar('automacoes', null, 'Informe o horário do resumo diário (ex.: 07:30).');
+        }
+        $cfg['resumo_diario']['hora'] = $hora;
+        if ($cfg['atendimento']['escalonar_min'] <= Automacoes::minutosAlerta()) {
+            self::voltar('automacoes', null, 'O escalonamento por e-mail deve ser maior que o alerta de ' . Automacoes::minutosAlerta() . ' min (Horário comercial).');
+        }
+        Flash::antigos(); // salvou: descarta o que foi guardado para o caso de erro
+        ConfiguracaoRepository::set('automacoes', json_encode($cfg));
+        Automacoes::limparCache();
+        Auditoria::registrar('automacoes_editadas', 'configuracoes', null, $cfg);
+        Flash::sucesso('Automações salvas.');
+        redirecionar('/configuracoes?aba=automacoes');
     }
 
     public static function salvarEmpresa(): void

@@ -85,6 +85,7 @@
       f('etapaOrc').checked = dados ? dados.exige_valor_orcamento === '1' : false;
       f('etapaMot').checked = dados ? dados.exige_motivo === '1' : false;
       f('etapaAtiva').checked = dados ? dados.ativa === '1' : true;
+      f('etapaDias').value = dados ? (dados.dias_parada || '') : '';
     });
     modalEtapa.addEventListener('shown.bs.modal', function () {
       document.getElementById('etapaNome').focus();

@@ -16,7 +16,7 @@ final class EtapaRepository
     public static function doFunil(int $funilId): array
     {
         return Db::todas(
-            'SELECT id, funil_id, nome, ordem, tipo, cor, probabilidade, exige_valor_orcamento, exige_motivo, marca_qualificado, ativa
+            'SELECT id, funil_id, nome, ordem, tipo, cor, probabilidade, exige_valor_orcamento, exige_motivo, marca_qualificado, ativa, dias_parada
              FROM etapas WHERE funil_id = ? ORDER BY ordem, id',
             [$funilId]
         );
@@ -25,7 +25,7 @@ final class EtapaRepository
     public static function buscar(int $id): ?array
     {
         return Db::linha(
-            'SELECT id, funil_id, nome, ordem, tipo, cor, probabilidade, exige_valor_orcamento, exige_motivo, marca_qualificado, ativa
+            'SELECT id, funil_id, nome, ordem, tipo, cor, probabilidade, exige_valor_orcamento, exige_motivo, marca_qualificado, ativa, dias_parada
              FROM etapas WHERE id = ?',
             [$id]
         );
@@ -35,9 +35,9 @@ final class EtapaRepository
     {
         $ordem = (int) Db::valor('SELECT COALESCE(MAX(ordem), 0) + 1 FROM etapas WHERE funil_id = ?', [$funilId]);
         Db::q(
-            'INSERT INTO etapas (funil_id, nome, ordem, tipo, cor, probabilidade, exige_valor_orcamento, exige_motivo, marca_qualificado, ativa, criado_em, atualizado_em)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
-            [$funilId, $d['nome'], $ordem, $d['tipo'], $d['cor'], $d['probabilidade'], $d['exige_valor_orcamento'], $d['exige_motivo'], $d['marca_qualificado'], $d['ativa'], agora_utc(), agora_utc()]
+            'INSERT INTO etapas (funil_id, nome, ordem, tipo, cor, probabilidade, exige_valor_orcamento, exige_motivo, marca_qualificado, dias_parada, ativa, criado_em, atualizado_em)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)',
+            [$funilId, $d['nome'], $ordem, $d['tipo'], $d['cor'], $d['probabilidade'], $d['exige_valor_orcamento'], $d['exige_motivo'], $d['marca_qualificado'], $d['dias_parada'] ?? null, $d['ativa'], agora_utc(), agora_utc()]
         );
         return Db::ultimoId();
     }
@@ -45,9 +45,9 @@ final class EtapaRepository
     public static function atualizar(int $id, array $d): void
     {
         Db::q(
-            'UPDATE etapas SET nome = ?, tipo = ?, cor = ?, probabilidade = ?, exige_valor_orcamento = ?, exige_motivo = ?, marca_qualificado = ?, ativa = ?, atualizado_em = ?
+            'UPDATE etapas SET nome = ?, tipo = ?, cor = ?, probabilidade = ?, exige_valor_orcamento = ?, exige_motivo = ?, marca_qualificado = ?, dias_parada = ?, ativa = ?, atualizado_em = ?
              WHERE id = ?',
-            [$d['nome'], $d['tipo'], $d['cor'], $d['probabilidade'], $d['exige_valor_orcamento'], $d['exige_motivo'], $d['marca_qualificado'], $d['ativa'], agora_utc(), $id]
+            [$d['nome'], $d['tipo'], $d['cor'], $d['probabilidade'], $d['exige_valor_orcamento'], $d['exige_motivo'], $d['marca_qualificado'], $d['dias_parada'] ?? null, $d['ativa'], agora_utc(), $id]
         );
     }
 

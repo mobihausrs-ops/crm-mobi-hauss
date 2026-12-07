@@ -1,0 +1,52 @@
+<?php
+// Cron principal (Hostinger: a cada 5 minutos). Exemplo no hPanel > Avançado > Cron Jobs:
+//   */5 * * * *  /usr/bin/php /home/USUARIO/domains/crm.mobihauss.com.br/app/cron/run.php
+// Trava contra execução dupla: GET_LOCK no banco + flock em arquivo.
+// Tudo o que roda aqui é idempotente: rodar duas vezes seguidas não duplica tarefa, notificação nem e-mail.
+declare(strict_types=1);
+
+if (PHP_SAPI !== 'cli') {
+    http_response_code(403);
+    exit('Somente pela linha de comando.');
+}
+define('PUBLIC_DIR', dirname(__DIR__, 2) . '/public_html');
+require dirname(__DIR__) . '/bootstrap.php';
+
+if (!Config::instalado()) {
+    fwrite(STDERR, "CRM não instalado.\n");
+    exit(1);
+}
+
+$arquivoTrava = STORAGE_DIR . '/cron.lock';
+$fp = fopen($arquivoTrava, 'c');
+if (!$fp || !flock($fp, LOCK_EX | LOCK_NB)) {
+    echo "Outra execução do cron está em andamento.\n";
+    exit(0);
+}
+if ((int) Db::valor("SELECT GET_LOCK('crm_cron_run', 0)") !== 1) {
+    echo "Outra execução do cron está em andamento (banco).\n";
+    exit(0);
+}
+
+$inicio = microtime(true);
+try {
+    $r = Automacoes::executar();
+    ConfiguracaoRepository::set('cron_ultima_execucao', agora_utc());
+    $tempo = round(microtime(true) - $inicio, 2);
+    $resumo = [];
+    foreach ($r as $k => $v) {
+        $resumo[] = "$k=$v";
+    }
+    echo 'OK em ' . $tempo . "s: " . implode(', ', $resumo) . PHP_EOL;
+    if (array_sum($r) > 0) {
+        Log::info('Cron executado', $r + ['segundos' => $tempo]);
+    }
+} catch (Throwable $e) {
+    Log::erro('Falha no cron', ['tipo' => get_class($e), 'msg' => $e->getMessage(), 'arquivo' => basename($e->getFile()) . ':' . $e->getLine()]);
+    fwrite(STDERR, "Falha no cron. Veja o log.\n");
+    exit(1);
+} finally {
+    Db::valor("SELECT RELEASE_LOCK('crm_cron_run')");
+    flock($fp, LOCK_UN);
+    fclose($fp);
+}

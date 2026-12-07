@@ -7,7 +7,7 @@ final class LeadsController
     public static function index(): void
     {
         $f = self::filtros();
-        $pagina = max(1, (int) ($_GET['p'] ?? 1));
+        $pagina = min(10000, max(1, (int) ($_GET['p'] ?? 1)));
         [$leads, $total] = OportunidadeRepository::listar($f, $pagina, 50);
         if (!$leads && $pagina > 1 && $total > 0) {
             redirecionar('/leads?' . http_build_query(array_filter($f, static fn($v) => $v !== '') + ['p' => (int) ceil($total / 50)]));
@@ -83,6 +83,7 @@ final class LeadsController
         $f = KanbanController::filtros();
         $f['funil'] = ctype_digit((string) ($_GET['funil'] ?? '')) ? (string) $_GET['funil'] : '';
         $f['etapa'] = ctype_digit((string) ($_GET['etapa'] ?? '')) ? (string) $_GET['etapa'] : '';
+        $f['alerta'] = in_array($_GET['alerta'] ?? '', ['sem_atendimento', 'parada'], true) ? (string) $_GET['alerta'] : '';
         $q = (string) ($_GET['qualificado'] ?? '');
         $f['qualificado'] = in_array($q, ['0', '1', 'nao_avaliado'], true) ? $q : '';
         return $f;
