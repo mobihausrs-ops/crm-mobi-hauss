@@ -1,0 +1,12 @@
+# Segredos e dados do servidor: nunca no Git
+/app/config.php
+/app/storage/*
+!/app/storage/.htaccess
+!/app/storage/logs/
+/app/storage/logs/*
+!/app/storage/logs/.gitkeep
+!/app/storage/cache/
+/app/storage/cache/*
+!/app/storage/cache/.gitkeep
+.DS_Store
+Thumbs.db
