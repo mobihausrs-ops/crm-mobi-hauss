@@ -24,4 +24,11 @@ return [
         'remetente' => 'financeiro@mobihauss.com.br',
         'remetente_nome' => 'CRM Mobi Hauss',
     ],
+    // WhatsApp Cloud API (Etapa 4). Token de acesso permanente (usuário do sistema) e chave secreta do app:
+    // a usuária digita direto aqui, pelo Gerenciador de arquivos. Nunca no Git nem no chat.
+    'whatsapp' => [
+        'token' => '',
+        'app_secret' => '',
+        'graph_base' => 'https://graph.facebook.com', // só muda em teste (servidor falso local)
+    ],
 ];

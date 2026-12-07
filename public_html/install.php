@@ -135,6 +135,12 @@ if (Requisicao::metodo() === 'POST' && $requisitosOk) {
                     'remetente' => 'financeiro@mobihauss.com.br',
                     'remetente_nome' => 'CRM Mobi Hauss',
                 ],
+                // WhatsApp Cloud API (Etapa 4): a usuária digita o token e o app secret direto neste arquivo
+                'whatsapp' => [
+                    'token' => '',
+                    'app_secret' => '',
+                    'graph_base' => 'https://graph.facebook.com',
+                ],
             ];
             $php = "<?php\n// Configuração do CRM Mobi Hauss. Gerado pelo instalador em " . gmdate('Y-m-d H:i') . " UTC.\n"
                 . "// Contém senhas: nunca envie este arquivo para o Git nem por chat.\n"

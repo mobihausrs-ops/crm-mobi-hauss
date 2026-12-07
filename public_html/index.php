@@ -76,6 +76,12 @@ $r->post('/configuracoes/listas/ordenar', [ConfiguracoesController::class, 'orde
 $r->post('/configuracoes/horario/salvar', [ConfiguracoesController::class, 'salvarHorario']);
 $r->post('/configuracoes/empresa/salvar', [ConfiguracoesController::class, 'salvarEmpresa']);
 $r->post('/configuracoes/automacoes/salvar', [ConfiguracoesController::class, 'salvarAutomacoes']);
+$r->post('/configuracoes/whatsapp/salvar', [WhatsappConfigController::class, 'salvar']);
+$r->post('/configuracoes/whatsapp/verify-token', [WhatsappConfigController::class, 'gerarVerifyToken']);
+$r->post('/configuracoes/whatsapp/status', [WhatsappConfigController::class, 'status']);
+$r->post('/configuracoes/whatsapp/testar-envio', [WhatsappConfigController::class, 'testarEnvio']);
+$r->post('/configuracoes/whatsapp/respostas/salvar', [WhatsappConfigController::class, 'salvarResposta']);
+$r->post('/configuracoes/whatsapp/respostas/{id}/apagar', [WhatsappConfigController::class, 'apagarResposta']);
 
 // Usuários (oculto no menu na v1)
 $r->get('/usuarios', [UsuariosController::class, 'index']);
