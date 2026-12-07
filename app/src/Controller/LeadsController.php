@@ -9,6 +9,9 @@ final class LeadsController
         $f = self::filtros();
         $pagina = max(1, (int) ($_GET['p'] ?? 1));
         [$leads, $total] = OportunidadeRepository::listar($f, $pagina, 50);
+        if (!$leads && $pagina > 1 && $total > 0) {
+            redirecionar('/leads?' . http_build_query(array_filter($f, static fn($v) => $v !== '') + ['p' => (int) ceil($total / 50)]));
+        }
         View::render('leads/index', [
             'titulo' => 'Leads', 'menuAtivo' => 'leads', 'f' => $f, 'leads' => $leads, 'total' => $total,
             'pagina' => $pagina, 'porPagina' => 50,
@@ -23,8 +26,8 @@ final class LeadsController
     public static function csv(): void
     {
         $f = self::filtros();
-        [$leads] = OportunidadeRepository::listar($f, 1, 0);
-        Auditoria::registrar('leads_exportados', 'oportunidades', null, ['qtd' => count($leads)]);
+        $qtd = (int) OportunidadeRepository::listar($f, 1, 1)[1];
+        Auditoria::registrar('leads_exportados', 'oportunidades', null, ['qtd' => $qtd]);
         header('Content-Type: text/csv; charset=utf-8');
         header('Content-Disposition: attachment; filename="leads-' . gmdate('Y-m-d') . '.csv"');
         header('Cache-Control: private, no-store');
@@ -34,14 +37,18 @@ final class LeadsController
             fputcsv($out, array_map([self::class, 'celula'], $campos), ';', '"', '');
         };
         $linha(['ID', 'Criado em', 'Nome', 'WhatsApp', 'E-mail', 'Cidade', 'UF', 'Funil', 'Etapa', 'Linha', 'Origem', 'Campanha', 'Qualificado', 'Valor orçamento', 'Valor venda', 'Data venda', 'Teste']);
-        foreach ($leads as $l) {
-            $linha([
-                $l['id'], data_br($l['criado_em']), $l['contato_nome'], preg_replace('/\D/', '', (string) $l['whatsapp']), $l['email'],
-                $l['cidade'], $l['uf'], $l['funil'], $l['etapa'], $l['linha'], $l['origem'], $l['campanha'],
-                $l['qualificado'] === null ? '' : ((int) $l['qualificado'] ? 'Sim' : 'Não'),
-                self::numero($l['valor_orcamento']), self::numero($l['valor_venda']),
-                $l['data_venda'] ? date('d/m/Y', strtotime($l['data_venda'])) : '', (int) $l['is_teste'] ? 'Sim' : 'Não',
-            ]);
+        // Em lotes de 1000 para não estourar a memória da hospedagem compartilhada
+        for ($pagina = 1; ($pagina - 1) * 1000 < $qtd; $pagina++) {
+            foreach (OportunidadeRepository::listar($f, $pagina, 1000)[0] as $l) {
+                $linha([
+                    // WhatsApp formatado (texto): número puro vira notação científica no Excel
+                    $l['id'], data_br($l['criado_em']), $l['contato_nome'], ltrim(Telefone::formatar($l['whatsapp']), '+'), $l['email'],
+                    $l['cidade'], $l['uf'], $l['funil'], $l['etapa'], $l['linha'], $l['origem'], $l['campanha'],
+                    $l['qualificado'] === null ? '' : ((int) $l['qualificado'] ? 'Sim' : 'Não'),
+                    self::numero($l['valor_orcamento']), self::numero($l['valor_venda']),
+                    $l['data_venda'] ? date('d/m/Y', strtotime($l['data_venda'])) : '', (int) $l['is_teste'] ? 'Sim' : 'Não',
+                ]);
+            }
         }
         fclose($out);
     }

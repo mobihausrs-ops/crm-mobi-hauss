@@ -231,24 +231,6 @@ $suf = 'f' . $id; // sufixo para IDs únicos na página
 
     <!-- LINHA DO TEMPO -->
     <div class="tab-pane fade" id="pTempo<?= $suf ?>" role="tabpanel" aria-labelledby="tTempo<?= $suf ?>" tabindex="0">
-      <form method="post" action="<?= h($base . '/anotacoes') ?>" data-ajax class="card card-body mb-3">
-        <?= Csrf::campo() ?>
-        <div class="row g-2">
-          <div class="col-12 col-sm-5">
-            <label class="form-label small mb-1" for="anTipo<?= $suf ?>">Tipo</label>
-            <select class="form-select" id="anTipo<?= $suf ?>" name="tipo_id"><?php View::partial('opcoes', ['itens' => $listas['tipo_anotacao'], 'sel' => '', 'vazio' => null]); ?></select>
-          </div>
-          <div class="col-12 col-sm-7">
-            <label class="form-label small mb-1" for="anFollow<?= $suf ?>">Próximo follow-up (opcional)</label>
-            <input type="datetime-local" class="form-control" id="anFollow<?= $suf ?>" name="proximo_followup">
-          </div>
-          <div class="col-12">
-            <label class="form-label small mb-1" for="anTexto<?= $suf ?>">Anotação</label>
-            <textarea class="form-control" id="anTexto<?= $suf ?>" name="texto" rows="2" maxlength="5000" required></textarea>
-          </div>
-          <div class="col-12"><button class="btn btn-primary" type="submit">Registrar</button></div>
-        </div>
-      </form>
       <?php if (!$linhaDoTempo): ?>
       <p class="text-body-secondary">Nada registrado ainda.</p>
       <?php else: ?>
@@ -269,6 +251,24 @@ $suf = 'f' . $id; // sufixo para IDs únicos na página
         <?php endforeach; ?>
       </ol>
       <?php endif; ?>
+      <form method="post" action="<?= h($base . '/anotacoes') ?>" data-ajax class="card card-body mt-3">
+        <?= Csrf::campo() ?>
+        <div class="row g-2">
+          <div class="col-12 col-sm-5">
+            <label class="form-label small mb-1" for="anTipo<?= $suf ?>">Tipo</label>
+            <select class="form-select" id="anTipo<?= $suf ?>" name="tipo_id"><?php View::partial('opcoes', ['itens' => $listas['tipo_anotacao'], 'sel' => '', 'vazio' => null]); ?></select>
+          </div>
+          <div class="col-12 col-sm-7">
+            <label class="form-label small mb-1" for="anFollow<?= $suf ?>">Próximo follow-up (opcional)</label>
+            <input type="datetime-local" class="form-control" id="anFollow<?= $suf ?>" name="proximo_followup">
+          </div>
+          <div class="col-12">
+            <label class="form-label small mb-1" for="anTexto<?= $suf ?>">Anotação</label>
+            <textarea class="form-control" id="anTexto<?= $suf ?>" name="texto" rows="2" maxlength="5000" required></textarea>
+          </div>
+          <div class="col-12"><button class="btn btn-primary" type="submit">Registrar</button></div>
+        </div>
+      </form>
     </div>
 
     <div class="tab-pane fade" id="pTarefas<?= $suf ?>" role="tabpanel" aria-labelledby="tTarefas<?= $suf ?>" tabindex="0">

@@ -30,6 +30,26 @@ final class Telefone
      * Mesmo celular com/sem o 9º dígito (o wa_id da Meta pode vir sem ele).
      * Ex.: +5511999998888 <-> +551199998888. Fixos (começam com 2 a 5) não têm variante.
      */
+    /** Chave única do número: a mesma para as duas variantes (com e sem o 9º dígito). */
+    public static function chave(string $e164): string
+    {
+        $v = self::variante($e164);
+        return $v !== null && strcmp($v, $e164) < 0 ? $v : $e164;
+    }
+
+    /** Trava o número durante a gravação (duas telas ou o webhook criando o mesmo contato juntos). */
+    public static function travar(string $e164): void
+    {
+        if ((int) Db::valor('SELECT GET_LOCK(?, 10)', ['crm_whats_' . self::chave($e164)]) !== 1) {
+            throw new ErroValidacao('O sistema está ocupado com este número. Tente de novo em instantes.');
+        }
+    }
+
+    public static function destravar(string $e164): void
+    {
+        Db::valor('SELECT RELEASE_LOCK(?)', ['crm_whats_' . self::chave($e164)]);
+    }
+
     public static function variante(string $e164): ?string
     {
         if (preg_match('/^\+55([1-9][1-9])9([6-9]\d{7})$/', $e164, $m)) {

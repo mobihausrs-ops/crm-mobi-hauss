@@ -34,6 +34,10 @@ final class Log
             $msg,
             $ctx ? ' ' . json_encode($ctx, JSON_UNESCAPED_UNICODE | JSON_UNESCAPED_SLASHES) : ''
         );
+        // Nunca deixa dado pessoal no log: valor de chave duplicada, telefones e e-mails
+        $linha = preg_replace("/Duplicate entry '[^']*'/", "Duplicate entry '***'", $linha) ?? $linha;
+        $linha = preg_replace('/\+?\b\d{10,13}\b/', '***', $linha) ?? $linha;
+        $linha = preg_replace('/[^\s@\'"]+@[^\s@\'"]+\.[a-z]{2,}/i', '***@***', $linha) ?? $linha;
         @file_put_contents($pasta . '/app-' . gmdate('Y-m-d') . '.log', $linha, FILE_APPEND | LOCK_EX);
     }
 }

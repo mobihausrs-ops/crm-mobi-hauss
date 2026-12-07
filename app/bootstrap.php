@@ -33,6 +33,13 @@ ini_set('display_errors', Config::get('app.debug', false) ? '1' : '0');
 ini_set('log_errors', '1');
 ini_set('error_log', STORAGE_DIR . '/logs/php-erros.log');
 
+// Parâmetros de URL em forma de lista (?q[]=x) não são usados pelo sistema: descarta para não gerar erro
+foreach ($_GET as $k => $v) {
+    if (is_array($v)) {
+        unset($_GET[$k]);
+    }
+}
+
 set_error_handler(static function (int $nivel, string $msg, string $arquivo, int $linha): bool {
     if (!(error_reporting() & $nivel)) {
         return false;

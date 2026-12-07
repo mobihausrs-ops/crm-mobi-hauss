@@ -34,14 +34,14 @@ final class OportunidadesController
             echo View::capturar('oportunidades/ficha', $dados);
             return;
         }
-        View::render('oportunidades/pagina', $dados + ['titulo' => 'Oportunidade', 'menuAtivo' => 'kanban']);
+        View::render('oportunidades/pagina', $dados + ['titulo' => 'Oportunidade · ' . $dados['contato']['nome'], 'menuAtivo' => 'kanban']);
     }
 
     public static function salvarDados(int $id): void
     {
         self::oportunidade($id);
         try {
-            OportunidadeService::salvarDados($id, $_POST);
+            OportunidadeService::salvarDados($id, array_filter($_POST, 'is_scalar'));
             if (array_key_exists('cliente_recorrente', $_POST) || isset($_POST['_marcadores'])) {
                 $op = OportunidadeRepository::buscar($id);
                 ContatoRepository::atualizar((int) $op['contato_id'], ['cliente_recorrente' => post_bool('cliente_recorrente')]);
@@ -58,7 +58,9 @@ final class OportunidadesController
         $j = Requisicao::json();
         self::oportunidade($id);
         try {
-            OportunidadeService::moverEtapa($id, (int) ($j['etapa_id'] ?? 0), is_array($j['extras'] ?? null) ? $j['extras'] : [], (int) Auth::id());
+            $extras = is_array($j['extras'] ?? null) ? array_filter($j['extras'], 'is_scalar') : [];
+            $etapaId = is_scalar($j['etapa_id'] ?? null) ? (int) $j['etapa_id'] : 0;
+            OportunidadeService::moverEtapa($id, $etapaId, $extras, (int) Auth::id());
         } catch (ErroValidacao $e) {
             Resposta::json(['ok' => false, 'erro' => $e->getMessage(), 'exige' => $e->exige], 422);
         }
@@ -108,6 +110,10 @@ final class OportunidadesController
     public static function salvarProposta(int $id): void
     {
         self::oportunidade($id);
+        // Envio maior que o limite do PHP chega sem nenhum campo: avisa do tamanho em vez de "informe o valor"
+        if (!$_POST && (int) ($_SERVER['CONTENT_LENGTH'] ?? 0) > 0) {
+            Retorno::erro('Arquivo grande demais. O limite deste servidor é ' . Propostas::limiteTexto() . '.', "/oportunidades/$id", 413);
+        }
         $propId = post_int('proposta_id');
         $valor = OportunidadeService::valor(post_texto('valor', 20));
         $descontoTxt = post_texto('desconto', 20);
@@ -129,6 +135,13 @@ final class OportunidadesController
         if (!in_array($status, ['rascunho', 'enviada', 'aceita', 'recusada'], true)) {
             Retorno::erro('Situação da proposta inválida.', "/oportunidades/$id");
         }
+        $atual = null;
+        if ($propId) {
+            $atual = PropostaRepository::buscar($propId, $id);
+            if (!$atual) {
+                Retorno::erro('Proposta não encontrada.', "/oportunidades/$id", 404);
+            }
+        }
         try {
             $arquivo = Propostas::salvarArquivo($_FILES['arquivo'] ?? null);
         } catch (ErroValidacao $e) {
@@ -143,25 +156,33 @@ final class OportunidadesController
         if ($arquivo) {
             $d['arquivo'] = $arquivo;
         }
-        if ($propId) {
-            $atual = PropostaRepository::buscar($propId, $id);
-            if (!$atual) {
-                Retorno::erro('Proposta não encontrada.', "/oportunidades/$id", 404);
+        try {
+            // Transação com a oportunidade travada: duas versões nunca ganham o mesmo número
+            $versao = Db::transacao(static function () use ($id, $propId, $atual, $d, $status): int {
+                Db::valor('SELECT id FROM oportunidades WHERE id = ? FOR UPDATE', [$id]);
+                if ($propId) {
+                    if ($status !== 'rascunho' && $atual['enviada_em'] === null) {
+                        $d['enviada_em'] = agora_utc();
+                    }
+                    PropostaRepository::atualizar($propId, $d);
+                    $versao = (int) $atual['versao'];
+                } else {
+                    $versao = PropostaRepository::proximaVersao($id);
+                    $d += ['oportunidade_id' => $id, 'versao' => $versao, 'enviada_em' => $status !== 'rascunho' ? agora_utc() : null];
+                    PropostaRepository::criar($d);
+                }
+                if ($status === 'enviada') {
+                    PropostaRepository::substituirAnteriores($id, $versao);
+                }
+                OportunidadeService::sincronizarOrcamento($id);
+                return $versao;
+            });
+        } catch (Throwable $e) {
+            if ($arquivo) {
+                Propostas::apagarArquivo($arquivo); // não deixa PDF órfão
             }
-            if ($status !== 'rascunho' && $atual['enviada_em'] === null) {
-                $d['enviada_em'] = agora_utc();
-            }
-            PropostaRepository::atualizar($propId, $d);
-            $versao = (int) $atual['versao'];
-        } else {
-            $versao = PropostaRepository::proximaVersao($id);
-            $d += ['oportunidade_id' => $id, 'versao' => $versao, 'enviada_em' => $status !== 'rascunho' ? agora_utc() : null];
-            PropostaRepository::criar($d);
+            throw $e;
         }
-        if ($status === 'enviada') {
-            PropostaRepository::substituirAnteriores($id, $versao);
-        }
-        OportunidadeService::sincronizarOrcamento($id);
         Auditoria::registrar('proposta_salva', 'oportunidades', $id, ['versao' => $versao, 'status' => $status]);
         Retorno::ok("Proposta v$versao salva.", "/oportunidades/$id");
     }
@@ -180,6 +201,7 @@ final class OportunidadesController
         header('Content-Length: ' . filesize($caminho));
         header('Content-Disposition: inline; filename="proposta-' . $id . '-v' . (int) $p['versao'] . '.pdf"');
         header('X-Content-Type-Options: nosniff');
+        header("Content-Security-Policy: sandbox; default-src 'none'");
         header('Cache-Control: private, no-store');
         readfile($caminho);
     }
@@ -196,7 +218,7 @@ final class OportunidadesController
         $followupUtc = null;
         if ($followup !== '') {
             $dt = DateTimeImmutable::createFromFormat('!Y-m-d\TH:i', $followup, fuso_exibicao());
-            if (!$dt) {
+            if (!$dt || $dt->format('Y-m-d\TH:i') !== $followup) { // recusa 31/02, 25:61 etc.
                 Retorno::erro('Data do próximo follow-up inválida.', "/oportunidades/$id");
             }
             $followupUtc = $dt->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d H:i:s');

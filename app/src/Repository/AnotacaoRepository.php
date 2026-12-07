@@ -26,7 +26,7 @@ final class AnotacaoRepository
              FROM historico_etapas h LEFT JOIN usuarios u ON u.id = h.usuario_id
              LEFT JOIN etapas ed ON ed.id = h.etapa_de JOIN etapas ep ON ep.id = h.etapa_para
              WHERE h.oportunidade_id = ?
-             ORDER BY criado_em DESC, item, id DESC",
+             ORDER BY criado_em, item DESC, id",
             [$oportunidadeId, $oportunidadeId]
         );
     }

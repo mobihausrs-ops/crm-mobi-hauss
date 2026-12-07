@@ -110,7 +110,7 @@ $qualificadoTxt = static fn($q) => $q === null ? 'Não avaliado' : ((int) $q ? '
       <tr>
         <td class="text-nowrap"><?= h(data_br($l['criado_em'], 'd/m/Y')) ?></td>
         <td>
-          <a href="<?= h(url('/oportunidades/' . (int) $l['id'])) ?>"><?= h($l['contato_nome']) ?></a>
+          <a class="link-alvo" href="<?= h(url('/oportunidades/' . (int) $l['id'])) ?>"><?= h($l['contato_nome']) ?></a>
           <?php if ((int) $l['is_teste']): ?><span class="badge text-bg-warning ms-1">Teste</span><?php endif; ?>
           <div class="small text-body-secondary"><?= h(Telefone::formatar($l['whatsapp'])) ?><?= $l['cidade'] ? ' · ' . h($l['cidade']) : '' ?></div>
         </td>

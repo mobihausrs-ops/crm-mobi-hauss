@@ -39,57 +39,62 @@ final class OportunidadeService
             throw new ErroValidacao('Prazo previsto inválido.');
         }
 
-        $contato = ContatoRepository::buscarPorWhatsapp($whats);
-        if ($contato) {
-            $aberta = OportunidadeRepository::abertaDoContato((int) $contato['id']);
-            if ($aberta) {
-                return ['existe' => (int) $aberta['id'], 'contato_id' => (int) $contato['id']];
-            }
-        }
-        $primeira = Db::linha("SELECT id FROM etapas WHERE funil_id = ? AND ativa = 1 AND tipo = 'aberta' ORDER BY ordem, id LIMIT 1", [(int) $funil['id']]);
-        if (!$primeira) {
-            throw new ErroValidacao('O funil escolhido não tem etapa aberta ativa.');
-        }
-
-        $id = Db::transacao(static function () use ($d, $contato, $whats, $funil, $primeira, $linhaId, $origemId, $prazo, $usuarioId): int {
+        Telefone::travar($whats);
+        try {
+            $contato = ContatoRepository::buscarPorWhatsapp($whats);
             if ($contato) {
-                $contatoId = (int) $contato['id'];
-                // Completa só o que está vazio no contato existente
-                $completar = [];
-                if (($d['cidade'] ?? '') !== '' && empty($contato['cidade'])) {
-                    $completar['cidade'] = $d['cidade'];
+                $aberta = OportunidadeRepository::abertaDoContato((int) $contato['id']);
+                if ($aberta) {
+                    return ['existe' => (int) $aberta['id'], 'contato_id' => (int) $contato['id']];
                 }
-                ContatoRepository::atualizar($contatoId, $completar);
-            } else {
-                $contatoId = ContatoRepository::criar([
-                    'nome' => $d['nome'],
-                    'whatsapp' => $whats,
-                    'whatsapp_variante' => Telefone::variante($whats),
-                    'cidade' => ($d['cidade'] ?? '') !== '' ? $d['cidade'] : null,
+            }
+            $primeira = Db::linha("SELECT id FROM etapas WHERE funil_id = ? AND ativa = 1 AND tipo = 'aberta' ORDER BY ordem, id LIMIT 1", [(int) $funil['id']]);
+            if (!$primeira) {
+                throw new ErroValidacao('O funil escolhido não tem etapa aberta ativa.');
+            }
+
+            $id = Db::transacao(static function () use ($d, $contato, $whats, $funil, $primeira, $linhaId, $origemId, $prazo, $usuarioId): int {
+                if ($contato) {
+                    $contatoId = (int) $contato['id'];
+                    // Completa só o que está vazio no contato existente
+                    $completar = [];
+                    if (($d['cidade'] ?? '') !== '' && empty($contato['cidade'])) {
+                        $completar['cidade'] = $d['cidade'];
+                    }
+                    ContatoRepository::atualizar($contatoId, $completar);
+                } else {
+                    $contatoId = ContatoRepository::criar([
+                        'nome' => $d['nome'],
+                        'whatsapp' => $whats,
+                        'whatsapp_variante' => Telefone::variante($whats),
+                        'cidade' => ($d['cidade'] ?? '') !== '' ? $d['cidade'] : null,
+                    ]);
+                }
+                $id = OportunidadeRepository::criar([
+                    'contato_id' => $contatoId,
+                    'funil_id' => (int) $funil['id'],
+                    'etapa_id' => (int) $primeira['id'],
+                    'vendedor_id' => $usuarioId,
+                    'linha_principal_id' => $linhaId,
+                    'origem_id' => $origemId,
+                    'tipo_produto_id' => self::idDaLista($d['tipo_produto_id'] ?? null, 'tipo_produto') ?? ($funil['tipo_produto_id'] !== null ? (int) $funil['tipo_produto_id'] : null),
+                    'situacao_imovel_id' => self::idDaLista($d['situacao_imovel_id'] ?? null, 'situacao_imovel'),
+                    'faixa_orcamento_id' => self::idDaLista($d['faixa_orcamento_id'] ?? null, 'faixa_orcamento'),
+                    'prazo_previsto' => $prazo !== '' ? $prazo : null,
                 ]);
-            }
-            $id = OportunidadeRepository::criar([
-                'contato_id' => $contatoId,
-                'funil_id' => (int) $funil['id'],
-                'etapa_id' => (int) $primeira['id'],
-                'vendedor_id' => $usuarioId,
-                'linha_principal_id' => $linhaId,
-                'origem_id' => $origemId,
-                'tipo_produto_id' => self::idDaLista($d['tipo_produto_id'] ?? null, 'tipo_produto') ?? ($funil['tipo_produto_id'] !== null ? (int) $funil['tipo_produto_id'] : null),
-                'situacao_imovel_id' => self::idDaLista($d['situacao_imovel_id'] ?? null, 'situacao_imovel'),
-                'faixa_orcamento_id' => self::idDaLista($d['faixa_orcamento_id'] ?? null, 'faixa_orcamento'),
-                'prazo_previsto' => $prazo !== '' ? $prazo : null,
-            ]);
-            AnotacaoRepository::registrarEtapa($id, null, (int) $primeira['id'], $usuarioId);
-            if (($d['observacao'] ?? '') !== '') {
-                AnotacaoRepository::criar($id, $usuarioId, self::tipoAnotacaoNota(), (string) $d['observacao'], null);
-            }
-            return $id;
-        });
-        Auditoria::registrar('oportunidade_criada', 'oportunidades', $id, ['contato_existente' => (bool) $contato]);
-        $op = OportunidadeRepository::buscar($id);
-        Eventos::aoMudarEtapa($op, null, EtapaRepository::buscar((int) $primeira['id']));
-        return ['id' => $id, 'contato_id' => (int) $op['contato_id']];
+                AnotacaoRepository::registrarEtapa($id, null, (int) $primeira['id'], $usuarioId);
+                if (($d['observacao'] ?? '') !== '') {
+                    AnotacaoRepository::criar($id, $usuarioId, self::tipoAnotacaoNota(), (string) $d['observacao'], null);
+                }
+                return $id;
+            });
+            Auditoria::registrar('oportunidade_criada', 'oportunidades', $id, ['contato_existente' => (bool) $contato]);
+            $op = OportunidadeRepository::buscar($id);
+            Eventos::aoMudarEtapa($op, null, EtapaRepository::buscar((int) $primeira['id']));
+            return ['id' => $id, 'contato_id' => (int) $op['contato_id']];
+        } finally {
+            Telefone::destravar($whats);
+        }
     }
 
     /**
@@ -198,6 +203,11 @@ final class OportunidadeService
 
         $antes = array_intersect_key($op, $mud);
         Db::transacao(static function () use ($oportunidadeId, $mud, $de, $para, $usuarioId, $propostaNova): void {
+            // Trava a linha e confere se ninguém mudou a etapa enquanto as regras eram validadas
+            $etapaAgora = Db::valor('SELECT etapa_id FROM oportunidades WHERE id = ? FOR UPDATE', [$oportunidadeId]);
+            if ((int) $etapaAgora !== (int) $de['id']) {
+                throw new ErroValidacao('Outra pessoa mudou esta oportunidade agora há pouco. Atualize a tela e tente de novo.');
+            }
             OportunidadeRepository::atualizar($oportunidadeId, $mud);
             AnotacaoRepository::registrarEtapa($oportunidadeId, (int) $de['id'], (int) $para['id'], $usuarioId);
             if ($propostaNova !== null) {
@@ -308,7 +318,7 @@ final class OportunidadeService
 
     public static function idDaLista(mixed $id, string $tipo, bool $soAtivos = false): ?int
     {
-        if ($id === null || $id === '' || !ctype_digit((string) $id)) {
+        if ($id === null || $id === '' || !is_scalar($id) || !ctype_digit((string) $id)) {
             return null;
         }
         $item = ListaRepository::buscar((int) $id);
@@ -321,18 +331,20 @@ final class OportunidadeService
     /** Converte "1.234,56" ou "1234.56" em "1234.56" (ou null). */
     public static function valor(mixed $v): ?string
     {
-        if ($v === null || $v === '') {
+        if ($v === null || $v === '' || !is_scalar($v)) {
             return null;
         }
-        $s = trim((string) $v);
-        $s = preg_replace('/^R\$\s*/u', '', $s) ?? $s;
-        if (str_contains($s, ',')) {
-            $s = str_replace(['.', ','], ['', '.'], $s);
-        } elseif (preg_match('/^\d{1,3}(\.\d{3})+$/', $s)) {
-            $s = str_replace('.', '', $s); // "1.000" é mil no Brasil
+        if (is_int($v) || is_float($v)) {
+            $s = number_format((float) $v, 2, '.', '');
+        } else {
+            $s = trim(preg_replace('/^R\$\s*/u', '', trim((string) $v)) ?? '');
+            if (preg_match('/^\d{1,3}(\.\d{3})+(,\d{1,2})?$/', $s) || preg_match('/^\d+,\d{1,2}$/', $s)) {
+                $s = str_replace(['.', ','], ['', '.'], $s); // formato brasileiro: 1.234,56
+            } elseif (!preg_match('/^\d+(\.\d{1,2})?$/', $s)) {
+                return null; // qualquer outro formato é recusado, sem adivinhar
+            }
         }
-        $s = preg_replace('/[^\d.\-]/', '', $s) ?? '';
-        if (!is_numeric($s) || (float) $s < 0 || (float) $s > 9999999999.99) {
+        if ((float) $s < 0 || (float) $s > 9999999999.99) {
             return null;
         }
         return number_format((float) $s, 2, '.', '');
@@ -353,7 +365,7 @@ final class OportunidadeService
         $obs = trim((string) ($x['motivo_obs'] ?? ''));
         $item = ListaRepository::buscar($motivoId);
         if ($item && mb_strtolower($item['valor']) === 'outro' && $obs === '') {
-            throw new ErroValidacao('Descreva o motivo (opção "Outro").', array_merge($exige, ['motivo_obs']));
+            throw new ErroValidacao('Descreva o motivo (opção "Outro").', array_values(array_unique(array_merge($exige, ['motivo_obs']))));
         }
         return $obs !== '' ? mb_substr($obs, 0, 255) : null;
     }

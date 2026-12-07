@@ -196,6 +196,10 @@
       if (!modalMoverEl || !formMover || typeof bootstrap === 'undefined') { reject(new Error('Modal indisponível.')); return; }
       var modal = bootstrap.Modal.getOrCreateInstance(modalMoverEl);
       var resolvido = false;
+      var origemFoco = document.activeElement && document.activeElement !== document.body ? document.activeElement : null;
+      modalMoverEl.addEventListener('hidden.bs.modal', function () {
+        if (origemFoco && origemFoco.isConnected && !origemFoco.disabled) { origemFoco.focus(); }
+      }, { once: true });
       var q = function (s) { return formMover.querySelector(s); };
       var motivo = q('#mvMotivo');
       var obs = q('#mvObs');
@@ -300,6 +304,9 @@
    */
   function moverOportunidade(id, etapa, ctx) {
     ctx = ctx || {};
+    if (etapa.tipo === 'cancelado' && ctx.deTipo && ctx.deTipo !== 'ganho') {
+      return Promise.reject(new Error('Só uma venda fechada pode ir para cancelada.'));
+    }
     var campos = camposDaEtapa(etapa);
     function tentar(extras) {
       return postJson(BASE + '/oportunidades/' + id + '/mover', { etapa_id: etapa.id, extras: extras }).then(function (r) {
@@ -374,6 +381,8 @@
           var lab = li.querySelector('label[for^="mover"]');
           if (lab) { lab.setAttribute('for', 'mover' + c.id); lab.textContent = 'Mover ' + c.nome + ' para'; }
         }
+        var ir = li.querySelector('[data-mover-ir]');
+        if (ir) { ir.setAttribute('aria-label', 'Mover ' + c.nome); }
       }
       function novoCartao(c) {
         var li = modelo.content.firstElementChild.cloneNode(true);
@@ -397,7 +406,7 @@
         ocupado++;
         li.classList.add('kanban-salvando');
         li.setAttribute('aria-busy', 'true');
-        moverOportunidade(li.getAttribute('data-id'), etapa, { nome: nome, orcamento: li.getAttribute('data-orcamento') })
+        moverOportunidade(li.getAttribute('data-id'), etapa, { nome: nome, orcamento: li.getAttribute('data-orcamento'), deTipo: etapaDe(de).tipo })
           .then(function (r) {
             somar(de, -1, -valorAntes);
             if (r.cartao) { preencher(li, r.cartao); }
@@ -414,7 +423,7 @@
             li.removeAttribute('aria-busy');
             vazio(de); vazio(para);
             var foco = li.querySelector('[data-mover-cartao]');
-            if (foco && document.activeElement === document.body) { foco.focus(); }
+            if (foco && (document.activeElement === document.body || !document.activeElement)) { foco.focus(); }
             ocupado--;
           });
       }
@@ -439,10 +448,13 @@
       }
 
       // Alternativa sem arrastar: "Mover para…"
-      kanban.addEventListener('change', function (ev) {
-        var sel = ev.target.closest('[data-mover-cartao]');
-        if (!sel || !sel.value) { return; }
-        var li = sel.closest('.kanban-cartao');
+      // (só move ao clicar em "Mover": no Windows a seta do teclado já troca a opção do select)
+      kanban.addEventListener('click', function (ev) {
+        var btn = ev.target.closest('[data-mover-ir]');
+        if (!btn) { return; }
+        var li = btn.closest('.kanban-cartao');
+        var sel = li.querySelector('[data-mover-cartao]');
+        if (!sel.value) { avisar('Escolha a etapa em "Mover para…" e clique em Mover.'); sel.focus(); return; }
         var de = li.parentElement;
         var para = lista(sel.value);
         sel.value = '';
@@ -506,6 +518,8 @@
   var painelCorpo = document.getElementById('painelFichaCorpo');
   var fichaPagina = document.getElementById('fichaPagina');
   var fichaAtual = null; // id da oportunidade aberta no painel
+  var origemPainel = null;
+  var fichaAtualCartao = null; // elemento que abriu o painel (o foco volta para ele)
 
   function abaAtiva(raiz) {
     var a = raiz.querySelector('.nav-tabs .nav-link.active');
@@ -537,6 +551,7 @@
   function abrirFichaPainel(id) {
     if (!painelEl || typeof bootstrap === 'undefined') { window.location.href = BASE + '/oportunidades/' + id; return; }
     fichaAtual = id;
+    if (!painelEl.classList.contains('show') && !origemPainel) { origemPainel = document.activeElement !== document.body ? document.activeElement : null; }
     painelCorpo.innerHTML = '<div class="text-center py-5"><div class="spinner-border text-primary" role="status"><span class="visually-hidden">Carregando…</span></div></div>';
     document.getElementById('painelFichaTitulo').textContent = 'Oportunidade';
     document.getElementById('fichaPaginaInteira').href = BASE + '/oportunidades/' + id;
@@ -550,13 +565,22 @@
     });
   }
   if (painelEl) {
-    painelEl.addEventListener('hidden.bs.offcanvas', function () { fichaAtual = null; painelCorpo.innerHTML = ''; });
+    painelEl.addEventListener('hidden.bs.offcanvas', function () {
+      fichaAtual = null;
+      painelCorpo.innerHTML = '';
+      var alvo = origemPainel;
+      if (alvo && !alvo.isConnected && fichaAtualCartao) { alvo = kanban && kanban.querySelector('.kanban-cartao[data-id="' + fichaAtualCartao + '"] [data-abrir-ficha]'); }
+      if (alvo && alvo.isConnected) { alvo.focus(); }
+      origemPainel = null;
+    });
   }
   document.addEventListener('click', function (ev) {
     var a = ev.target.closest('a[data-abrir-ficha]');
     if (!a || !painelEl || ev.ctrlKey || ev.metaKey || ev.shiftKey || ev.button !== 0) { return; }
     ev.preventDefault();
     var li = a.closest('.kanban-cartao');
+    origemPainel = a;
+    fichaAtualCartao = li ? li.getAttribute('data-id') : null;
     abrirFichaPainel(li ? li.getAttribute('data-id') : a.getAttribute('href').split('/').pop());
   });
 
@@ -568,20 +592,24 @@
     var opt = sel.options[sel.selectedIndex];
     if (!opt || sel.value === atual) { return; }
     var etapa = JSON.parse(opt.getAttribute('data-etapa'));
+    var optAtual = sel.querySelector('option[value="' + atual + '"]');
+    var deTipo = optAtual ? JSON.parse(optAtual.getAttribute('data-etapa')).tipo : null;
     var raiz = sel.closest('#painelFichaCorpo, #fichaPagina');
     var ficha = sel.closest('[data-ficha]');
-    sel.disabled = true;
-    moverOportunidade(sel.getAttribute('data-ficha-mover'), etapa, { nome: ficha ? ficha.getAttribute('data-titulo') : '', orcamento: sel.getAttribute('data-orcamento') })
+    moverOportunidade(sel.getAttribute('data-ficha-mover'), etapa, { nome: ficha ? ficha.getAttribute('data-titulo') : '', orcamento: sel.getAttribute('data-orcamento'), deTipo: deTipo })
       .then(function () {
         avisar('Etapa alterada para ' + etapa.nome + '.');
         if (Quadro) { Quadro.atualizar(); }
-        return raiz ? recarregarFicha(raiz) : null;
+        return raiz ? recarregarFicha(raiz).then(function () {
+          var novo = raiz.querySelector('[data-ficha-mover]');
+          if (novo) { novo.focus(); }
+        }) : null;
       })
       .catch(function (e) {
         sel.value = atual;
         if (!(e && e.cancelado)) { avisar(e.message || 'Não foi possível mudar a etapa.', true); }
-      })
-      .then(function () { sel.disabled = false; });
+        if (sel.isConnected) { sel.focus(); }
+      });
   });
 
   // ---------------------------------------------------------------- confirmação e formulários por fetch
@@ -618,6 +646,12 @@
     var erroNova = formNova.querySelector('[data-erro]');
     var existeNova = formNova.querySelector('[data-existe]');
     var funilEscolhidoAMao = false;
+    var origemNova = null;
+    var saindoDaPagina = false;
+    modalNovaEl.addEventListener('hidden.bs.modal', function () {
+      if (saindoDaPagina) { saindoDaPagina = false; return; }
+      if (origemNova && origemNova.isConnected) { origemNova.focus(); }
+    });
 
     function limparAvisos() {
       erroNova.classList.add('d-none');
@@ -630,6 +664,7 @@
       formNova.reset();
       limparAvisos();
       funilEscolhidoAMao = false;
+      origemNova = b;
       var kb = document.getElementById('kanban');
       if (kb) { formNova.elements.funil_id.value = kb.getAttribute('data-funil'); }
       ['nome', 'whatsapp', 'cidade'].forEach(function (k) {
@@ -666,11 +701,12 @@
       postForm(formNova.action, new FormData(formNova))
         .then(function (r) {
           if (r.ok) {
+            saindoDaPagina = true; // o foco vai para a ficha nova, não para o botão
             bootstrap.Modal.getOrCreateInstance(modalNovaEl).hide();
             avisar(r.msg || 'Oportunidade criada.');
             var kb = document.getElementById('kanban');
             if (Quadro && kb && kb.getAttribute('data-funil') === formNova.elements.funil_id.value) {
-              Quadro.atualizar().then(function () { abrirFichaPainel(r.oportunidade_id); });
+              Quadro.atualizar().then(function () { fichaAtualCartao = String(r.oportunidade_id); origemPainel = null; abrirFichaPainel(r.oportunidade_id); });
             } else {
               window.location.href = BASE + '/oportunidades/' + r.oportunidade_id;
             }
@@ -695,6 +731,8 @@
     existeNova.querySelector('[data-abrir-existente]').addEventListener('click', function (ev) {
       if (!painelEl) { return; }
       ev.preventDefault();
+      saindoDaPagina = true;
+      origemPainel = origemNova;
       bootstrap.Modal.getOrCreateInstance(modalNovaEl).hide();
       abrirFichaPainel(this.getAttribute('href').split('/').pop());
     });

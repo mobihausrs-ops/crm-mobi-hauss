@@ -21,11 +21,12 @@ $v = $c ?? ['id' => 0, 'nome' => '', 'linha' => '', 'cidade' => '', 'origem' => 
     <span class="fw-semibold" data-c="valor_txt"><?= h($v['valor_txt']) ?></span>
     <span class="text-body-secondary ms-auto" data-c="dias"><?= (int) $v['dias_etapa'] === 0 ? 'hoje na etapa' : 'há ' . (int) $v['dias_etapa'] . ((int) $v['dias_etapa'] === 1 ? ' dia' : ' dias') . ' na etapa' ?></span>
   </div>
-  <div class="mt-1">
+  <div class="mt-1 input-group">
     <label class="visually-hidden" for="mover<?= (int) $v['id'] ?>">Mover <?= h($v['nome']) ?> para</label>
     <select class="form-select form-select-sm seletor-mover" id="mover<?= (int) $v['id'] ?>" data-mover-cartao>
       <option value="">Mover para…</option>
       <?php foreach ($etapas as $e): ?><option value="<?= (int) $e['id'] ?>"><?= h($e['nome']) ?></option><?php endforeach; ?>
     </select>
+    <button class="btn btn-outline-secondary btn-mover-ir" type="button" data-mover-ir aria-label="Mover <?= h($v['nome']) ?>">Mover</button>
   </div>
 </li>

@@ -13,6 +13,12 @@ final class LimiteTentativas
         }
     }
 
+    /** Login certo: zera a contagem deste IP (loja com vários vendedores no mesmo IP). */
+    public static function limpar(string $acao): void
+    {
+        Db::q('DELETE FROM tentativas_acesso WHERE acao = ? AND ip_hash = ?', [$acao, self::ipHash()]);
+    }
+
     public static function excedido(string $acao, int $maximo, int $minutos): bool
     {
         $n = (int) Db::valor(

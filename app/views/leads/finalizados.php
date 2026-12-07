@@ -1,5 +1,7 @@
 <?php
-$somaGanhos = array_sum(array_map(static fn($g) => (float) $g['valor_venda'], $ganhos));
+$reais = array_filter($ganhos, static fn($g) => !(int) $g['is_teste']);
+$somaGanhos = array_sum(array_map(static fn($g) => (float) $g['valor_venda'], $reais));
+$qtdTestes = count($ganhos) - count($reais);
 $nomesMes = [1 => 'janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
 [$ano, $m] = array_map('intval', explode('-', $mes));
 $rotuloMes = $nomesMes[$m] . ' de ' . $ano;
@@ -27,7 +29,8 @@ $mesAtual = substr(Periodo::hojeLocal(), 0, 7);
   <section class="col-12 col-xl-6" aria-labelledby="tituloGanhos">
     <div class="card h-100">
       <div class="card-header bg-white">
-        <h3 class="h6 mb-0" id="tituloGanhos"><i class="bi bi-trophy text-success" aria-hidden="true"></i> Ganhos: <?= count($ganhos) ?> · <?= h(moeda($somaGanhos)) ?></h3>
+        <h3 class="h6 mb-0" id="tituloGanhos"><i class="bi bi-trophy text-success" aria-hidden="true"></i> Ganhos: <?= count($reais) ?> · <?= h(moeda($somaGanhos)) ?></h3>
+        <?php if ($qtdTestes): ?><div class="small text-body-secondary"><?= $qtdTestes ?> lead(s) de teste listado(s) abaixo, fora da soma.</div><?php endif; ?>
       </div>
       <?php if (!$ganhos): ?>
       <div class="card-body text-body-secondary">Nenhuma venda neste mês.</div>
@@ -38,6 +41,7 @@ $mesAtual = substr(Periodo::hojeLocal(), 0, 7);
           <a class="d-flex flex-wrap align-items-center gap-2 text-decoration-none text-reset link-linha" href="<?= h(url('/oportunidades/' . (int) $g['id'])) ?>">
             <span class="flex-grow-1">
               <span class="fw-semibold"><?= h($g['contato_nome']) ?></span>
+              <?php if ((int) $g['is_teste']): ?><span class="badge text-bg-warning ms-1">Teste</span><?php endif; ?>
               <?php if ((int) $g['venda_presencial']): ?><span class="badge text-bg-success ms-1">Presencial</span><?php endif; ?>
               <span class="d-block small text-body-secondary"><?= h($g['funil']) ?><?= $g['linha'] ? ' · ' . h($g['linha']) : '' ?><?= $g['origem'] ? ' · ' . h($g['origem']) : '' ?></span>
             </span>
@@ -67,6 +71,7 @@ $mesAtual = substr(Periodo::hojeLocal(), 0, 7);
           <a class="d-flex flex-wrap align-items-center gap-2 text-decoration-none text-reset link-linha" href="<?= h(url('/oportunidades/' . (int) $p['id'])) ?>">
             <span class="flex-grow-1">
               <span class="fw-semibold"><?= h($p['contato_nome']) ?></span>
+              <?php if ((int) $p['is_teste']): ?><span class="badge text-bg-warning ms-1">Teste</span><?php endif; ?>
               <span class="badge <?= $p['etapa_tipo'] === 'perdido' ? 'text-bg-danger' : 'text-bg-secondary' ?> ms-1"><?= $p['etapa_tipo'] === 'perdido' ? 'Perdido' : 'Não qualificado' ?></span>
               <span class="d-block small text-body-secondary"><?= h($p['funil']) ?><?= $p['linha'] ? ' · ' . h($p['linha']) : '' ?></span>
               <span class="d-block small">Motivo: <?= h($p['motivo'] ?? '—') ?><?= $p['motivo_obs'] ? ' · ' . h($p['motivo_obs']) : '' ?></span>

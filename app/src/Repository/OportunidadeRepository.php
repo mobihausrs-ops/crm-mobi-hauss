@@ -127,8 +127,8 @@ final class OportunidadeRepository
             array_push($p, $q, $q, $q);
             $digitos = preg_replace('/\D/', '', (string) $f['q']);
             if (strlen($digitos) >= 4) {
-                $cond .= ' OR c.whatsapp LIKE ?';
-                $p[] = '%' . $digitos . '%';
+                $cond .= ' OR c.whatsapp LIKE ? OR c.whatsapp_variante LIKE ?';
+                array_push($p, '%' . $digitos . '%', '%' . $digitos . '%');
             }
             $w[] = "($cond)";
         }
@@ -228,7 +228,7 @@ final class OportunidadeRepository
         $dataIni = $mes . '-01';
         $dataFim = (new DateTimeImmutable($dataIni))->modify('first day of next month')->format('Y-m-d');
         $ganhos = Db::todas(
-            "SELECT o.id, o.valor_venda, o.data_venda, o.venda_presencial, c.nome AS contato_nome, f.nome AS funil, ll.valor AS linha, lo.valor AS origem
+            "SELECT o.id, o.valor_venda, o.data_venda, o.venda_presencial, o.is_teste, c.nome AS contato_nome, f.nome AS funil, ll.valor AS linha, lo.valor AS origem
              FROM oportunidades o JOIN contatos c ON c.id = o.contato_id JOIN etapas e ON e.id = o.etapa_id JOIN funis f ON f.id = o.funil_id
              LEFT JOIN listas ll ON ll.id = o.linha_principal_id LEFT JOIN listas lo ON lo.id = o.origem_id
              WHERE o.excluido_em IS NULL AND e.tipo = 'ganho' AND o.data_venda >= ? AND o.data_venda < ? AND $esc
@@ -236,7 +236,7 @@ final class OportunidadeRepository
             array_merge([$dataIni, $dataFim], $p)
         );
         $perdidos = Db::todas(
-            "SELECT o.id, o.fechado_em, o.motivo_obs, e.tipo AS etapa_tipo, c.nome AS contato_nome, f.nome AS funil, ll.valor AS linha,
+            "SELECT o.id, o.fechado_em, o.motivo_obs, o.is_teste, e.tipo AS etapa_tipo, c.nome AS contato_nome, f.nome AS funil, ll.valor AS linha,
                     COALESCE(mp.valor, mn.valor) AS motivo
              FROM oportunidades o JOIN contatos c ON c.id = o.contato_id JOIN etapas e ON e.id = o.etapa_id JOIN funis f ON f.id = o.funil_id
              LEFT JOIN listas ll ON ll.id = o.linha_principal_id

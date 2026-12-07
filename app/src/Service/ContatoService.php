@@ -60,18 +60,33 @@ final class ContatoService
     public static function salvar(?int $id, array $d): array
     {
         $v = self::validar($d);
-        $outro = ContatoRepository::buscarPorWhatsapp($v['whatsapp']);
-        if ($outro && (int) $outro['id'] !== (int) $id) {
-            return ['existe' => (int) $outro['id']];
+        Telefone::travar($v['whatsapp']);
+        try {
+            $outro = ContatoRepository::buscarPorWhatsapp($v['whatsapp']);
+            if ($outro && (int) $outro['id'] !== (int) $id) {
+                return ['existe' => (int) $outro['id']];
+            }
+            // O número pode estar guardado num contato mesclado (apelido) deste ou de outro cadastro
+            $numeros = array_values(array_filter([$v['whatsapp'], Telefone::variante($v['whatsapp'])]));
+            $marc = implode(',', array_fill(0, count($numeros), '?'));
+            $conflito = Db::valor(
+                "SELECT id FROM contatos WHERE (whatsapp IN ($marc) OR whatsapp_variante IN ($marc)) AND id <> ? LIMIT 1",
+                array_merge($numeros, $numeros, [(int) $id])
+            );
+            if ($conflito) {
+                throw new ErroValidacao('Este WhatsApp já está guardado em outro cadastro (um contato mesclado). Use o cadastro principal.');
+            }
+            if ($id) {
+                ContatoRepository::atualizar($id, $v);
+                Auditoria::registrar('contato_editado', 'contatos', $id);
+                return ['id' => $id];
+            }
+            $novo = ContatoRepository::criar($v);
+            Auditoria::registrar('contato_criado', 'contatos', $novo);
+            return ['id' => $novo];
+        } finally {
+            Telefone::destravar($v['whatsapp']);
         }
-        if ($id) {
-            ContatoRepository::atualizar($id, $v);
-            Auditoria::registrar('contato_editado', 'contatos', $id);
-            return ['id' => $id];
-        }
-        $novo = ContatoRepository::criar($v);
-        Auditoria::registrar('contato_criado', 'contatos', $novo);
-        return ['id' => $novo];
     }
 
     /**

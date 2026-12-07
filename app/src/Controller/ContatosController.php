@@ -13,6 +13,9 @@ final class ContatosController
         ];
         $pagina = max(1, (int) ($_GET['p'] ?? 1));
         [$contatos, $total] = ContatoRepository::listar($f, $pagina);
+        if (!$contatos && $pagina > 1 && $total > 0) {
+            redirecionar('/contatos?' . http_build_query(array_filter($f) + ['p' => (int) ceil($total / 25)]));
+        }
         View::render('contatos/index', [
             'titulo' => 'Contatos', 'menuAtivo' => 'leads', 'f' => $f, 'contatos' => $contatos,
             'total' => $total, 'pagina' => $pagina, 'porPagina' => 25, 'cidades' => ContatoRepository::cidades(),

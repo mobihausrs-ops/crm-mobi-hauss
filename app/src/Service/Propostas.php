@@ -12,6 +12,9 @@ final class Propostas
         if (!$up || ($up['error'] ?? UPLOAD_ERR_NO_FILE) === UPLOAD_ERR_NO_FILE) {
             return null;
         }
+        if (is_array($up) && in_array($up['error'] ?? null, [UPLOAD_ERR_INI_SIZE, UPLOAD_ERR_FORM_SIZE], true)) {
+            throw new ErroValidacao('O PDF passou do limite deste servidor (' . self::limiteTexto() . ').');
+        }
         if (!is_array($up) || is_array($up['error']) || $up['error'] !== UPLOAD_ERR_OK) {
             throw new ErroValidacao('Não foi possível receber o arquivo. Tente de novo (máximo de 10 MB).');
         }
@@ -32,6 +35,26 @@ final class Propostas
             throw new RuntimeException('Não foi possível gravar o PDF');
         }
         return $rel;
+    }
+
+    /** Limite real de envio: o menor entre 10 MB e a configuração do PHP. */
+    public static function limiteTexto(): string
+    {
+        $bytes = static function (string $v): int {
+            $v = trim($v);
+            $n = (int) $v;
+            return match (strtolower(substr($v, -1))) { 'g' => $n << 30, 'm' => $n << 20, 'k' => $n << 10, default => $n };
+        };
+        $lim = min(self::TAMANHO_MAX, $bytes((string) ini_get('upload_max_filesize')) ?: PHP_INT_MAX, $bytes((string) ini_get('post_max_size')) ?: PHP_INT_MAX);
+        return number_format($lim / 1048576, $lim % 1048576 ? 1 : 0, ',', '.') . ' MB';
+    }
+
+    public static function apagarArquivo(string $rel): void
+    {
+        $c = self::caminhoArquivo($rel);
+        if ($c && is_file($c)) {
+            @unlink($c);
+        }
     }
 
     /** Caminho absoluto seguro a partir do relativo gravado no banco (ou null). */
