@@ -1,0 +1,6 @@
+<?php $cdn = cdn_base(); ?>
+<script src="<?= h($cdn) ?>/bootstrap@5.3.9/dist/js/bootstrap.bundle.min.js" integrity="sha384-WyOxWvTyr1QaMPfiPJSv76iReVthorl5uWlFtZPyK0IEB0hGzo9y5Bp9mYanr8Bu" crossorigin="anonymous"></script>
+<?php if (!empty($usaSortable)): ?>
+<script src="<?= h($cdn) ?>/sortablejs@1.15.7/Sortable.min.js" integrity="sha384-DgmC6Xe2bSN2WjTDXzWYbUbxyhNP+NNkGDR/g78pCXV7E7rcVTGxVg0uIVCUUcBc" crossorigin="anonymous"></script>
+<?php endif; ?>
+<script src="<?= h(asset('js/app.js')) ?>"></script>
