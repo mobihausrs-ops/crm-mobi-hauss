@@ -368,6 +368,12 @@
         tog('anuncio', c.anuncio);
         tog('teste', c.teste);
         tog('presencial', c.presencial);
+        var elT = set('tarefas', c.tarefas ? c.tarefas + (c.tarefas === 1 ? ' tarefa' : ' tarefas') + (c.tarefa_atrasada ? ' (atrasada)' : '') : '');
+        if (elT) {
+          elT.classList.toggle('d-none', !c.tarefas);
+          elT.classList.toggle('text-bg-danger', !!c.tarefa_atrasada);
+          elT.classList.toggle('text-bg-info', !c.tarefa_atrasada);
+        }
         set('sem_resposta', c.sem_resposta ? 'Sem resposta há ' + c.sem_resposta : '');
         tog('sem_resposta', !!c.sem_resposta);
         set('valor_txt', c.valor_txt);
@@ -501,7 +507,7 @@
       function atualizar() {
         var url = kanban.getAttribute('data-atualizar-url');
         url += (url.indexOf('?') === -1 ? '?' : '&') + 'desde=' + encodeURIComponent(agora);
-        return fetch(url, { credentials: 'same-origin', headers: { 'Accept': 'application/json' } })
+        return fetch(url, { credentials: 'same-origin', headers: { 'Accept': 'application/json', 'X-Polling': '1' } })
           .then(lerJson).then(aplicar).catch(function () { /* tenta no próximo ciclo */ });
       }
       setInterval(function () {
@@ -745,13 +751,33 @@
     var raiz = (painelCorpo && painelCorpo.querySelector('[data-ficha]')) ? painelCorpo : (fichaPagina || null);
     atualizarAlertas();
     if (raiz && raiz.querySelector('[data-ficha]')) { return recarregarFicha(raiz); }
-    if (document.querySelector('.lista-tarefas, [data-pagina-tarefas]')) { window.location.reload(); }
+    if (document.querySelector('.lista-tarefas, [data-pagina-tarefas]')) {
+      // Depois de recarregar, repete o aviso e leva o foco ao título (não ao topo da página)
+      try { sessionStorage.setItem('crmAvisoRecarga', aviso.textContent || 'Tarefas atualizadas.'); } catch (e) { /* ignora */ }
+      window.location.reload();
+    }
     return Promise.resolve();
   }
+  (function () {
+    var msg = null;
+    try { msg = sessionStorage.getItem('crmAvisoRecarga'); sessionStorage.removeItem('crmAvisoRecarga'); } catch (e) { msg = null; }
+    if (!msg) { return; }
+    var titulo = document.querySelector('h1');
+    if (titulo) { titulo.setAttribute('tabindex', '-1'); titulo.focus(); }
+    setTimeout(function () { avisar(msg); }, 300);
+  })();
+  // Data e hora "agora + N horas" no fuso da loja (não no do navegador), para o campo datetime-local
   function localAgora(horas) {
     var d = new Date(Date.now() + (horas || 0) * 3600000);
-    d.setMinutes(0, 0, 0);
-    return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0') + 'T' + String(d.getHours()).padStart(2, '0') + ':00';
+    var fuso = document.body.getAttribute('data-fuso') || undefined;
+    try {
+      var p = {};
+      new Intl.DateTimeFormat('en-CA', { timeZone: fuso, year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', hourCycle: 'h23' })
+        .formatToParts(d).forEach(function (x) { p[x.type] = x.value; });
+      return p.year + '-' + p.month + '-' + p.day + 'T' + p.hour + ':00';
+    } catch (e) {
+      return d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0') + 'T' + String(d.getHours()).padStart(2, '0') + ':00';
+    }
   }
 
   var modalTarefaEl = document.getElementById('modalTarefa');
@@ -854,8 +880,19 @@
       botao.disabled = true;
       postForm(formTarefa.action, new FormData(formTarefa)).then(function (r) {
         if (!r.ok) { throw new Error(r.erro || 'Não foi possível salvar a tarefa.'); }
+        var novaNoCartao = !formTarefa.elements.id.value && origemTarefa && origemTarefa.closest('.kanban-cartao');
         bootstrap.Modal.getOrCreateInstance(modalTarefaEl).hide();
         avisar(r.msg || 'Tarefa salva.');
+        if (novaNoCartao) {
+          // Atualiza na hora o indicador de tarefas pendentes do cartão
+          var elT = novaNoCartao.querySelector('[data-c="tarefas"]');
+          if (elT) {
+            var n = (parseInt(elT.textContent, 10) || 0) + 1;
+            var atrasada = / \(atrasada\)$/.test(elT.textContent);
+            elT.textContent = n + (n === 1 ? ' tarefa' : ' tarefas') + (atrasada ? ' (atrasada)' : '');
+            elT.classList.remove('d-none');
+          }
+        }
         return recarregarContexto();
       }).catch(function (e) {
         erroTarefa.textContent = e.message || ERRO_REDE;
@@ -908,15 +945,31 @@
     formPos.addEventListener('submit', function (ev) {
       ev.preventDefault();
       var erro = formPos.querySelector('[data-erro]');
-      if (!formPos.elements.texto.value.trim()) {
-        erro.textContent = 'Escreva a anotação ou clique em "Agora não".';
+      var semTexto = !formPos.elements.texto.value.trim();
+      var proximo = formPos.elements.proximo_followup.value;
+      if (semTexto && !proximo) {
+        erro.textContent = 'Escreva a anotação, agende o próximo follow-up ou clique em "Agora não".';
         erro.classList.remove('d-none');
         formPos.elements.texto.focus();
         return;
       }
       var botao = formPos.querySelector('button[type=submit]');
       botao.disabled = true;
-      postForm(formPos.getAttribute('action'), new FormData(formPos)).then(function (r) {
+      var envio;
+      if (semTexto) {
+        // Só agendar o próximo: cria a tarefa de follow-up direto, sem anotação
+        var fTarefa = document.getElementById('formTarefa');
+        var dados = new FormData();
+        dados.append('_csrf', csrf());
+        dados.append('oportunidade_id', (formPos.getAttribute('action').match(/\/(\d+)\/anotacoes$/) || [])[1] || '');
+        dados.append('titulo', 'Follow-up');
+        dados.append('tipo', 'follow_up');
+        dados.append('vence', proximo);
+        envio = postForm(fTarefa ? fTarefa.getAttribute('action') : BASE + '/tarefas/salvar', dados);
+      } else {
+        envio = postForm(formPos.getAttribute('action'), new FormData(formPos));
+      }
+      envio.then(function (r) {
         if (!r.ok) { throw new Error(r.erro || 'Não foi possível registrar.'); }
         avisar(r.msg || 'Anotação registrada.');
         bootstrap.Modal.getOrCreateInstance(modalPosEl).hide();
@@ -937,7 +990,13 @@
       if (somAlertas.checked) { tocarAlerta(); }
     });
   }
+  // O navegador só libera áudio depois de um clique ou tecla na página: até lá o som espera
+  var interagiu = false;
+  ['pointerdown', 'keydown'].forEach(function (ev) {
+    document.addEventListener(ev, function () { interagiu = true; }, { once: true, capture: true });
+  });
   function tocarAlerta() {
+    if (!interagiu) { return; }
     try {
       var Ctx = window.AudioContext || window.webkitAudioContext;
       if (!Ctx) { return; }
@@ -980,17 +1039,52 @@
       faixa.querySelector('[data-alerta-texto]').textContent = a.sem_atendimento
         ? a.sem_atendimento + (a.sem_atendimento === 1 ? ' lead sem atendimento' : ' leads sem atendimento') + ' há mais de ' + a.minutos + ' min.' : '';
     }
-    // Som só quando aparece lead novo sem atendimento (não repete a cada consulta)
-    var vistos = [];
-    try { vistos = JSON.parse(sessionStorage.getItem('crmSemAtendVistos') || '[]'); } catch (e) { vistos = []; }
-    var atuais = (a.lista || []).map(function (l) { return l.id; });
-    var novos = atuais.filter(function (id) { return vistos.indexOf(id) === -1; });
-    try { sessionStorage.setItem('crmSemAtendVistos', JSON.stringify(atuais)); } catch (e) { /* ignora */ }
-    if (novos.length && somAlertas && somAlertas.checked) { tocarAlerta(); }
+    // Som só quando um lead novo passa do tempo de alerta (o alerta mais recente avança); não repete a cada consulta
+    var ultimo = a.ultimo_alerta_em || '';
+    var visto = null;
+    try { visto = sessionStorage.getItem('crmUltimoAlerta'); } catch (e) { visto = null; }
+    try { sessionStorage.setItem('crmUltimoAlerta', ultimo); } catch (e) { /* ignora */ }
+    if (visto !== null && ultimo !== '' && ultimo > visto && somAlertas && somAlertas.checked) { tocarAlerta(); }
+    if (a.ultimas) { montarNotificacoes(a.ultimas); }
+  }
+  // Lista do sino, refeita a cada consulta (só com textContent: nada de HTML vindo do servidor)
+  function montarNotificacoes(itens) {
+    var caixa = document.querySelector('[data-lista-notificacoes]');
+    var aberto = document.querySelector('#sino .dropdown-menu.show');
+    if (!caixa || aberto) { return; } // com o sino aberto, não troca a lista que a pessoa está lendo
+    caixa.textContent = '';
+    if (!itens.length) {
+      var p = document.createElement('p');
+      p.className = 'px-3 py-3 mb-0 small text-body-secondary';
+      p.textContent = 'Nenhuma notificação.';
+      caixa.appendChild(p);
+      return;
+    }
+    var ul = document.createElement('ul');
+    ul.className = 'list-unstyled mb-0';
+    itens.forEach(function (n) {
+      var li = document.createElement('li');
+      var aEl = document.createElement('a');
+      aEl.className = 'dropdown-item text-wrap py-2' + (n.lida ? '' : ' fw-semibold');
+      aEl.setAttribute('href', n.link || '#');
+      aEl.setAttribute('data-notificacao-id', String(n.id));
+      if (!n.lida) { aEl.setAttribute('data-nao-lida', ''); }
+      var t = document.createElement('span');
+      t.className = 'd-block small';
+      t.textContent = n.texto;
+      var q = document.createElement('span');
+      q.className = 'd-block small text-body-secondary fw-normal';
+      q.textContent = n.quando;
+      aEl.appendChild(t);
+      aEl.appendChild(q);
+      li.appendChild(aEl);
+      ul.appendChild(li);
+    });
+    caixa.appendChild(ul);
   }
   function atualizarAlertas() {
     if (!URL_ALERTAS) { return Promise.resolve(); }
-    return fetch(URL_ALERTAS, { credentials: 'same-origin', headers: { 'Accept': 'application/json' } })
+    return fetch(URL_ALERTAS, { credentials: 'same-origin', headers: { 'Accept': 'application/json', 'X-Polling': '1' } })
       .then(lerJson).then(aplicarAlertas).catch(function () { /* tenta de novo no próximo ciclo */ });
   }
   if (URL_ALERTAS) {
@@ -999,15 +1093,26 @@
     document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') { atualizarAlertas(); } });
   }
 
-  // Sino: ao abrir, marca as notificações como lidas
+  // Sino: ao abrir, marca como lidas só as notificações que estão na lista exibida
   var sinoEl = document.getElementById('sino');
   if (sinoEl) {
     sinoEl.addEventListener('shown.bs.dropdown', function () {
-      var cont = document.querySelector('[data-contador="notificacoes"]');
-      if (!cont || cont.textContent === '0') { return; }
-      postJson(sinoEl.querySelector('[data-sino]').getAttribute('data-lidas-url'), {}).then(function (r) {
-        if (r.ok) { badge('notificacoes', 0, false, false); }
+      var ids = Array.prototype.map.call(sinoEl.querySelectorAll('[data-nao-lida]'), function (el) {
+        return parseInt(el.getAttribute('data-notificacao-id'), 10);
+      });
+      if (!ids.length) { return; }
+      postJson(sinoEl.querySelector('[data-sino]').getAttribute('data-lidas-url'), { ids: ids }).then(function (r) {
+        if (!r.ok) { return; }
+        sinoEl.querySelectorAll('[data-nao-lida]').forEach(function (el) { el.removeAttribute('data-nao-lida'); });
+        var n = typeof r.notificacoes === 'number' ? r.notificacoes : 0;
+        badge('notificacoes', n, n > 0, false);
+        var b = sinoEl.querySelector('[data-sino]');
+        if (b) { b.setAttribute('aria-label', 'Notificações: ' + n + ' não lidas'); }
       }).catch(function () { /* tenta na próxima abertura */ });
+    });
+    // Ao fechar, os itens lidos perdem o negrito
+    sinoEl.addEventListener('hidden.bs.dropdown', function () {
+      sinoEl.querySelectorAll('[data-notificacao-id]:not([data-nao-lida])').forEach(function (el) { el.classList.remove('fw-semibold'); });
     });
   }
 })();

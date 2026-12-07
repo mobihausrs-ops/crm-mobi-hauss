@@ -4,18 +4,21 @@ declare(strict_types=1);
 
 final class AnotacaoRepository
 {
-    public static function criar(int $oportunidadeId, ?int $usuarioId, ?int $tipoId, string $texto, ?string $followupUtc): int
+    public static function criar(int $oportunidadeId, ?int $usuarioId, ?int $tipoId, string $texto, ?string $followupUtc, bool $contaComoResposta = true): int
     {
         Db::q(
             'INSERT INTO anotacoes (oportunidade_id, usuario_id, tipo_id, texto, proximo_followup_em, criado_em, atualizado_em) VALUES (?, ?, ?, ?, ?, ?, ?)',
             [$oportunidadeId, $usuarioId, $tipoId, $texto, $followupUtc, agora_utc(), agora_utc()]
         );
         $id = Db::ultimoId();
-        // Antes da Etapa 4 (WhatsApp), uma anotação registrada conta como resposta ao lead
-        Db::q(
-            'UPDATE oportunidades SET ultimo_contato_em = ?, primeira_resposta_em = COALESCE(primeira_resposta_em, ?) WHERE id = ?',
-            [agora_utc(), agora_utc(), $oportunidadeId]
-        );
+        // Antes da Etapa 4 (WhatsApp), uma anotação registrada conta como resposta ao lead.
+        // A observação digitada na criação do lead não é resposta: $contaComoResposta = false.
+        if ($contaComoResposta) {
+            Db::q(
+                'UPDATE oportunidades SET ultimo_contato_em = ?, primeira_resposta_em = COALESCE(primeira_resposta_em, ?) WHERE id = ?',
+                [agora_utc(), agora_utc(), $oportunidadeId]
+            );
+        }
         return $id;
     }
 

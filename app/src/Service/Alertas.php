@@ -30,6 +30,8 @@ final class Alertas
                 'sem_atendimento' => count($sem),
                 'paradas' => count(self::paradas()),
                 'minutos' => Automacoes::minutosAlerta(),
+                // Momento do alerta mais recente: o som toca quando ele avança (lead novo passou dos 10 min)
+                'ultimo_alerta_em' => $sem ? max(array_column($sem, 'alerta_em')) : null,
                 'notificacoes' => NotificacaoRepository::naoLidas((int) Auth::id()),
                 'lista' => array_map(static fn($l) => [
                     'id' => (int) $l['id'], 'nome' => (string) $l['nome'], 'desde' => data_br($l['inicio']),

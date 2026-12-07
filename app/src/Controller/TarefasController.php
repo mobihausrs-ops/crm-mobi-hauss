@@ -8,7 +8,7 @@ final class TarefasController
     {
         $aba = is_string($_GET['aba'] ?? null) && isset(TarefaRepository::ABAS[$_GET['aba']]) ? $_GET['aba'] : 'hoje';
         $tipo = is_string($_GET['tipo'] ?? null) && isset(TarefaRepository::TIPOS[$_GET['tipo']]) ? $_GET['tipo'] : '';
-        $pagina = max(1, (int) ($_GET['p'] ?? 1));
+        $pagina = min(10000, max(1, (int) ($_GET['p'] ?? 1)));
         [$tarefas, $total] = TarefaRepository::listar($aba, $tipo, $pagina);
         if (!$tarefas && $pagina > 1 && $total > 0) {
             redirecionar('/tarefas?' . http_build_query(array_filter(['aba' => $aba, 'tipo' => $tipo, 'p' => (int) ceil($total / 50)])));
@@ -101,13 +101,19 @@ final class TarefasController
     /** GET JSON: contadores do cabeçalho e leads sem atendimento (polling da tela). */
     public static function alertas(): void
     {
-        Resposta::json(['ok' => true] + Alertas::resumo(true));
+        $ultimas = array_map(static fn($n) => [
+            'id' => (int) $n['id'], 'texto' => (string) $n['texto'], 'link' => $n['link'] ? url((string) $n['link']) : '#',
+            'lida' => $n['lida_em'] !== null, 'quando' => Tempo::ha($n['criado_em']),
+        ], NotificacaoRepository::ultimas((int) Auth::id(), 10));
+        Resposta::json(['ok' => true, 'ultimas' => $ultimas] + Alertas::resumo(true));
     }
 
+    /** POST JSON {ids: [...]}: marca como lidas só as notificações exibidas no sino. */
     public static function marcarNotificacoesLidas(): void
     {
-        NotificacaoRepository::marcarLidas((int) Auth::id());
-        Resposta::json(['ok' => true]);
+        $ids = Requisicao::json()['ids'] ?? [];
+        $n = NotificacaoRepository::marcarLidas((int) Auth::id(), is_array($ids) ? $ids : []);
+        Resposta::json(['ok' => true, 'marcadas' => $n, 'notificacoes' => NotificacaoRepository::naoLidas((int) Auth::id())]);
     }
 
     /** GET JSON: oportunidades abertas para ligar uma tarefa (busca por nome ou telefone). */

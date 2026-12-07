@@ -24,7 +24,7 @@ $notificacoes = NotificacaoRepository::ultimas((int) Auth::id(), 10);
 <head>
 <?php View::partial('head', ['titulo' => $titulo ?? '']); ?>
 </head>
-<body class="app" data-base="<?= h(rtrim(url('/'), '/')) ?>" data-alertas-url="<?= h(url('/alertas')) ?>">
+<body class="app" data-base="<?= h(rtrim(url('/'), '/')) ?>" data-alertas-url="<?= h(url('/alertas')) ?>" data-fuso="<?= h(fuso_exibicao()->getName()) ?>">
 <a class="visually-hidden-focusable" href="#conteudo">Pular para o conteúdo</a>
 
 <aside class="offcanvas-lg offcanvas-start menu-lateral" tabindex="-1" id="menuLateral" aria-labelledby="menuLateralTitulo">
@@ -83,18 +83,20 @@ $notificacoes = NotificacaoRepository::ultimas((int) Auth::id(), 10);
             <label class="form-check-label small" for="somAlertas">Som</label>
           </div>
         </div>
+        <div data-lista-notificacoes>
         <?php if (!$notificacoes): ?>
         <p class="px-3 py-3 mb-0 small text-body-secondary">Nenhuma notificação.</p>
         <?php else: ?>
         <ul class="list-unstyled mb-0">
           <?php foreach ($notificacoes as $n): ?>
-          <li><a class="dropdown-item text-wrap py-2<?= $n['lida_em'] === null ? ' fw-semibold' : '' ?>" href="<?= h($n['link'] ? url($n['link']) : '#') ?>">
+          <li><a class="dropdown-item text-wrap py-2<?= $n['lida_em'] === null ? ' fw-semibold' : '' ?>" href="<?= h($n['link'] ? url($n['link']) : '#') ?>" data-notificacao-id="<?= (int) $n['id'] ?>"<?= $n['lida_em'] === null ? ' data-nao-lida' : '' ?>>
             <span class="d-block small"><?= h($n['texto']) ?></span>
             <span class="d-block small text-body-secondary fw-normal"><?= h(Tempo::ha($n['criado_em'])) ?></span>
           </a></li>
           <?php endforeach; ?>
         </ul>
         <?php endif; ?>
+        </div>
       </div>
     </div>
     <div class="dropdown">

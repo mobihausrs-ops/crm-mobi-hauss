@@ -77,6 +77,8 @@ final class KanbanController
             'teste' => (int) $c['is_teste'] === 1,
             'presencial' => (int) $c['venda_presencial'] === 1,
             'valor_orcamento' => $c['valor_orcamento'] !== null ? (float) $c['valor_orcamento'] : null,
+            'tarefas' => (int) ($c['tarefas_pendentes'] ?? 0),
+            'tarefa_atrasada' => ($c['tarefa_proxima'] ?? null) !== null && $c['tarefa_proxima'] < agora_utc(),
         ];
     }
 

@@ -84,7 +84,7 @@ final class OportunidadeService
                 ]);
                 AnotacaoRepository::registrarEtapa($id, null, (int) $primeira['id'], $usuarioId);
                 if (($d['observacao'] ?? '') !== '') {
-                    AnotacaoRepository::criar($id, $usuarioId, self::tipoAnotacaoNota(), (string) $d['observacao'], null);
+                    AnotacaoRepository::criar($id, $usuarioId, self::tipoAnotacaoNota(), (string) $d['observacao'], null, false);
                 }
                 return $id;
             });

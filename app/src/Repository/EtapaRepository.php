@@ -16,7 +16,7 @@ final class EtapaRepository
     public static function doFunil(int $funilId): array
     {
         return Db::todas(
-            'SELECT id, funil_id, nome, ordem, tipo, cor, probabilidade, exige_valor_orcamento, exige_motivo, marca_qualificado, ativa
+            'SELECT id, funil_id, nome, ordem, tipo, cor, probabilidade, exige_valor_orcamento, exige_motivo, marca_qualificado, ativa, dias_parada
              FROM etapas WHERE funil_id = ? ORDER BY ordem, id',
             [$funilId]
         );
@@ -25,7 +25,7 @@ final class EtapaRepository
     public static function buscar(int $id): ?array
     {
         return Db::linha(
-            'SELECT id, funil_id, nome, ordem, tipo, cor, probabilidade, exige_valor_orcamento, exige_motivo, marca_qualificado, ativa
+            'SELECT id, funil_id, nome, ordem, tipo, cor, probabilidade, exige_valor_orcamento, exige_motivo, marca_qualificado, ativa, dias_parada
              FROM etapas WHERE id = ?',
             [$id]
         );

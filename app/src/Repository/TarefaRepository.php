@@ -107,7 +107,7 @@ final class TarefaRepository
         $d = array_intersect_key($d, array_flip($campos));
         $cols = implode(', ', array_keys($d));
         $marc = implode(', ', array_fill(0, count($d), '?'));
-        $st = Db::q("INSERT IGNORE INTO tarefas ($cols, criado_em, atualizado_em) VALUES ($marc, ?, ?)", array_merge(array_values($d), [agora_utc(), agora_utc()]));
+        $st = Db::q("INSERT INTO tarefas ($cols, criado_em, atualizado_em) VALUES ($marc, ?, ?) ON DUPLICATE KEY UPDATE id = id", array_merge(array_values($d), [agora_utc(), agora_utc()]));
         return $st->rowCount() === 1;
     }
 
@@ -129,7 +129,7 @@ final class TarefaRepository
             return 0;
         }
         $marc = implode(',', array_fill(0, count($automacoes), '?'));
-        $sql = "UPDATE tarefas SET cancelada_em = ? WHERE oportunidade_id = ? AND origem = 'automatica' AND automacao IN ($marc)
+        $sql = "UPDATE tarefas SET cancelada_em = ? WHERE oportunidade_id = ? AND automacao IN ($marc)
                 AND concluida_em IS NULL AND cancelada_em IS NULL";
         $p = array_merge([agora_utc(), $oportunidadeId], $automacoes);
         if ($exceto !== null) {
@@ -137,5 +137,15 @@ final class TarefaRepository
             $p[] = $exceto . '%';
         }
         return Db::q($sql, $p)->rowCount();
+    }
+
+    /** Cancela as tarefas manuais pendentes do tipo follow-up (oportunidade ganha ou perdida). */
+    public static function cancelarFollowupsManuais(int $oportunidadeId): int
+    {
+        return Db::q(
+            "UPDATE tarefas SET cancelada_em = ? WHERE oportunidade_id = ? AND automacao IS NULL AND tipo = 'follow_up'
+             AND concluida_em IS NULL AND cancelada_em IS NULL",
+            [agora_utc(), $oportunidadeId]
+        )->rowCount();
     }
 }

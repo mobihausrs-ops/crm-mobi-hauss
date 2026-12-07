@@ -96,9 +96,19 @@ final class Automacoes
         $tipo = $o['etapa_tipo'];
 
         if (in_array($tipo, self::TIPOS_FECHADOS, true)) {
-            // Saiu do funil: cancela os follow-ups e lembretes automáticos pendentes
-            TarefaRepository::cancelarAutomaticas($id, ['orcamento', 'proposta_vencendo', 'prazo_imovel']);
+            // Saiu do funil: cancela os follow-ups e lembretes pendentes (automáticos, da anotação e
+            // as tarefas manuais do tipo follow-up). Visita, medição etc. continuam.
+            TarefaRepository::cancelarAutomaticas($id, ['orcamento', 'proposta_vencendo', 'prazo_imovel', 'anotacao']);
+            TarefaRepository::cancelarFollowupsManuais($id);
         }
+        // Proposta que deixou de estar "enviada" (substituída, aceita, recusada): o lembrete dela perde o sentido
+        Db::q(
+            "UPDATE tarefas t JOIN propostas p ON t.chave_automacao LIKE CONCAT('prop:', p.id, ':%')
+             SET t.cancelada_em = ?
+             WHERE t.oportunidade_id = ? AND p.oportunidade_id = ? AND t.automacao = 'proposta_vencendo'
+               AND p.status <> 'enviada' AND t.concluida_em IS NULL AND t.cancelada_em IS NULL",
+            [agora_utc(), $id, $id]
+        );
         if ($tipo !== 'ganho') {
             TarefaRepository::cancelarAutomaticas($id, ['recompra']); // venda desfeita ou cancelada
         }
@@ -108,11 +118,13 @@ final class Automacoes
             $envio = (string) $o['orcamento_enviado_em'];
             $prefixo = 'orc:' . $id . ':' . str_replace([' ', ':', '-'], '', $envio) . ':';
             TarefaRepository::cancelarAutomaticas($id, ['orcamento'], $prefixo); // série de um envio anterior
+            // Vence às 9h (horário da loja) do dia do envio + N, não no minuto exato do envio
+            $diaEnvio = (new DateTimeImmutable($envio, new DateTimeZone('UTC')))->setTimezone(fuso_exibicao());
             foreach (self::listaDias($cfg['orcamento']['dias']) as $d) {
                 $criadas += (int) TarefaRepository::criarAutomatica([
                     'oportunidade_id' => $id, 'usuario_id' => self::responsavel($o),
                     'titulo' => "Follow-up do orçamento (+$d " . ($d === 1 ? 'dia' : 'dias') . ')',
-                    'tipo' => 'follow_up', 'vence_em' => gmdate('Y-m-d H:i:s', strtotime($envio . ' UTC') + $d * 86400),
+                    'tipo' => 'follow_up', 'vence_em' => self::localParaUtc($diaEnvio->modify("+$d days")->format('Y-m-d'), '09:00'),
                     'automacao' => 'orcamento', 'chave_automacao' => $prefixo . $d,
                 ]);
             }
@@ -170,6 +182,13 @@ final class Automacoes
     /** Proposta enviada vencendo em X dias → "Renovar ou fechar proposta". */
     public static function propostasVencendo(): int
     {
+        // Limpeza: lembrete de proposta que deixou de estar "enviada" (substituída, aceita, recusada)
+        Db::q(
+            "UPDATE tarefas t JOIN propostas p ON t.chave_automacao LIKE CONCAT('prop:', p.id, ':%') AND p.oportunidade_id = t.oportunidade_id
+             SET t.cancelada_em = ?
+             WHERE t.automacao = 'proposta_vencendo' AND p.status <> 'enviada' AND t.concluida_em IS NULL AND t.cancelada_em IS NULL",
+            [agora_utc()]
+        );
         $cfg = self::config()['proposta_vencendo'];
         if (!$cfg['ativo']) {
             return 0;
@@ -289,12 +308,19 @@ final class Automacoes
         return $r;
     }
 
-    /** Notifica os leads sem atendimento e manda e-mail aos gestores no escalonamento (uma vez cada). */
+    /**
+     * Notifica os leads sem atendimento e avisa os gestores no escalonamento (uma vez por lead).
+     * Os escalonamentos de uma execução vão em um único e-mail por gestor.
+     */
     private static function semAtendimento(): array
     {
         $agora = agora_utc();
         $notificados = 0;
         $escalonados = 0;
+        $limiteEsc = gmdate('Y-m-d H:i:s', strtotime($agora . ' UTC') - 86400);
+        $minEsc = (int) self::config()['atendimento']['escalonar_min'];
+        $gestores = self::gestores();
+        $porGestor = []; // id do gestor => linhas do e-mail
         foreach (self::listarSemAtendimento(null, $agora) as $l) {
             $base = $l['id'] . ':' . str_replace([' ', ':', '-'], '', $l['inicio']);
             foreach (self::destinatarios($l['vendedor_id'] !== null ? (int) $l['vendedor_id'] : null) as $u) {
@@ -303,26 +329,34 @@ final class Automacoes
                 );
             }
             // Escalona só o que venceu nas últimas 24 h: ligar o cron pela primeira vez não dispara e-mail de leads antigos
-            $limiteEsc = gmdate('Y-m-d H:i:s', strtotime($agora . ' UTC') - 86400);
-            if ($l['escalar_em'] !== null && $l['escalar_em'] <= $agora && $l['escalar_em'] >= $limiteEsc) {
-                foreach (self::gestores() as $g) {
-                    // A notificação de escalonamento é a trava: o e-mail só sai quando ela é criada agora
-                    $nova = NotificacaoRepository::criar(
-                        (int) $g['id'], 'escalonamento', 'Lead sem resposta há mais de ' . (int) self::config()['atendimento']['escalonar_min'] . ' min: ' . $l['nome'],
-                        '/oportunidades/' . $l['id'], 'atend_esc:' . $base . ':' . $g['id'], (int) $l['id']
-                    );
-                    if ($nova) {
-                        $escalonados++;
-                        Mailer::enviar(
-                            (string) $g['email'],
-                            'CRM: lead sem atendimento - ' . $l['nome'],
-                            "O lead {$l['nome']} está sem resposta há mais de " . (int) self::config()['atendimento']['escalonar_min'] . " minutos de expediente.\n\n"
-                            . 'Chegou em: ' . data_br($l['inicio']) . "\n"
-                            . 'Abrir: ' . url('/oportunidades/' . $l['id']) . "\n"
-                        );
-                    }
+            if ($l['escalar_em'] === null || $l['escalar_em'] > $agora || $l['escalar_em'] < $limiteEsc) {
+                continue;
+            }
+            foreach ($gestores as $g) {
+                // A notificação de escalonamento é a trava: o lead só entra no e-mail quando ela é criada agora
+                $nova = NotificacaoRepository::criar(
+                    (int) $g['id'], 'escalonamento', 'Lead sem resposta há mais de ' . $minEsc . ' min: ' . $l['nome'],
+                    '/oportunidades/' . $l['id'], 'atend_esc:' . $base . ':' . $g['id'], (int) $l['id']
+                );
+                if ($nova) {
+                    $escalonados++;
+                    $porGestor[(int) $g['id']][] = '- ' . $l['nome'] . ' (chegou em ' . data_br($l['inicio']) . "): " . url('/oportunidades/' . $l['id']);
                 }
             }
+        }
+        foreach ($gestores as $g) {
+            $linhas = $porGestor[(int) $g['id']] ?? [];
+            if (!$linhas) {
+                continue;
+            }
+            $assunto = count($linhas) === 1
+                ? 'CRM: lead sem atendimento'
+                : 'CRM: ' . count($linhas) . ' leads sem atendimento';
+            Mailer::enviar(
+                (string) $g['email'],
+                $assunto,
+                'Sem resposta há mais de ' . $minEsc . " minutos de expediente:\n\n" . implode("\n", $linhas) . "\n"
+            );
         }
         return [$notificados, $escalonados];
     }
@@ -336,10 +370,14 @@ final class Automacoes
         }
         $hoje = Periodo::hojeLocal();
         $agoraLocal = (new DateTimeImmutable('now', fuso_exibicao()))->format('H:i');
-        if (!$forcar && ($agoraLocal < (string) $cfg['hora'] || ConfiguracaoRepository::get('resumo_diario_enviado') === $hoje)) {
+        // Sai uma vez por dia, entre o horário configurado e 2 h depois (o cron parado de manhã não manda o resumo à noite)
+        $limite = (new DateTimeImmutable($hoje . ' ' . $cfg['hora'], fuso_exibicao()))->modify('+2 hours')->format('H:i');
+        if ($limite < (string) $cfg['hora']) {
+            $limite = '23:59';
+        }
+        if (!$forcar && ($agoraLocal < (string) $cfg['hora'] || $agoraLocal > $limite || ConfiguracaoRepository::get('resumo_diario_enviado') === $hoje)) {
             return false;
         }
-        ConfiguracaoRepository::set('resumo_diario_enviado', $hoje);
 
         $agora = agora_utc();
         [$iniHoje, $fimHoje] = TarefaRepository::hojeUtc();
@@ -361,6 +399,9 @@ final class Automacoes
         $ok = false;
         foreach (self::gestores() as $g) {
             $ok = Mailer::enviar((string) $g['email'], 'CRM Mobi Hauss: resumo do dia ' . date('d/m', strtotime($hoje)), $txt) || $ok;
+        }
+        if ($ok && !$forcar) {
+            ConfiguracaoRepository::set('resumo_diario_enviado', $hoje); // se o envio falhar, o próximo cron tenta de novo
         }
         return $ok;
     }

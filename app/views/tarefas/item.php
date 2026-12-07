@@ -21,7 +21,7 @@ $dadosEdicao = [
         </span>
         <?php if (empty($semOportunidade) && $t['oportunidade_id'] !== null && $t['contato_nome'] !== null): ?>
         <span class="text-body-secondary">·</span>
-        <a href="<?= h(url('/oportunidades/' . (int) $t['oportunidade_id'])) ?>" data-abrir-ficha-id="<?= (int) $t['oportunidade_id'] ?>"><?= h($t['contato_nome']) ?></a>
+        <a href="<?= h(url('/oportunidades/' . (int) $t['oportunidade_id'])) ?>" data-abrir-ficha-id="<?= (int) $t['oportunidade_id'] ?>" class="link-alvo"><?= h($t['contato_nome']) ?></a>
         <?php endif; ?>
         <?php if (Acesso::ehGestor() && $t['responsavel']): ?><span class="text-body-secondary">· <?= h($t['responsavel']) ?></span><?php endif; ?>
       </div>

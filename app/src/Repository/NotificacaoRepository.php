@@ -8,7 +8,7 @@ final class NotificacaoRepository
     public static function criar(int $usuarioId, string $tipo, string $texto, ?string $link, ?string $chave, ?int $oportunidadeId = null): bool
     {
         $st = Db::q(
-            'INSERT IGNORE INTO notificacoes (usuario_id, tipo, texto, link, chave, oportunidade_id, criado_em) VALUES (?, ?, ?, ?, ?, ?, ?)',
+            'INSERT INTO notificacoes (usuario_id, tipo, texto, link, chave, oportunidade_id, criado_em) VALUES (?, ?, ?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE id = id',
             [$usuarioId, $tipo, mb_substr($texto, 0, 255), $link, $chave, $oportunidadeId, agora_utc()]
         );
         return $st->rowCount() === 1;
@@ -27,9 +27,19 @@ final class NotificacaoRepository
         );
     }
 
-    public static function marcarLidas(int $usuarioId): void
+    /** Marca como lidas só as notificações que a pessoa viu (ids exibidos no sino), sempre do próprio usuário. */
+    public static function marcarLidas(int $usuarioId, array $ids): int
     {
-        Db::q('UPDATE notificacoes SET lida_em = ? WHERE usuario_id = ? AND lida_em IS NULL', [agora_utc(), $usuarioId]);
+        $ids = array_values(array_unique(array_filter(array_map('intval', $ids), static fn($i) => $i > 0)));
+        if (!$ids) {
+            return 0;
+        }
+        $ids = array_slice($ids, 0, 50);
+        $marc = implode(',', array_fill(0, count($ids), '?'));
+        return Db::q(
+            "UPDATE notificacoes SET lida_em = ? WHERE usuario_id = ? AND lida_em IS NULL AND id IN ($marc)",
+            array_merge([agora_utc(), $usuarioId], $ids)
+        )->rowCount();
     }
 
     /** Limpeza: lidas há mais de 90 dias. */

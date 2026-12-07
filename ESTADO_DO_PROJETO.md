@@ -1,6 +1,6 @@
 # ESTADO DO PROJETO — CRM Mobi Hauss
 
-Atualizado ao fim da **Etapa 2 (Contatos, oportunidades e funis Kanban)**, em 07/12/2026. Este arquivo é o único contexto que a próxima etapa recebe.
+Atualizado ao fim da **Etapa 3 (Tarefas, follow-ups e alertas)**, em 07/12/2026. Este arquivo é o único contexto que a próxima etapa recebe.
 
 ## Stack e regras fixas
 - PHP 8.1+ (testado em 8.3), sem framework e sem Composer; MySQL/MariaDB InnoDB utf8mb4; PDO com prepared statements.
@@ -76,13 +76,36 @@ Atualizado ao fim da **Etapa 2 (Contatos, oportunidades e funis Kanban)**, em 07
   - Contato mesclado vira apelido (`excluido_em` + `contato_mesclado_em_id`): o número dele continua achando o contato principal.
   - LGPD: apaga contato, apelidos, oportunidades, anotações, propostas e PDFs, ambientes, histórico, conversas, mensagens e toques; apaga a auditoria dessas entidades e registra só `exclusao_lgpd` com ID e data.
 
+### Criado na Etapa 3
+- **Core:** Expediente (`somarMinutos($inicioUtc, $min)` conta só o horário comercial de Configurações > Horário comercial; `aberto()`).
+- **Repository:**
+  - TarefaRepository: tipos (follow_up, ligacao, visita, medicao, envio_projeto, outro), abas (atrasadas, hoje, semana, concluidas) com escopo, `criarAutomatica` (não duplica: chave única `chave_automacao`), `cancelarAutomaticas`, `cancelarFollowupsManuais`.
+  - NotificacaoRepository: notificações do sino (chave única), `marcarLidas($usuario, $ids)` marca só os IDs exibidos, limpeza das lidas há 90 dias.
+- **Service:**
+  - Automacoes: todas as regras, idempotentes (rodar o cron duas vezes não duplica nada). `executar()` (cron), `aoAtualizarOportunidade($id)` (chamado ao mover etapa e salvar proposta), `tarefaDoFollowup($anotacaoId)`, `listarSemAtendimento()`, `listarParadas()`, `resumoDiario()`.
+  - Alertas: números do cabeçalho, do Início e do polling (sempre no escopo do usuário).
+  - Eventos: `aoMudarEtapa` agora roda as automações e marca a primeira resposta; novo `aoSalvarProposta`.
+- **Controller:** TarefasController (tela, salvar, concluir, reabrir, alertas, notificações, busca de oportunidade); ConfiguracoesController ganhou a aba Automações e o campo "Alerta de parada (dias)" na etapa.
+- **Telas:** Tarefas (abas, filtro por tipo, criar/editar/concluir/reabrir, botão WhatsApp), aba Tarefas na ficha, botão de nova tarefa e indicador de tarefas pendentes no cartão do Kanban, atalho "Follow-up concluído" (registrar anotação e/ou agendar o próximo), contadores e sino no cabeçalho (polling de 30 s), faixa vermelha de leads sem atendimento, som opcional, cartões do Início com links, filtro `/leads?alerta=sem_atendimento|parada`.
+- **Regras implementadas (documento da Etapa 3):**
+  - Orçamento enviado → follow-ups em +1, +3, +7 e +15 dias (configurável), às 9h do horário da loja. Nova versão de orçamento reinicia a série.
+  - Ganho ou perdido (e não qualificado/cancelado) → cancela os follow-ups pendentes: automáticos, os criados por anotação e as tarefas manuais do tipo follow-up. Visita, medição e outras continuam.
+  - Venda fechada → tarefa "Oferecer outro ambiente (recompra)" em +180 dias às 9h; cancelada se a venda for desfeita.
+  - Anotação com "próximo follow-up" → tarefa (chave `anot:{id}`).
+  - Proposta vencendo em 2 dias → "Renovar ou fechar proposta"; cancelada quando a proposta deixa de estar enviada.
+  - Prazo do imóvel a 30 dias → "Retomar contato".
+  - Oportunidade parada há 5 dias (ou o prazo da etapa) → notificação ao vendedor e aos gestores.
+  - Lead sem resposta em 10 min de expediente → alerta (contador, faixa, som, notificação). Aos 30 min de expediente → e-mail aos gestores, um por execução com todos os leads, uma vez por lead, só do que venceu nas últimas 24 h.
+  - **Primeira resposta (até a Etapa 4):** anotação registrada na ficha ou mudança de etapa. A observação digitada ao criar o lead não conta.
+  - Resumo diário por e-mail aos gestores às 7h30 (configurável), entre o horário e 2 h depois; se o envio falhar, o próximo cron tenta de novo.
+
 ## Rotas
 - **Públicas:** GET/POST `/login`, GET/POST `/esqueci-senha`, GET/POST `/redefinir-senha?token=`.
 - **Com login:**
   - POST `/sair`
   - GET `/`: Início, com cartões zerados
   - GET/POST `/conta/senha`
-  - **"Em breve":** `/conversas`, `/tarefas`, `/painel/trafego`, `/painel/atendimento`
+  - **"Em breve":** `/conversas`, `/painel/trafego`, `/painel/atendimento`
   - **Etapa 2:**
     - GET `/contatos`, `/contatos/novo`, `/contatos/{id}`, `/contatos/buscar?q=` (JSON); POST `/contatos/salvar`
     - POST `/contatos/mesclar` e `/contatos/{id}/excluir-lgpd` (só gestor; LGPD exige digitar EXCLUIR)
@@ -93,8 +116,14 @@ Atualizado ao fim da **Etapa 2 (Contatos, oportunidades e funis Kanban)**, em 07
     - GET `/oportunidades/{id}/propostas/{id}/arquivo` (PDF com `Content-Security-Policy: sandbox`)
     - GET `/kanban?funil=&linha=&origem=&campanha=&vendedor=&de=&ate=&so_testes=&q=`, GET JSON `/kanban/atualizacoes?desde=` (polling de 20 s, só com a aba visível)
     - GET `/leads` (filtros + paginação de 50), `/leads/exportar` (CSV `;` UTF-8 com BOM, proteção contra fórmula, em lotes de 1000), `/leads/finalizados?mes=AAAA-MM` (leads de teste aparecem com selo e ficam fora da soma)
+  - **Etapa 3:**
+    - GET `/tarefas?aba=atrasadas|hoje|semana|concluidas&tipo=&p=`; POST `/tarefas/salvar`, `/tarefas/{id}/concluir`, `/tarefas/{id}/reabrir`
+    - GET JSON `/alertas` (contadores, `ultimo_alerta_em`, últimas 10 notificações); POST JSON `/notificacoes/lidas` `{ids: [...]}`
+    - GET JSON `/oportunidades/buscar?q=` (ligar tarefa a uma oportunidade)
+    - Polling envia o cabeçalho `X-Polling: 1`, que não renova a sessão (a aba esquecida expira nas 8 h)
 - **Só gestor:**
-  - GET `/configuracoes?aba=funis|listas|horario|empresa`
+  - GET `/configuracoes?aba=funis|listas|horario|empresa|automacoes`
+  - POST `/configuracoes/automacoes/salvar`
   - POST `/configuracoes/funis/salvar` e `/configuracoes/etapas/salvar`
   - POST JSON `/configuracoes/etapas/ordenar` e `/configuracoes/listas/ordenar`
   - POST `/configuracoes/listas/salvar`, `/configuracoes/horario/salvar` e `/configuracoes/empresa/salvar`
@@ -170,9 +199,14 @@ Todas as tabelas de negócio têm `criado_em` e `atualizado_em`. A exclusão de 
 - SET NULL: listas e usuários.
 - RESTRICT: funis e etapas.
 
+## Migrations depois da 001
+- `002_followup_anotacoes.sql`: `anotacoes.proximo_followup_em`.
+- `003_tarefas_notificacoes.sql`: `tarefas` ganhou descricao, cancelada_em, automacao, chave_automacao (única), anotacao_id, criado_por; `etapas.dias_parada`; tabela `notificacoes`; configuração `automacoes` (JSON).
+- `004_primeira_resposta_existentes.sql`: preenche `primeira_resposta_em` das oportunidades que já existiam (primeira anotação depois da criação, primeira mudança de etapa ou estar além da 1ª etapa). Sem isso, ligar a Etapa 3 mostraria todos os leads antigos como sem atendimento.
+
 ## Crons
-- `app/cron/migrate.php`: aplica migrations pendentes. Uso pela linha de comando: `php .../app/cron/migrate.php`. Ainda não precisa ficar agendado.
-- Nenhum cron fixo nesta etapa. O `run.php`, rodando a cada 5 min, entra na Etapa 3.
+- `app/cron/migrate.php`: aplica migrations pendentes. Uso pela linha de comando: `php .../app/cron/migrate.php`. Não precisa ficar agendado.
+- `app/cron/run.php` (Etapa 3): **agendar no hPanel a cada 5 minutos**: `*/5 * * * * /usr/bin/php /home/USUARIO/domains/DOMINIO/app/cron/run.php` (conferir o caminho do PHP 8.3 no hPanel). Só roda pela linha de comando (403 pela web), tem trava contra duas execuções ao mesmo tempo e grava `cron_ultima_execucao`, mostrada em Configurações > Automações.
 
 ## Configurações necessárias (`app/config.php`)
 - `app.url`, `app.chave` (gerada), `app.cdn`, `app.debug` (false em produção).
@@ -204,6 +238,13 @@ A interface foi conferida em 390x844, 1366x768 e 1366x625: sem rolagem lateral, 
 - Navegador (skill 08) em 390x844, 1366x768 e 1366x625: sem erros de JS, sem 5xx, inputs com 16px, foco visível, modais com foco preso; corrigidos a rolagem lateral do Kanban, o "Mover para…" que movia com a seta do teclado (agora tem botão Mover) e o foco que se perdia ao fechar painel e modais. Prints em `crm-etapa2/testes/` (pasta do projeto).
 - Não testado aqui: ViaCEP com sucesso (a rede deste ambiente bloqueia; a falha é silenciosa), Excel real, Safari e permissão de vendedor pela tela (testada por requisição).
 
+## Testes da Etapa 3 (cópia local)
+- Testes mínimos do documento, todos passaram: orçamento cria 4 follow-ups; perdido cancela; venda fechada cancela e cria a recompra de +180 dias; cron duas vezes seguidas (e duas ao mesmo tempo) não duplica; alerta de 10 min respeitando o horário comercial (lead de domingo 22h alerta segunda 8h10; 17h55 alerta 8h05 do dia seguinte).
+- Revisão de código e segurança (skill 02): CSRF, escopo do vendedor (tarefas, notificações, alertas, busca), SQL, XSS e cron pela web sem falhas. Corrigidos: observação na criação marcava o lead como respondido (crítico); leads antigos e enxurrada de e-mails no primeiro cron (migration 004 + e-mail agrupado); ganho/perdido não cancelava follow-up da anotação; sino marcava como lidas notificações não exibidas; erro 500 com página enorme; follow-ups fora do expediente; resumo diário sem nova tentativa; horário sem nenhum dia aberto; `INSERT IGNORE` trocado por `ON DUPLICATE KEY UPDATE`; polling renovando a sessão.
+- Navegador (skill 08) em 390x844, 1366x768 e 1366x625: abas, filtros, criar/editar/concluir/reabrir, atalho pós follow-up, sino, Início, Automações, permissões do vendedor, axe sem violações. Corrigidos: "Alerta de parada (dias)" sumia ao reeditar a etapa; som não tocava para lead novo com mais de 20 na lista (e agora só toca depois de um clique na página, regra do navegador); erro em Automações apagava o digitado; hora padrão no fuso da loja; foco depois do atalho; link do cliente com 44 px.
+- Regressão das correções: 24 de 24 verificações passaram, mais a limpeza do lembrete de proposta substituída e a janela do resumo diário (script e prints em `crm-etapa3/testes/regressao/`).
+- Não testado aqui: som ouvido de verdade (conferido contando chamadas ao áudio), SMTP real, Safari, cron do hPanel.
+
 ## Pendências
 - **Usuária:**
   - Digitar a senha do e-mail financeiro@mobihauss.com.br em `app/config.php` (campo smtp_senha) e conferir smtp_usuario e remetente com esse e-mail.
@@ -219,8 +260,13 @@ A interface foi conferida em 390x844, 1366x768 e 1366x625: sem rolagem lateral, 
   - O foco do X do menu do celular aparece cinza, não laranja.
   - Tab "morto" no modal, que é o comportamento padrão do Bootstrap.
   - `ConfiguracoesController` com cerca de 350 linhas: separar quando crescer.
+- **Para as próximas etapas (vindo da Etapa 3):**
+  - Etapa 4: trocar o critério de "sem atendimento" para "última mensagem do cliente sem resposta" (`conversas.ultima_msg_de`, `ultima_msg_em`), com uma chave de alerta por mensagem; isso cobre "mensagem nova de cliente já existente". Preencher `primeira_resposta_em` na primeira resposta pelo WhatsApp.
+  - Oportunidade reaberta depois de perdida não recria os follow-ups do orçamento já cancelados (a atendente cria à mão).
+  - Religar a regra de orçamento cria as tarefas dos orçamentos enviados nos 2 dias anteriores.
+  - O indicador de tarefas do cartão do Kanban se atualiza ao recarregar ou quando a oportunidade muda (não a cada tarefa concluída em outra aba).
+  - O e-mail diário conta como atrasadas as tarefas de antes de hoje; a tela conta até agora.
 - **Para as próximas etapas (vindo da Etapa 2):**
-  - Etapa 3: transformar `anotacoes.proximo_followup_em` em tarefa.
   - Etapa 4: o webhook deve criar contato e oportunidade por `OportunidadeService::criar` (já tem a trava por número); preencher `primeira_mensagem_em`/`primeira_resposta_em`; a exclusão LGPD deve apagar também os arquivos de mídia das mensagens e o `webhook_log` do número.
   - Etapa 6: usar `Eventos::aoMudarEtapa` (chamado fora da transação); prever evento quando o valor da venda muda por ambientes (`recalcularVenda`); a LGPD deve tratar `eventos_conversao.payload_json`.
   - O polling não percebe troca de nome do contato nem exclusão LGPD até recarregar a página.

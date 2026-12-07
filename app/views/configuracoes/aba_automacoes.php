@@ -11,9 +11,9 @@ $sw = static function (string $id, bool $ligado, string $rotulo): string {
 
   <div class="card mb-3"><div class="card-body">
     <?= $sw('atendimento_ativo', (bool) $cfg['atendimento']['ativo'], 'Alerta de lead sem atendimento') ?>
-    <p class="small text-body-secondary mb-2">Lead novo sem resposta em <?= (int) $alertaMin ?> min de expediente gera alerta vermelho, som (se ligado no sino) e notificação. O tempo e o horário ficam em <a href="<?= h(url('/configuracoes?aba=horario')) ?>">Horário comercial</a>. Antes da integração com o WhatsApp, registrar uma anotação conta como resposta.</p>
+    <p class="small text-body-secondary mb-2">Lead novo sem resposta em <?= (int) $alertaMin ?> min de expediente gera alerta vermelho, som (se ligado no sino) e notificação. O tempo e o horário ficam em <a href="<?= h(url('/configuracoes?aba=horario')) ?>">Horário comercial</a>. Antes da integração com o WhatsApp, registrar uma anotação ou mover o lead de etapa conta como resposta.</p>
     <label class="form-label" for="atendimento_escalonar_min">Enviar e-mail ao gestor depois de (minutos de expediente)</label>
-    <input type="number" class="form-control campo-margem" id="atendimento_escalonar_min" name="atendimento_escalonar_min" min="1" max="1440" required value="<?= (int) $cfg['atendimento']['escalonar_min'] ?>">
+    <input type="number" class="form-control campo-margem" id="atendimento_escalonar_min" name="atendimento_escalonar_min" min="1" max="1440" required value="<?= h((string) $cfg['atendimento']['escalonar_min']) ?>">
   </div></div>
 
   <div class="card mb-3"><div class="card-body">
@@ -35,7 +35,7 @@ $sw = static function (string $id, bool $ligado, string $rotulo): string {
         <?= $sw($regra . '_ativo', (bool) $cfg[$regra]['ativo'], $titulo) ?>
         <p class="small text-body-secondary mb-2"><?= h($texto) ?></p>
         <label class="form-label" for="<?= $regra . '_' . $campo ?>"><?= h($rotulo) ?></label>
-        <input type="number" class="form-control campo-margem" id="<?= $regra . '_' . $campo ?>" name="<?= $regra . '_' . $campo ?>" min="<?= $min ?>" max="<?= $max ?>" required value="<?= (int) $cfg[$regra][$campo] ?>">
+        <input type="number" class="form-control campo-margem" id="<?= $regra . '_' . $campo ?>" name="<?= $regra . '_' . $campo ?>" min="<?= $min ?>" max="<?= $max ?>" required value="<?= h((string) $cfg[$regra][$campo]) ?>">
       </div></div>
     </div>
     <?php endforeach; ?>
