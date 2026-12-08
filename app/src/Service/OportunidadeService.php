@@ -259,7 +259,13 @@ final class OportunidadeService
             $mud['qualificado'] = $q === '1' ? 1 : ($q === '0' ? 0 : null);
         }
         OportunidadeRepository::atualizar($oportunidadeId, $mud);
-        Auditoria::registrar('oportunidade_editada', 'oportunidades', $oportunidadeId, ['campos' => array_keys($mud)]);
+        $dadosAud = ['campos' => array_keys($mud)];
+        // Etapa 6: registra só a passagem real para qualificado (a ficha sempre envia o campo, mudado ou não)
+        if (array_key_exists('qualificado', $mud) && $mud['qualificado'] === 1 && (string) $op['qualificado'] !== '1') {
+            $dadosAud['qualificou'] = true;
+        }
+        Auditoria::registrar('oportunidade_editada', 'oportunidades', $oportunidadeId, $dadosAud);
+        Eventos::aoAtualizarOportunidade($oportunidadeId);
     }
 
     /** Recalcula o valor da venda pela soma dos ambientes (quando a oportunidade está ganha). */
@@ -270,6 +276,8 @@ final class OportunidadeService
             $soma = AmbienteRepository::soma($oportunidadeId);
             if ($soma !== null && (float) $soma > 0) {
                 OportunidadeRepository::atualizar($oportunidadeId, ['valor_venda' => $soma]);
+                // Etapa 6: um único Purchase com o total; pendente acompanha o novo valor (enviado não é reenviado)
+                Eventos::aoAtualizarOportunidade($oportunidadeId);
             }
         }
     }

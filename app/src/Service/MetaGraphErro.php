@@ -13,6 +13,10 @@ final class MetaGraphErro extends RuntimeException
     public int $esperarSeg;
     /** Conexão: a chamada esgotou o tempo (não é repetida). */
     public bool $tempoEsgotado = false;
+    /** Mensagem original da Meta (sem token), para gravar na fila da Etapa 6. */
+    public string $metaMensagem = '';
+    /** fbtrace_id da resposta de erro (Etapa 6). */
+    public string $fbtrace = '';
 
     public function __construct(string $tipo, string $mensagem, int $codigoMeta = 0, int $subcodigo = 0, int $status = 0, int $esperarSeg = 0)
     {

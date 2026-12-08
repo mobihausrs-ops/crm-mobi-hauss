@@ -258,3 +258,12 @@ details[open] > .arvore-resumo::before { transform: rotate(90deg); }
 .arvore-anuncio { border-top: 1px solid #e9ecef; padding: .5rem 0; display: flex; flex-direction: column; gap: .25rem; }
 .arvore-anuncio .arvore-titulo, .arvore-anuncio .metricas { flex: none; }
 @media (prefers-reduced-motion: reduce) { .arvore-resumo::before { transition: none; } }
+
+/* Etapa 6: tela Conversões (fila da API de Conversões) */
+.cv-totais { display: grid; grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr)); gap: .5rem; }
+.cv-totais > div { border: 1px solid #dee2e6; border-radius: .375rem; background: #fff; padding: .5rem .75rem; }
+.cv-totais dt { font-size: .8rem; font-weight: 400; color: #495057; }
+.cv-totais dd { margin: 0; font-size: 1.25rem; font-weight: 600; }
+.cv-resposta > summary { display: flex; align-items: center; min-height: 44px; cursor: pointer; color: var(--cor-marca); }
+.cv-resposta pre { white-space: pre-wrap; overflow-wrap: anywhere; font-size: .8rem; margin: 0; max-width: 34rem; background: #f8f9fa; padding: .5rem; border-radius: .25rem; }
+.cv-motivo { overflow-wrap: anywhere; }

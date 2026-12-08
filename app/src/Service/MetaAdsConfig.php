@@ -29,10 +29,16 @@ final class MetaAdsConfig
      */
     public static function erroGraphBase(): ?string
     {
-        $u = parse_url(self::graphBase());
+        return self::erroBase(self::graphBase(), 'meta_ads.graph_base');
+    }
+
+    /** Mesma regra para qualquer endereço base da Graph API (Etapa 6: conversoes.graph_base). */
+    public static function erroBase(string $base, string $chave): ?string
+    {
+        $u = parse_url($base);
         if (!is_array($u) || !isset($u['scheme'], $u['host']) || isset($u['user']) || isset($u['pass']) || isset($u['query']) || isset($u['fragment'])
             || (isset($u['path']) && $u['path'] !== '')) {
-            return 'meta_ads.graph_base inválido em app/config.php (use https://graph.facebook.com).';
+            return $chave . ' inválido em app/config.php (use https://graph.facebook.com).';
         }
         $esquema = strtolower($u['scheme']);
         $host = strtolower($u['host']);
@@ -42,7 +48,7 @@ final class MetaAdsConfig
         if ($esquema === 'http' && in_array($host, ['127.0.0.1', 'localhost'], true)) {
             return null;
         }
-        return 'meta_ads.graph_base precisa usar https (http só é aceito para 127.0.0.1 ou localhost). Use https://graph.facebook.com.';
+        return $chave . ' precisa usar https (http só é aceito para 127.0.0.1 ou localhost). Use https://graph.facebook.com.';
     }
 
     public static function emTeste(): bool

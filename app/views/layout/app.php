@@ -12,6 +12,7 @@ $menu = [
 ];
 if (Acesso::ehGestor()) {
     $menu[] = ['campanhas', '/campanhas', 'bi-megaphone', 'Campanhas'];
+    $menu[] = ['conversoes', '/conversoes', 'bi-bullseye', 'Conversões'];
     $menu[] = ['configuracoes', '/configuracoes', 'bi-gear', 'Configurações'];
 }
 // Contadores do cabeçalho (atualizados pelo polling de /alertas a cada 30 s)

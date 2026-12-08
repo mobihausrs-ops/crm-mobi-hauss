@@ -146,6 +146,12 @@ if (Requisicao::metodo() === 'POST' && $requisitosOk) {
                     'token' => '',
                     'graph_base' => 'https://graph.facebook.com',
                 ],
+                // API de Conversões (Etapa 6): ID do dataset e token, digitados pela usuária direto neste arquivo
+                'conversoes' => [
+                    'dataset_id' => '',
+                    'token' => '',
+                    'graph_base' => 'https://graph.facebook.com',
+                ],
             ];
             $php = "<?php\n// Configuração do CRM Mobi Hauss. Gerado pelo instalador em " . gmdate('Y-m-d H:i') . " UTC.\n"
                 . "// Contém senhas: nunca envie este arquivo para o Git nem por chat.\n"

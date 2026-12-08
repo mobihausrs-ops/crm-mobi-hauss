@@ -1,9 +1,13 @@
 <?php
-// Cliente da Meta Marketing API (Etapa 5, só leitura: GET).
+// Cliente da Meta Graph API: Marketing API (Etapa 5, só leitura: GET) e API de Conversões (Etapa 6: post()).
+// Etapa 6: post() envia JSON para outro "perfil" de credencial ($op['cred']: token, base, versão e rótulo) sem tocar
+// na configuração dos anúncios; POST nunca é repetido dentro da mesma chamada (a fila da Etapa 6 decide a nova tentativa)
+// e não mexe no uso guardado dos anúncios ($op['uso'] = false).
 // - Paginação por paging.next (só na mesma origem configurada e com caminho /vNN.N/; o access_token da URL é retirado
 //   e o token vai no cabeçalho).
 // - Prazo total por execução (definirPrazo): conferido antes de cada chamada e de cada página; o timeout de cada
-//   chamada nunca passa do tempo que sobra. Chamada que esgotou o tempo não é repetida.
+//   chamada nunca passa do tempo que sobra. Chamada que esgotou o tempo não é repetida. Com $op['timeout_inteiro']
+//   (POST da Conversões), a chamada nem começa se o tempo que sobra for menor que o timeout (erro "prazo").
 // - Nova tentativa só em falha de conexão rápida (não conectou) e em 5xx/código 1 ou 2. Limite de uso: não repete;
 //   devolve o erro com o tempo de espera informado pela Meta e o MetaSync pausa as leituras.
 // - Erros classificados (token, permissão, limite...) com mensagem em português; o token nunca vai para log, tela ou exceção.
@@ -54,7 +58,21 @@ final class MetaGraph
     /** GET de um caminho (ex.: "/act_1/campaigns"). $op: timeout (s) e tentativas (1 = sem nova tentativa). */
     public static function get(string $caminho, array $query = [], array $op = []): array
     {
-        return self::requisitar(self::montarUrl($caminho, $query), $op);
+        return self::requisitar(self::montarUrl($caminho, $query, $op['cred'] ?? null), $op);
+    }
+
+    /**
+     * POST com corpo JSON (Etapa 6, API de Conversões). $op['cred'] = ['token', 'base', 'versao', 'rotulo'];
+     * sem 'cred' usa a configuração dos anúncios. Nunca repete (tentativas = 1): um POST que talvez tenha chegado
+     * não é reenviado aqui. O token vai no cabeçalho Authorization e, se $op['token_no_corpo'], também no corpo
+     * (campo access_token, como na documentação); nunca na URL.
+     */
+    public static function post(string $caminho, array $corpo, array $op = []): array
+    {
+        $op['tentativas'] = 1;
+        $op['metodo'] = 'POST';
+        $op['corpo'] = $corpo;
+        return self::requisitar(self::montarUrl($caminho, [], $op['cred'] ?? null), $op);
     }
 
     /**
@@ -64,7 +82,7 @@ final class MetaGraph
     public static function todos(string $caminho, array $query = [], int $maxPaginas = 500, array $op = []): array
     {
         $itens = [];
-        $url = self::montarUrl($caminho, $query);
+        $url = self::montarUrl($caminho, $query, $op['cred'] ?? null);
         $vistas = [];
         for ($p = 0; $p < $maxPaginas; $p++) {
             $r = self::requisitar($url, $op);
@@ -77,7 +95,7 @@ final class MetaGraph
             if (!is_string($next) || $next === '') {
                 return $itens;
             }
-            $url = self::urlSegura($next);
+            $url = self::urlSegura($next, $op['cred']['base'] ?? null);
             if (isset($vistas[$url])) {
                 throw new MetaGraphErro('outro', 'A Meta repetiu a mesma página de resultados; a leitura foi interrompida.');
             }
@@ -97,16 +115,27 @@ final class MetaGraph
         self::$uso = null;
     }
 
-    private static function montarUrl(string $caminho, array $query): string
+    private static function montarUrl(string $caminho, array $query, ?array $cred = null): string
     {
         if (!preg_match('#^/[A-Za-z0-9_./-]{1,200}$#', $caminho) || str_contains($caminho, '..')) {
             throw new MetaGraphErro('config', 'Caminho inválido para a Meta.');
         }
-        $erroBase = MetaAdsConfig::erroGraphBase();
+        if ($cred !== null) {
+            $base = rtrim((string) ($cred['base'] ?? ''), '/');
+            $versao = (string) ($cred['versao'] ?? '');
+            $erroBase = MetaAdsConfig::erroBase($base, (string) ($cred['chave_base'] ?? 'graph_base'));
+            if ($erroBase === null && !preg_match('/^v\d{1,3}\.\d{1,2}$/', $versao)) {
+                $erroBase = 'Versão da Graph API inválida (use o formato v27.0).';
+            }
+        } else {
+            $base = MetaAdsConfig::graphBase();
+            $versao = MetaAdsConfig::versao();
+            $erroBase = MetaAdsConfig::erroGraphBase();
+        }
         if ($erroBase !== null) {
             throw new MetaGraphErro('config', $erroBase);
         }
-        $url = MetaAdsConfig::graphBase() . '/' . MetaAdsConfig::versao() . $caminho;
+        $url = $base . '/' . $versao . $caminho;
         foreach ($query as $k => $v) {
             if (is_array($v)) {
                 $query[$k] = json_encode($v, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE);
@@ -120,10 +149,10 @@ final class MetaGraph
      * paging.next: só da mesma origem configurada (esquema, host e porta), sem usuário/senha e com caminho
      * começando por /vNN.N/; retira access_token (o token vai no cabeçalho).
      */
-    public static function urlSegura(string $next): string
+    public static function urlSegura(string $next, ?string $base = null): string
     {
         $a = parse_url($next);
-        $b = parse_url(MetaAdsConfig::graphBase());
+        $b = parse_url($base ?? MetaAdsConfig::graphBase());
         if (!is_array($a) || !is_array($b) || !isset($a['scheme'], $a['host'], $b['scheme'], $b['host']) || isset($a['user']) || isset($a['pass'])
             || strtolower($a['scheme']) !== strtolower($b['scheme']) || strtolower($a['host']) !== strtolower($b['host'])
             || (int) ($a['port'] ?? 0) !== (int) ($b['port'] ?? 0)) {
@@ -143,20 +172,24 @@ final class MetaGraph
 
     private static function requisitar(string $url, array $op = []): array
     {
-        $token = MetaAdsConfig::token();
+        $cred = $op['cred'] ?? null;
+        $token = $cred !== null ? trim((string) ($cred['token'] ?? '')) : MetaAdsConfig::token();
         if ($token === '') {
-            throw new MetaGraphErro('config', 'Token da Meta Marketing API não configurado em app/config.php (meta_ads.token).');
+            throw new MetaGraphErro('config', $cred !== null
+                ? 'Token não configurado em app/config.php.'
+                : 'Token da Meta Marketing API não configurado em app/config.php (meta_ads.token).');
         }
         $timeout = max(1, (int) ($op['timeout'] ?? self::TIMEOUT_PADRAO));
         $tentativas = max(1, min(self::TENTATIVAS, (int) ($op['tentativas'] ?? self::TENTATIVAS)));
         for ($t = 1; ; $t++) {
             $resta = self::restante();
-            if ($resta < self::MINIMO_PARA_CHAMAR) {
+            // timeout_inteiro (POST da Conversões): só começa com o timeout inteiro disponível, nunca encurtado
+            if ($resta < self::MINIMO_PARA_CHAMAR || (!empty($op['timeout_inteiro']) && $resta < $timeout)) {
                 throw new MetaGraphErro('prazo', 'Tempo desta sincronização esgotado; o restante fica para a próxima execução.');
             }
             $inicio = microtime(true);
             try {
-                return self::executar($url, $token, min($timeout, $resta));
+                return self::executar($url, $token, min($timeout, $resta), $op);
             } catch (MetaGraphErro $e) {
                 // Repete só: falha de conexão rápida (não conectou; nunca tempo esgotado) e instabilidade (5xx, código 1/2).
                 // Limite de uso não repete: o MetaSync pausa pelo tempo informado pela Meta.
@@ -180,10 +213,28 @@ final class MetaGraph
         sleep($seg);
     }
 
-    private static function executar(string $url, string $token, int $timeout): array
+    private static function executar(string $url, string $token, int $timeout, array $op = []): array
     {
         $cabecalhos = [];
+        $rotulo = (string) ($op['cred']['rotulo'] ?? 'Meta Ads');
+        $post = ($op['metodo'] ?? 'GET') === 'POST';
+        $http = ['Authorization: Bearer ' . $token, 'Accept: application/json', 'User-Agent: CRM'];
         $ch = curl_init($url);
+        if ($post) {
+            $corpo = (array) ($op['corpo'] ?? []);
+            if (!empty($op['token_no_corpo'])) {
+                $corpo['access_token'] = $token;
+            }
+            $json = json_encode($corpo, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE | JSON_PRESERVE_ZERO_FRACTION);
+            if ($json === false) {
+                throw new MetaGraphErro('parametro', 'Não foi possível montar o corpo da chamada.');
+            }
+            curl_setopt($ch, CURLOPT_POST, true);
+            curl_setopt($ch, CURLOPT_POSTFIELDS, $json);
+            $http[] = 'Content-Type: application/json';
+        } else {
+            curl_setopt($ch, CURLOPT_HTTPGET, true);
+        }
         curl_setopt_array($ch, [
             CURLOPT_RETURNTRANSFER => true,
             CURLOPT_TIMEOUT => $timeout,
@@ -191,8 +242,7 @@ final class MetaGraph
             CURLOPT_FOLLOWLOCATION => false,
             CURLOPT_PROTOCOLS => CURLPROTO_HTTPS | CURLPROTO_HTTP,
             CURLOPT_NOPROXY => '127.0.0.1,localhost',
-            CURLOPT_HTTPGET => true,
-            CURLOPT_HTTPHEADER => ['Authorization: Bearer ' . $token, 'Accept: application/json', 'User-Agent: CRM'],
+            CURLOPT_HTTPHEADER => $http,
             CURLOPT_HEADERFUNCTION => static function ($ch, string $linha) use (&$cabecalhos): int {
                 $p = strpos($linha, ':');
                 if ($p !== false) {
@@ -210,14 +260,14 @@ final class MetaGraph
         $caminho = (string) parse_url($url, PHP_URL_PATH);
         if ($corpo === false) {
             $esgotou = $errno === CURLE_OPERATION_TIMEDOUT;
-            Log::aviso('Meta Ads sem resposta', ['caminho' => $caminho, 'erro' => self::limpar($erroCurl, $token), 'timeout' => $timeout]);
+            Log::aviso($rotulo . ' sem resposta', ['caminho' => self::caminhoLog($caminho), 'erro' => self::limpar($erroCurl, $token), 'timeout' => $timeout]);
             $e = new MetaGraphErro('conexao', $esgotou
                 ? 'A Meta demorou demais para responder (mais de ' . $timeout . ' s). O CRM tenta de novo mais tarde.'
                 : 'Sem conexão com a Meta (rede). Tente de novo.');
             $e->tempoEsgotado = $esgotou;
             throw $e;
         }
-        $espera = self::lerUso($cabecalhos);
+        $espera = ($op['uso'] ?? true) === false ? self::esperaLimite($cabecalhos) : self::lerUso($cabecalhos);
         $dados = json_decode((string) $corpo, true);
         if ($status >= 200 && $status < 300 && is_array($dados) && !isset($dados['error'])) {
             return $dados;
@@ -226,13 +276,16 @@ final class MetaGraph
         $codigo = (int) ($e['code'] ?? 0);
         $sub = (int) ($e['error_subcode'] ?? 0);
         $original = self::limpar((string) ($e['message'] ?? ''), $token);
-        Log::aviso('Meta Ads recusou', ['status' => $status, 'codigo' => $codigo, 'subcodigo' => $sub, 'caminho' => $caminho]);
+        Log::aviso($rotulo . ' recusou', ['status' => $status, 'codigo' => $codigo, 'subcodigo' => $sub, 'caminho' => self::caminhoLog($caminho)]);
         [$tipo, $msg] = self::classificar($status, $codigo, $sub);
         if ($tipo === 'outro' || $tipo === 'parametro') {
             $msg .= $original !== '' ? ': ' . mb_substr($original, 0, 200) : '';
         }
         $msg .= $codigo ? ' [código ' . $codigo . ($sub ? '/' . $sub : '') . ']' : ($status ? ' [HTTP ' . $status . ']' : '');
-        throw new MetaGraphErro($tipo, $msg, $codigo, $sub, $status, $tipo === 'limite' ? max($espera, 0) : 0);
+        $erro = new MetaGraphErro($tipo, $msg, $codigo, $sub, $status, $tipo === 'limite' ? max($espera, 0) : 0);
+        $erro->metaMensagem = mb_substr(self::limpar(trim((string) ($e['error_user_msg'] ?? '') !== '' ? $original . ' — ' . (string) $e['error_user_msg'] : $original), $token), 0, 500);
+        $erro->fbtrace = mb_substr(preg_replace('/[^A-Za-z0-9_\-]/', '', (string) ($e['fbtrace_id'] ?? '')) ?? '', 0, 60);
+        throw $erro;
     }
 
     /** Classificação dos erros (pesquisa, seção 7). */
@@ -304,6 +357,21 @@ final class MetaGraph
         if ($pct > 0 || $seg > 0 || self::$uso === null) {
             self::$uso = ['pct' => min($pct, 100), 'minutos' => (int) ceil($seg / 60), 'tipo' => mb_substr($tipo, 0, 30), 'em' => agora_utc()];
         }
+        return $seg;
+    }
+
+    /** Caminho para o log: o ID do dataset (Etapa 6) não vai para o log. */
+    private static function caminhoLog(string $caminho): string
+    {
+        return (string) preg_replace('#/\d{5,}/events$#', '/{dataset}/events', $caminho);
+    }
+
+    /** Só o tempo de espera de limite (sem mexer no uso guardado dos anúncios). */
+    private static function esperaLimite(array $cab): int
+    {
+        $antes = self::$uso;
+        $seg = self::lerUso($cab);
+        self::$uso = $antes;
         return $seg;
     }
 
