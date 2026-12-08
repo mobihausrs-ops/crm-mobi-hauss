@@ -22,6 +22,7 @@ final class Conversoes
     public const STATUS = [
         'pendente' => 'Pendente', 'enviando' => 'Enviando', 'enviado' => 'Enviado', 'falhou' => 'Falhou', 'sem_ctwa_clid' => 'Sem ctwa_clid',
         'expirado' => 'Expirado', 'teste' => 'Lead de teste', 'desfeito' => 'Desfeito antes do envio', 'desligado' => 'Evento desligado',
+        'anterior' => 'Anterior à integração',
     ];
     /** Status que ainda podem mudar quando a oportunidade muda (os outros são finais: enviando, enviado e falhou). */
     private const REAVALIAVEIS = ['sem_ctwa_clid', 'teste', 'desfeito', 'desligado', 'expirado'];
@@ -35,6 +36,7 @@ final class Conversoes
     public const PRAZO_CRON = 60;             // segundos por execução do cron
     public const TIMEOUT = 30;
     public const POR_EXECUCAO = 1000;
+    public const VARREDURA_LOTE = 500;       // oportunidades por varredura
     private const PAUSA_MINIMA_SEG = 900;
     private const TRAVA = 'crm_conversoes';
 
@@ -136,10 +138,33 @@ final class Conversoes
         return null;
     }
 
+    /**
+     * Aviso gravado pelo cron. O de token/permissão guarda a impressão digital da credencial (hash, nunca o token):
+     * o cron (limparAlertaVencido) apaga o aviso quando o token ou o dataset mudou em app/config.php, mesmo sem
+     * nenhum evento na fila. Também é apagado na próxima chamada aceita pela Meta.
+     */
     public static function alerta(): ?array
     {
         $a = json_decode((string) ConfiguracaoRepository::get('conversoes_alerta', ''), true);
         return is_array($a) ? $a : null;
+    }
+
+    /**
+     * Só no cron (linha de comando): a requisição web pode ler um app/config.php antigo do cache do PHP (opcache)
+     * por alguns segundos depois da troca, e não pode apagar um aviso que ainda vale.
+     */
+    private static function limparAlertaVencido(): void
+    {
+        $a = self::alerta();
+        if ($a && in_array($a['tipo'] ?? '', ['token', 'permissao'], true) && ($a['credencial'] ?? '') !== self::impressaoCredencial()) {
+            ConfiguracaoRepository::set('conversoes_alerta', null);
+        }
+    }
+
+    /** Impressão digital do token + dataset (16 caracteres de um SHA-256; não permite recuperar o token). */
+    private static function impressaoCredencial(): string
+    {
+        return substr(hash('sha256', 'crm-conversoes|' . self::token() . '|' . self::datasetId()), 0, 16);
     }
 
     public static function pausadoAte(): ?string
@@ -180,22 +205,26 @@ final class Conversoes
      */
     public static function avaliar(int $oportunidadeId): void
     {
-        $op = Db::linha(
-            "SELECT o.id, o.ctwa_clid, o.is_teste, o.qualificado, o.valor_orcamento, o.orcamento_enviado_em, o.valor_venda, o.data_venda,
-                    o.fechado_em, o.cancelado_em, o.criado_em, o.excluido_em, e.tipo AS etapa_tipo
-             FROM oportunidades o JOIN etapas e ON e.id = o.etapa_id WHERE o.id = ?",
-            [$oportunidadeId]
-        );
-        if (!$op) {
-            return;
-        }
         $mapa = self::mapa();
         $codigo = self::codigoTeste();
         $agora = agora_utc();
         $limite = self::limiteExpiracao();
-        Db::transacao(static function () use ($op, $mapa, $codigo, $agora, $limite, $oportunidadeId): void {
+        $inicio = (string) ConfiguracaoRepository::get('conversoes_inicio', '');
+        Db::transacao(static function () use ($mapa, $codigo, $agora, $limite, $inicio, $oportunidadeId): void {
             // Trava a oportunidade: duas avaliações simultâneas (mover rápido, cron) não se cruzam
-            Db::valor('SELECT id FROM oportunidades WHERE id = ? FOR UPDATE', [$oportunidadeId]);
+            if (Db::valor('SELECT id FROM oportunidades WHERE id = ? FOR UPDATE', [$oportunidadeId]) === null) {
+                return;
+            }
+            // Lida depois da trava (a 1ª leitura comum da transação): vê o último estado gravado por quem tinha a trava
+            $op = Db::linha(
+                "SELECT o.id, o.funil_id, o.ctwa_clid, o.is_teste, o.qualificado, o.valor_orcamento, o.orcamento_enviado_em, o.valor_venda, o.data_venda,
+                        o.fechado_em, o.cancelado_em, o.criado_em, o.excluido_em, e.tipo AS etapa_tipo
+                 FROM oportunidades o JOIN etapas e ON e.id = o.etapa_id WHERE o.id = ?",
+                [$oportunidadeId]
+            );
+            if (!$op) {
+                return;
+            }
             $linhas = [];
             foreach (Db::todas('SELECT * FROM eventos_conversao WHERE oportunidade_id = ? AND chave IS NOT NULL FOR UPDATE', [$oportunidadeId]) as $l) {
                 $linhas[$l['chave']] = $l;
@@ -210,11 +239,15 @@ final class Conversoes
                     }
                     continue;
                 }
-                [$status, $motivo] = self::destino($op, $cond['time'], $ativo, $codigo, $limite);
                 if ($atual === null) {
                     if (!$ativo) {
                         continue; // evento desligado: não cria nada
                     }
+                    // 1ª avaliação: o que já valia antes do início da integração não sai com a hora de agora
+                    $anterior = self::anteriorAoInicio($chave, $op, $inicio);
+                    [$status, $motivo] = $anterior !== null
+                        ? ['anterior', $anterior]
+                        : self::destino($op, $cond['time'], $ativo, $codigo, $limite);
                     Db::q(
                         'INSERT INTO eventos_conversao (oportunidade_id, chave, evento, event_id, valor, event_time, status, motivo, criado_em, atualizado_em)
                          VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?) ON DUPLICATE KEY UPDATE id = id',
@@ -222,22 +255,72 @@ final class Conversoes
                     );
                     continue;
                 }
+                [$status, $motivo] = self::destino($op, $cond['time'], $ativo, $codigo, $limite);
                 if ($atual['status'] === 'pendente' || in_array($atual['status'], self::REAVALIAVEIS, true)) {
                     // Pendente acompanha a oportunidade (valor e momento); os não enviados podem voltar a pendente.
                     // Expirado só volta se o momento do evento mudou para dentro do prazo (ex.: orçamento novo).
                     if ($atual['status'] === 'expirado' && $status === 'pendente' && (string) $atual['event_time'] >= $cond['time']) {
                         continue;
                     }
+                    // Volta para a fila (de desligado, teste, desfeito...): começa do zero. Decidido aqui com o status lido,
+                    // porque no SET do MySQL a coluna status já teria o valor novo nas expressões seguintes.
+                    $volta = $status === 'pendente' && $atual['status'] !== 'pendente';
                     Db::q(
-                        'UPDATE eventos_conversao SET status = ?, motivo = ?, valor = ?, event_time = ?, evento = ?,
-                                tentativas = IF(? = \'pendente\' AND status <> \'pendente\', 0, tentativas),
-                                proxima_tentativa_em = IF(? = \'pendente\' AND status <> \'pendente\', NULL, proxima_tentativa_em)
-                         WHERE id = ?',
-                        [$status, $motivo, $cond['valor'], $cond['time'], $mapa[$chave]['nome'], $status, $status, (int) $atual['id']]
+                        'UPDATE eventos_conversao SET status = ?, motivo = ?, valor = ?, event_time = ?, evento = ?' .
+                        ($volta ? ', tentativas = 0, proxima_tentativa_em = NULL' : '') . ' WHERE id = ?',
+                        [$status, $motivo, $cond['valor'], $cond['time'], $mapa[$chave]['nome'], (int) $atual['id']]
                     );
                 }
             }
         });
+    }
+
+    /**
+     * Na 1ª avaliação de um evento sem data própria: ele já valia antes de conversoes_inicio? Devolve o motivo
+     * (linha "anterior", nunca enviada) ou null. Eventos com data própria (lead, orçamento com data, venda com data)
+     * seguem o prazo normal (expiram se forem velhos).
+     * - Qualificado: 1ª entrada numa etapa que marca qualificado (histórico de etapas). Sem histórico (qualificado pela
+     *   ficha): oportunidade criada antes do início e sem edição registrada depois dele = já era qualificada.
+     * - Orçamento sem data de envio e venda sem data: oportunidade criada antes do início.
+     */
+    private static function anteriorAoInicio(string $chave, array $op, string $inicio): ?string
+    {
+        if ($inicio === '' || !in_array($chave, ['qualificado', 'orcamento', 'venda'], true)) {
+            return null;
+        }
+        $antiga = (string) $op['criado_em'] < $inicio;
+        $quando = data_br($inicio);
+        if ($chave === 'qualificado') {
+            $entrada = Db::valor(
+                'SELECT MIN(h.criado_em) FROM historico_etapas h JOIN etapas e ON e.id = h.etapa_para
+                 WHERE h.oportunidade_id = ? AND (e.marca_qualificado = 1
+                       OR e.ordem >= (SELECT MIN(q.ordem) FROM etapas q WHERE q.funil_id = e.funil_id AND q.marca_qualificado = 1))
+                   AND e.tipo IN (\'aberta\', \'ganho\')',
+                [(int) $op['id']]
+            );
+            if ($entrada !== null) {
+                return (string) $entrada < $inicio
+                    ? 'Já estava qualificado antes do início das conversões (' . $quando . '): não é enviado com a data de hoje.'
+                    : null;
+            }
+            if (!$antiga) {
+                return null;
+            }
+            $editadaDepois = Db::valor(
+                "SELECT 1 FROM auditoria WHERE entidade = 'oportunidades' AND entidade_id = ? AND acao = 'oportunidade_editada'
+                   AND criado_em >= ? AND dados_json LIKE '%qualificado%' LIMIT 1",
+                [(string) $op['id'], $inicio]
+            );
+            return $editadaDepois ? null : 'Já estava qualificado antes do início das conversões (' . $quando . '): não é enviado com a data de hoje.';
+        }
+        if ($chave === 'orcamento') {
+            return $antiga && !$op['orcamento_enviado_em']
+                ? 'Orçamento sem data de envio, de oportunidade anterior ao início das conversões (' . $quando . '): não é enviado com a data de hoje.'
+                : null;
+        }
+        return $antiga && !$op['data_venda'] && !$op['fechado_em']
+            ? 'Venda sem data, de oportunidade anterior ao início das conversões (' . $quando . '): não é enviada com a data de hoje.'
+            : null;
     }
 
     /**
@@ -353,6 +436,7 @@ final class Conversoes
         }
         $r = ['conversoes_enviados' => 0, 'conversoes_falhas' => 0, 'conversoes_expirados' => 0];
         try {
+            self::limparAlertaVencido();
             $r['conversoes_presos'] = self::recuperarPresos();
             $r['conversoes_avaliadas'] = self::varrer();
             $r['conversoes_expirados'] = self::expirar();
@@ -386,6 +470,10 @@ final class Conversoes
     /**
      * Rede de segurança: reavalia as oportunidades alteradas desde a última varredura (o gancho pode ter falhado,
      * e o ctwa_clid pode chegar depois por um novo clique no anúncio). Nunca olha antes do início da Etapa 6.
+     * Marca: conversoes_varredura_em (+ conversoes_varredura_id quando o lote veio cheio).
+     * - Lote incompleto: a próxima começa 10 min antes da hora desta (sobreposição para gravações atrasadas).
+     * - Lote cheio (VARREDURA_LOTE): cursor composto (atualizado_em, id) da última vista, sem sobreposição; assim
+     *   centenas de oportunidades com o mesmo atualizado_em (atualização em massa) não prendem a varredura.
      */
     private static function varrer(): int
     {
@@ -395,13 +483,27 @@ final class Conversoes
             ConfiguracaoRepository::set('conversoes_inicio', $inicio);
         }
         $ultima = (string) ConfiguracaoRepository::get('conversoes_varredura_em', '');
-        $desde = max($inicio, $ultima !== '' ? gmdate('Y-m-d H:i:s', strtotime($ultima . ' UTC') - 600) : $inicio);
+        $ultimoId = (string) ConfiguracaoRepository::get('conversoes_varredura_id', '');
         $agora = agora_utc();
-        $ids = Db::todas('SELECT id, atualizado_em FROM oportunidades WHERE atualizado_em >= ? ORDER BY atualizado_em, id LIMIT 500', [$desde]);
-        // Pendentes também são reavaliados (a condição pode ter mudado sem passar pelo gancho)
+        $lote = self::VARREDURA_LOTE;
+        if ($ultima !== '' && ctype_digit($ultimoId) && $ultima >= $inicio) {
+            // Continuação de um lote cheio: depois de (atualizado_em, id) da última vista
+            $ids = Db::todas(
+                "SELECT id, atualizado_em FROM oportunidades WHERE atualizado_em >= ? AND (atualizado_em > ? OR id > ?)
+                 ORDER BY atualizado_em, id LIMIT $lote",
+                [$ultima, $ultima, (int) $ultimoId]
+            );
+        } else {
+            $desde = max($inicio, $ultima !== '' ? gmdate('Y-m-d H:i:s', strtotime($ultima . ' UTC') - 600) : $inicio);
+            $ids = Db::todas("SELECT id, atualizado_em FROM oportunidades WHERE atualizado_em >= ? ORDER BY atualizado_em, id LIMIT $lote", [$desde]);
+        }
+        // Pendentes também são reavaliados (a condição pode ter mudado sem passar pelo gancho), e os "desligado" de
+        // eventos ligados ainda no prazo (evento religado em Configurações > Conversões)
         $pend = Db::todas("SELECT DISTINCT oportunidade_id AS id FROM eventos_conversao WHERE status = 'pendente' AND oportunidade_id IS NOT NULL LIMIT 1000");
+        $ligados = array_keys(array_filter(self::mapa(), static fn(array $m): bool => $m['ativo']));
+        $religar = $ligados ? self::comDesligado($ligados, 1000) : [];
         $vistos = [];
-        foreach (array_merge($ids, $pend) as $l) {
+        foreach (array_merge($ids, $pend, $religar) as $l) {
             $id = (int) $l['id'];
             if (isset($vistos[$id])) {
                 continue;
@@ -409,10 +511,30 @@ final class Conversoes
             $vistos[$id] = true;
             self::aoAtualizar($id);
         }
-        // Com 500 ou mais alteradas, a próxima varredura continua da última vista
-        $marca = count($ids) >= 500 ? (string) end($ids)['atualizado_em'] : $agora;
-        ConfiguracaoRepository::set('conversoes_varredura_em', $marca);
+        if (count($ids) >= $lote) {
+            $u = end($ids);
+            ConfiguracaoRepository::set('conversoes_varredura_em', (string) $u['atualizado_em']);
+            ConfiguracaoRepository::set('conversoes_varredura_id', (string) (int) $u['id']);
+        } else {
+            ConfiguracaoRepository::set('conversoes_varredura_em', $agora);
+            ConfiguracaoRepository::set('conversoes_varredura_id', '');
+        }
         return count($vistos);
+    }
+
+    /** Oportunidades com linha "desligado" destas chaves e evento ainda dentro do prazo. */
+    public static function comDesligado(array $chaves, int $limite): array
+    {
+        $chaves = array_values(array_intersect($chaves, array_keys(self::EVENTOS)));
+        if (!$chaves) {
+            return [];
+        }
+        return Db::todas(
+            "SELECT DISTINCT oportunidade_id AS id FROM eventos_conversao
+             WHERE status = 'desligado' AND oportunidade_id IS NOT NULL AND event_time >= ? AND chave IN (" . implode(',', array_fill(0, count($chaves), '?')) . ')
+             LIMIT ' . max(1, $limite),
+            array_merge([self::limiteExpiracao()], $chaves)
+        );
     }
 
     /**
@@ -512,6 +634,14 @@ final class Conversoes
      */
     private static function enviarLote(array $lote, string $codigo, bool $dividir): array
     {
+        // Prazo: não começa um POST sem o tempo inteiro do timeout (um POST cortado no meio pode ter chegado à Meta
+        // e gastaria uma tentativa). O lote fica na fila, sem gastar tentativa, para a próxima execução.
+        if (MetaGraph::restante() < self::TIMEOUT) {
+            if (!$dividir) {
+                self::devolver($lote); // um a um: este item já estava reservado
+            }
+            return ['enviados' => 0, 'falhas' => 0, 'parar' => true];
+        }
         // Reserva: só sai o que ainda está pendente agora; "enviando" não é mexido pela avaliação (uma volta de etapa
         // no meio do envio não pode apagar a marca de um evento que a Meta já recebeu)
         if ($dividir) {
@@ -534,6 +664,7 @@ final class Conversoes
                 'cred' => ['token' => self::token(), 'base' => self::graphBase(), 'versao' => self::versao(), 'rotulo' => 'Conversões', 'chave_base' => 'conversoes.graph_base'],
                 'uso' => false,
                 'timeout' => self::TIMEOUT,
+                'timeout_inteiro' => true,
                 'token_no_corpo' => true,
             ]);
         } catch (MetaGraphErro $e) {
@@ -673,10 +804,12 @@ final class Conversoes
     private static function gravarAlerta(string $tipo, string $msg): void
     {
         $atual = self::alerta();
-        if ($atual && $atual['tipo'] === $tipo && $atual['msg'] === $msg) {
+        if ($atual && $atual['tipo'] === $tipo && $atual['msg'] === mb_substr(self::semSegredo($msg), 0, 500)) {
             return;
         }
-        ConfiguracaoRepository::set('conversoes_alerta', self::json(['tipo' => $tipo, 'msg' => mb_substr(self::semSegredo($msg), 0, 500), 'em' => agora_utc()]));
+        ConfiguracaoRepository::set('conversoes_alerta', self::json([
+            'tipo' => $tipo, 'msg' => mb_substr(self::semSegredo($msg), 0, 500), 'em' => agora_utc(), 'credencial' => self::impressaoCredencial(),
+        ]));
     }
 
     private static function json(array $a): string

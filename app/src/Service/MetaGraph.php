@@ -6,7 +6,8 @@
 // - Paginação por paging.next (só na mesma origem configurada e com caminho /vNN.N/; o access_token da URL é retirado
 //   e o token vai no cabeçalho).
 // - Prazo total por execução (definirPrazo): conferido antes de cada chamada e de cada página; o timeout de cada
-//   chamada nunca passa do tempo que sobra. Chamada que esgotou o tempo não é repetida.
+//   chamada nunca passa do tempo que sobra. Chamada que esgotou o tempo não é repetida. Com $op['timeout_inteiro']
+//   (POST da Conversões), a chamada nem começa se o tempo que sobra for menor que o timeout (erro "prazo").
 // - Nova tentativa só em falha de conexão rápida (não conectou) e em 5xx/código 1 ou 2. Limite de uso: não repete;
 //   devolve o erro com o tempo de espera informado pela Meta e o MetaSync pausa as leituras.
 // - Erros classificados (token, permissão, limite...) com mensagem em português; o token nunca vai para log, tela ou exceção.
@@ -182,7 +183,8 @@ final class MetaGraph
         $tentativas = max(1, min(self::TENTATIVAS, (int) ($op['tentativas'] ?? self::TENTATIVAS)));
         for ($t = 1; ; $t++) {
             $resta = self::restante();
-            if ($resta < self::MINIMO_PARA_CHAMAR) {
+            // timeout_inteiro (POST da Conversões): só começa com o timeout inteiro disponível, nunca encurtado
+            if ($resta < self::MINIMO_PARA_CHAMAR || (!empty($op['timeout_inteiro']) && $resta < $timeout)) {
                 throw new MetaGraphErro('prazo', 'Tempo desta sincronização esgotado; o restante fica para a próxima execução.');
             }
             $inicio = microtime(true);

@@ -190,7 +190,18 @@ final class ConversoesController
         ConfiguracaoRepository::set('conversoes_graph_versao', $versao);
         ConfiguracaoRepository::set('conversoes_prazo_dias', (string) $prazo);
         Auditoria::registrar('conversoes_config_salva', 'configuracoes', 'conversoes', ['antes' => $antes, 'depois' => ['mapa' => $novo, 'versao' => $versao, 'prazo' => $prazo]]);
-        Retorno::ok('Mapeamento das conversões salvo. Eventos pendentes saem com o nome novo; os que falharam por nome recusado podem ser reenviados na tela Conversões.', $volta);
+        // Evento religado: as linhas "desligado" dele ainda no prazo voltam a ser conferidas agora (como no modo teste);
+        // o que passar de 500 a varredura do cron confere nas próximas execuções
+        $religados = array_keys(array_filter($novo, static fn(array $n, string $k): bool => $n['ativo'] === 1 && !$antes['mapa'][$k]['ativo'], ARRAY_FILTER_USE_BOTH));
+        $voltaram = 0;
+        if ($religados) {
+            foreach (Conversoes::comDesligado($religados, 500) as $l) {
+                Conversoes::aoAtualizar((int) $l['id']);
+                $voltaram++;
+            }
+        }
+        Retorno::ok('Mapeamento das conversões salvo. Eventos pendentes saem com o nome novo; os que falharam por nome recusado podem ser reenviados na tela Conversões.'
+            . ($voltaram > 0 ? ' Evento religado: ' . $voltaram . ' oportunidade(s) com o evento desligado (ainda no prazo) foram conferidas de novo; as que ainda valem voltam para a fila.' : ''), $volta);
     }
 
     // ---------------- apoio ----------------
