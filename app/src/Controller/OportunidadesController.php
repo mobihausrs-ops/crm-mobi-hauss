@@ -67,9 +67,41 @@ final class OportunidadesController
             if ($e->exige === ['confirmado']) {
                 Resposta::json(['ok' => false, 'erro' => $e->getMessage(), 'confirmar' => true], 409);
             }
+            // Correção da venda fechada: de ganho só para cancelado (nada foi gravado)
+            if ($e->exige === ['venda_fechada']) {
+                Resposta::json(['ok' => false, 'erro' => $e->getMessage(), 'venda_fechada' => true], 409);
+            }
             Resposta::json(['ok' => false, 'erro' => $e->getMessage(), 'exige' => $e->exige], 422);
         }
         Resposta::json(['ok' => true, 'cartao' => KanbanController::cartaoJson(OportunidadeRepository::cartao($id))]);
+    }
+
+    /**
+     * POST JSON { etapa_id, extras, confirmado: 1 } (só gestor; CSRF pelo Roteador): "Reabrir venda" da ficha.
+     * Leva a oportunidade da etapa ganho para a etapa aberta escolhida, cancelando o pedido e os compromissos futuros
+     * (OportunidadeService::reabrirVenda). Sem confirmado → 422 e nada muda; vendedor → 403.
+     */
+    public static function reabrirVenda(int $id): void
+    {
+        Acesso::exigirGestor();
+        $j = Requisicao::json();
+        self::oportunidade($id);
+        try {
+            if (!in_array($j['confirmado'] ?? null, [1, '1', true], true)) {
+                throw new ErroValidacao('Confirme a reabertura da venda.', ['confirmado']);
+            }
+            $extras = is_array($j['extras'] ?? null) ? array_filter($j['extras'], 'is_scalar') : [];
+            $etapaId = is_scalar($j['etapa_id'] ?? null) ? (int) $j['etapa_id'] : 0;
+            $nova = OportunidadeService::reabrirVenda($id, $etapaId, $extras, (int) Auth::id());
+        } catch (ErroValidacao $e) {
+            Resposta::json(['ok' => false, 'erro' => $e->getMessage(), 'exige' => $e->exige], 422);
+        }
+        $c = $nova['reabertura'] ?? null;
+        $msg = 'Venda reaberta: a oportunidade voltou para "' . $nova['etapa_nome'] . '".';
+        $msg .= $c === null
+            ? ' Não havia pedido ativo.'
+            : ' Pedido cancelado e ' . PainelFormato::plural((int) $c['compromissos'], 'compromisso futuro cancelado', 'compromissos futuros cancelados') . '.';
+        Resposta::json(['ok' => true, 'msg' => $msg, 'cartao' => KanbanController::cartaoJson(OportunidadeRepository::cartao($id))]);
     }
 
     public static function salvarAmbiente(int $id): void
@@ -388,6 +420,13 @@ final class OportunidadesController
             'usuariosAtivos' => Acesso::ehGestor() ? Db::todas("SELECT id, nome, perfil FROM usuarios WHERE ativo = 1 AND perfil IN ('gestor','vendedor') ORDER BY nome") : [],
             'compromissosOp' => CompromissoRepository::daOportunidade($id),
             'pedidoOp' => PedidoRepository::daOportunidade($id),
+            // Correção da venda fechada: dados do modal "Reabrir venda" (só gestor, só em etapa ganho)
+            'reabrir' => Acesso::ehGestor() && $op['etapa_tipo'] === 'ganho' ? PosVenda::resumoReabertura($id) + [
+                'etapas' => array_values(array_map(
+                    static fn($e) => ['id' => (int) $e['id'], 'nome' => $e['nome'], 'orc' => (int) $e['exige_valor_orcamento'], 'mot' => (int) $e['exige_motivo']],
+                    array_filter(EtapaRepository::doFunil((int) $op['funil_id']), static fn($e) => (int) $e['ativa'] === 1 && $e['tipo'] === 'aberta')
+                )),
+            ] : null,
         ];
     }
 }

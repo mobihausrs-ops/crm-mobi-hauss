@@ -48,6 +48,20 @@ $proximosOp = count(array_filter($compromissosOp ?? [], static fn($c) => $c['sta
   <div class="alert <?= $op['etapa_tipo'] === 'ganho' ? 'alert-success' : 'alert-secondary' ?> py-2">
     Venda de <?= h(moeda($op['valor_venda'])) ?> em <?= h($op['data_venda'] ? date('d/m/Y', strtotime($op['data_venda'])) : '') ?><?= (int) $op['venda_presencial'] ? ' (presencial)' : '' ?>.
     <?php if ($op['etapa_tipo'] === 'cancelado'): ?> Cancelada em <?= h(data_br($op['cancelado_em'], 'd/m/Y')) ?>.<?php endif; ?>
+    <?php if ($op['etapa_tipo'] === 'ganho'): ?>
+    <?php $etapaCancelada = array_values(array_filter($etapas, static fn($e) => $e['tipo'] === 'cancelado' && (int) $e['ativa'] === 1))[0]['nome'] ?? null; /* nome real (o gestor pode renomear) */ ?>
+    <div class="small mt-1">Venda fechada só pode ser cancelada<?= $etapaCancelada !== null ? ' (etapa "' . h($etapaCancelada) . '")' : '' ?>. Para corrigir um lançamento, <?= !empty($reabrir) ? 'use Reabrir venda.' : 'peça ao gestor para reabrir a venda.' ?></div>
+    <?php endif; ?>
+    <?php if (!empty($reabrir)): /* Correção da venda fechada: só gestor (o servidor também exige) */ ?>
+    <button type="button" class="btn btn-danger mt-2" data-reabrir-venda="<?= $id ?>"
+      data-reabrir='<?= h(json_encode([
+          'etapas' => $reabrir['etapas'],
+          'pedido' => $reabrir['pedido'] ? ['rotulo' => $reabrir['pedido']['numero'] ? 'Pedido nº ' . $reabrir['pedido']['numero'] : 'Pedido #' . (int) $reabrir['pedido']['id'], 'status' => PedidoRepository::STATUS[$reabrir['pedido']['status']] ?? $reabrir['pedido']['status']] : null,
+          'compromissos' => (int) $reabrir['compromissos'],
+          'orcamento' => (string) $op['valor_orcamento'],
+          'nome' => $contato['nome'],
+      ], JSON_UNESCAPED_UNICODE)) ?>'><i class="bi bi-arrow-counterclockwise" aria-hidden="true"></i> Reabrir venda</button>
+    <?php endif; ?>
   </div>
   <?php elseif (in_array($op['etapa_tipo'], ['perdido', 'nao_qualificado'], true)): ?>
   <div class="alert alert-secondary py-2">
@@ -302,6 +316,11 @@ $proximosOp = count(array_filter($compromissosOp ?? [], static fn($c) => $c['sta
             <?php [$qT, $qC] = array_map('intval', explode(':', (string) $t['texto']) + [0, 0]); ?>
             <span class="text-body-secondary">(<?= h(PainelFormato::plural($qT, 'tarefa pendente passou', 'tarefas pendentes passaram') . ' e ' . PainelFormato::plural($qC, 'compromisso agendado', 'compromissos agendados')) ?>)</span>
           </div>
+          <?php elseif ($t['item'] === 'etapa' && ($t['tipo'] ?? '') === 'venda_reaberta'): ?>
+          <div class="small"><i class="bi bi-arrow-counterclockwise text-danger" aria-hidden="true"></i>
+            <strong>Venda reaberta</strong>: de <strong><?= h($t['etapa_de'] ?? '—') ?></strong> para <strong><?= h($t['etapa_para']) ?></strong>
+          </div>
+          <?php if ($t['texto']): ?><div class="small text-body-secondary"><?= h($t['texto']) ?></div><?php endif; ?>
           <?php elseif ($t['item'] === 'etapa'): ?>
           <div class="small"><i class="bi bi-arrow-right-circle text-primary" aria-hidden="true"></i>
             <?= $t['etapa_de'] ? 'De <strong>' . h($t['etapa_de']) . '</strong> para ' : 'Entrou em ' ?><strong><?= h($t['etapa_para']) ?></strong>

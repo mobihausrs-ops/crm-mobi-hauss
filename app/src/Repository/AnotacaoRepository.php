@@ -26,7 +26,10 @@ final class AnotacaoRepository
         return $id;
     }
 
-    /** Linha do tempo: anotações + mudanças de etapa + trocas de responsável (Etapa 9), em ordem cronológica. */
+    /**
+     * Linha do tempo: anotações + mudanças de etapa + trocas de responsável (Etapa 9), em ordem cronológica.
+     * Nas mudanças de etapa, "tipo" traz a marca (evento, ex.: venda_reaberta) e "texto" o resumo (detalhe), migration 013.
+     */
     public static function linhaDoTempo(int $oportunidadeId): array
     {
         return Db::todas(
@@ -35,7 +38,7 @@ final class AnotacaoRepository
              FROM anotacoes a LEFT JOIN listas l ON l.id = a.tipo_id LEFT JOIN usuarios u ON u.id = a.usuario_id
              WHERE a.oportunidade_id = ?
              UNION ALL
-             SELECT 'etapa' AS item, h.id, h.criado_em, NULL, NULL, NULL, u.nome, ed.nome, ep.nome
+             SELECT 'etapa' AS item, h.id, h.criado_em, h.detalhe, NULL, h.evento, u.nome, ed.nome, ep.nome
              FROM historico_etapas h LEFT JOIN usuarios u ON u.id = h.usuario_id
              LEFT JOIN etapas ed ON ed.id = h.etapa_de JOIN etapas ep ON ep.id = h.etapa_para
              WHERE h.oportunidade_id = ?
@@ -49,11 +52,12 @@ final class AnotacaoRepository
         );
     }
 
-    public static function registrarEtapa(int $oportunidadeId, ?int $de, int $para, ?int $usuarioId): void
+    /** $evento/$detalhe (migration 013): marca e resumo da mudança (ex.: venda reaberta); vazios nas mudanças comuns. */
+    public static function registrarEtapa(int $oportunidadeId, ?int $de, int $para, ?int $usuarioId, ?string $evento = null, ?string $detalhe = null): void
     {
         Db::q(
-            'INSERT INTO historico_etapas (oportunidade_id, etapa_de, etapa_para, usuario_id, criado_em) VALUES (?, ?, ?, ?, ?)',
-            [$oportunidadeId, $de, $para, $usuarioId, agora_utc()]
+            'INSERT INTO historico_etapas (oportunidade_id, etapa_de, etapa_para, usuario_id, evento, detalhe, criado_em) VALUES (?, ?, ?, ?, ?, ?, ?)',
+            [$oportunidadeId, $de, $para, $usuarioId, $evento, $detalhe !== null ? mb_substr($detalhe, 0, 255) : null, agora_utc()]
         );
     }
 }
