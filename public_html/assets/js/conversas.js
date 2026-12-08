@@ -16,6 +16,14 @@
     return e;
   }
   function icone(nome, extra) { var i = el('i', 'bi ' + nome + (extra ? ' ' + extra : '')); i.setAttribute('aria-hidden', 'true'); return i; }
+  /** Avatar: iniciais do nome; contato sem nome (só o número) ganha o ícone de pessoa em vez de "+9". */
+  function preencherAvatar(av, nome) {
+    av.textContent = '';
+    var partes = String(nome || '').trim().split(/\s+/).filter(function (p) { return /\p{L}/u.test(p); });
+    if (!partes.length) { av.appendChild(icone('bi-person-fill')); return; }
+    var ini = partes[0].match(/\p{L}/u)[0] + (partes.length > 1 ? partes[partes.length - 1].match(/\p{L}/u)[0] : '');
+    av.textContent = ini.toUpperCase();
+  }
   function lerJson(r) {
     if (r.status === 204) { return Promise.resolve({ status: 204 }); }
     return r.json().catch(function () { return { ok: false, erro: 'Resposta inesperada do servidor (' + r.status + ').' }; })
@@ -76,7 +84,8 @@
     b.type = 'button';
     b.setAttribute('data-conversa', String(it.id));
     if (it.id === aberta) { b.setAttribute('aria-current', 'true'); }
-    var av = el('span', 'ce-avatar', it.iniciais);
+    var av = el('span', 'ce-avatar');
+    preencherAvatar(av, it.nome);
     av.setAttribute('aria-hidden', 'true');
     b.appendChild(av);
     var corpo = el('span', 'ce-item-corpo');
@@ -333,12 +342,15 @@
     cab = c;
     $('[data-cab-nome]').textContent = c.nome;
     $('[data-cab-telefone]').textContent = c.telefone;
-    var partes = c.nome.trim().split(/\s+/);
-    $('[data-cab-iniciais]').textContent = ((partes[0] || '?').charAt(0) + (partes.length > 1 ? partes[partes.length - 1].charAt(0) : '')).toUpperCase();
+    preencherAvatar($('[data-cab-iniciais]'), c.nome);
     $('[data-cab-contato]').href = c.contato_link;
     $('[data-encerrar]').classList.toggle('d-none', c.encerrada);
     $('[data-reabrir]').classList.toggle('d-none', !c.encerrada);
     $('[data-cab-encerrada]').classList.toggle('d-none', !c.encerrada);
+    $('[data-cab-nao-lead]').classList.toggle('d-none', !c.nao_lead);
+    $('[data-cab-loja]').classList.toggle('d-none', !c.iniciada_pela_loja);
+    $('[data-nao-lead]').classList.toggle('d-none', !!c.nao_lead);
+    $('[data-e-lead]').classList.toggle('d-none', !c.nao_lead);
     var sr = $('[data-cab-sem-resposta]');
     sr.textContent = c.sem_resposta;
     sr.classList.toggle('d-none', !c.sem_resposta);
@@ -381,7 +393,7 @@
     $('[data-btn-anexo]').disabled = !aberta24;
     $('[data-btn-emoji]').disabled = !aberta24;
     $('[data-enviar]').disabled = !aberta24;
-    texto.placeholder = aberta24 ? 'Mensagem (digite / para respostas rápidas)' : 'Janela fechada';
+    texto.placeholder = aberta24 ? 'Mensagem ( / atalhos)' : 'Janela fechada';
   }
   setInterval(atualizarJanela, 1000);
 
@@ -450,8 +462,17 @@
       carregarLista(false);
     }).catch(function (e) { avisar(e.message || ERRO_REDE, true); });
   }
-  $('[data-encerrar]').addEventListener('click', function () { acaoConversa('encerrar'); });
+  $('[data-encerrar]').addEventListener('click', function () {
+    // Encerrar não responde o cliente: o alerta continua até alguém responder
+    if (cab && cab.aguardando && !window.confirm('O cliente está esperando resposta. Encerrar não responde: o alerta de lead sem atendimento continua até alguém responder. Encerrar mesmo assim?')) { return; }
+    acaoConversa('encerrar');
+  });
   $('[data-reabrir]').addEventListener('click', function () { acaoConversa('reabrir'); });
+  $('[data-nao-lead]').addEventListener('click', function () {
+    if (!window.confirm('Marcar esta conversa como "não é lead"? Novas mensagens dela não vão criar oportunidade. Dá para desfazer depois.')) { return; }
+    acaoConversa('nao-lead');
+  });
+  $('[data-e-lead]').addEventListener('click', function () { acaoConversa('e-lead'); });
 
   // ------------------------------------------------------------------ envio
   var modalCustoEl = document.getElementById('modalCusto');
@@ -585,7 +606,6 @@
     });
     sugIndice = 0;
     texto.setAttribute('aria-activedescendant', 'ceSug0');
-    texto.setAttribute('aria-expanded', 'true');
     sug.classList.remove('d-none');
   }
   function fecharSugestoes() {
@@ -593,7 +613,6 @@
     sugItens = [];
     sugIndice = -1;
     texto.removeAttribute('aria-activedescendant');
-    texto.setAttribute('aria-expanded', 'false');
   }
   function escolher(i) {
     var r = sugItens[i];

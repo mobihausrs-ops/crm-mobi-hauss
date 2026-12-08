@@ -44,7 +44,7 @@ $emojis = array_values(array_unique($emojis));
           <h2 class="h6 mb-0 text-truncate" id="ceNome" data-cab-nome></h2>
           <div class="small text-body-secondary text-truncate" data-cab-telefone></div>
         </div>
-        <button type="button" class="btn btn-outline-secondary ce-btn-painel" data-alternar-painel aria-expanded="false" aria-controls="cePainel">
+        <button type="button" class="btn btn-outline-secondary ce-btn-painel" data-alternar-painel aria-expanded="false" aria-controls="cePainel" aria-label="Oportunidade (resumo do lead)">
           <i class="bi bi-person-vcard" aria-hidden="true"></i><span class="d-none d-sm-inline">Oportunidade</span>
         </button>
         <div class="dropdown">
@@ -53,6 +53,9 @@ $emojis = array_values(array_unique($emojis));
             <li><a class="dropdown-item" href="#" data-cab-contato>Ver contato</a></li>
             <li><button class="dropdown-item" type="button" data-encerrar>Encerrar conversa</button></li>
             <li><button class="dropdown-item d-none" type="button" data-reabrir>Reabrir conversa</button></li>
+            <li><hr class="dropdown-divider"></li>
+            <li><button class="dropdown-item" type="button" data-nao-lead>Não é lead</button></li>
+            <li><button class="dropdown-item d-none" type="button" data-e-lead>Desfazer "não é lead"</button></li>
           </ul>
         </div>
       </header>
@@ -62,6 +65,8 @@ $emojis = array_values(array_unique($emojis));
         <span class="badge d-none" data-custo></span>
         <span class="badge text-bg-danger d-none" data-cab-sem-resposta></span>
         <span class="badge text-bg-secondary d-none" data-cab-encerrada>Encerrada</span>
+        <span class="badge text-bg-dark d-none" data-cab-nao-lead title="Esta conversa não cria oportunidade automática">Não é lead</span>
+        <span class="badge text-bg-light border d-none" data-cab-loja title="A primeira mensagem saiu do celular da loja">Iniciada pela loja</span>
       </div>
 
       <div class="ce-mensagens" data-mensagens role="log" aria-live="polite" aria-relevant="additions" tabindex="0" aria-label="Mensagens">
@@ -92,7 +97,7 @@ $emojis = array_values(array_unique($emojis));
           <button type="button" class="btn btn-icone" data-btn-templates aria-label="Enviar modelo (template)" title="Modelos"><i class="bi bi-journal-text fs-5" aria-hidden="true"></i></button>
           <?php endif; ?>
           <label class="visually-hidden" for="ceTexto">Mensagem</label>
-          <textarea class="form-control ce-texto" id="ceTexto" rows="1" maxlength="4096" placeholder="Mensagem ou / para atalhos" title="Digite / para usar as respostas rápidas" data-texto
+          <textarea class="form-control ce-texto" id="ceTexto" rows="1" maxlength="4096" placeholder="Mensagem ( / atalhos)" title="Digite / para usar as respostas rápidas" data-texto
                     aria-autocomplete="list" aria-controls="ceSugestoes" autocomplete="off"></textarea>
           <button type="submit" class="btn btn-success ce-enviar" data-enviar aria-label="Enviar"><i class="bi bi-send-fill" aria-hidden="true"></i></button>
         </div>

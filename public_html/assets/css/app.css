@@ -148,23 +148,28 @@ details > summary { cursor: pointer; color: var(--cor-marca); font-weight: 500; 
 /* Etapa 4: caixa de entrada do WhatsApp */
 .pagina-conversas .conteudo { max-width: none; height: calc(100vh - 60px); height: calc(100dvh - 60px); display: flex; flex-direction: column; padding: .75rem !important; }
 .pagina-conversas .conteudo > .alert { flex-shrink: 0; margin-bottom: .5rem; }
-.caixa-entrada { flex: 1 1 auto; min-height: 0; display: grid; grid-template-columns: 1fr; background: #fff; border: 1px solid #dee2e6; border-radius: 8px; overflow: hidden; position: relative; }
+/* Faixa vermelha "leads sem atendimento" dentro da caixa de entrada: compacta; em tela baixa ou no celular
+   some (o contador do cabeçalho e o filtro "Sem resposta" continuam mostrando) */
+.pagina-conversas .alerta-atendimento { padding: 0 .25rem 0 .75rem; font-size: .875rem; }
+@media (max-height: 700px), (max-width: 767.98px) { .pagina-conversas .alerta-atendimento { display: none !important; } }
+.ce-avatar .bi { font-size: 1.35rem; line-height: 1; }
+.caixa-entrada { flex: 1 1 auto; min-height: 0; display: grid; grid-template-columns: minmax(0, 1fr); background: #fff; border: 1px solid #dee2e6; border-radius: 8px; overflow: hidden; position: relative; }
 @media (min-width: 768px) { .caixa-entrada { grid-template-columns: 300px minmax(0, 1fr); } }
 @media (min-width: 1200px) { .caixa-entrada { grid-template-columns: 320px minmax(0, 1fr) 290px; } }
-.ce-lista { display: flex; flex-direction: column; min-height: 0; border-right: 1px solid #dee2e6; }
+.ce-lista { display: flex; flex-direction: column; min-height: 0; min-width: 0; border-right: 1px solid #dee2e6; }
 .ce-filtros { display: flex; gap: .25rem; padding: .5rem; flex-wrap: wrap; flex-shrink: 0; }
 .ce-filtro { min-height: 44px; white-space: nowrap; border: 1px solid #ced4da; color: #343a40; border-radius: 22px; padding: 0 .75rem; }
 .ce-filtro.active { background: var(--cor-marca); border-color: var(--cor-marca); color: #fff; }
 .ce-busca { padding: 0 .5rem .5rem; flex-shrink: 0; }
 .ce-itens { flex: 1 1 auto; overflow-y: auto; min-height: 0; }
-.ce-item { display: flex; gap: .6rem; width: 100%; text-align: left; border: 0; border-bottom: 1px solid #f1f3f5; background: #fff; padding: .6rem .75rem; min-height: 64px; color: inherit; }
+.ce-item { display: flex; gap: .6rem; width: 100%; min-width: 0; text-align: left; border: 0; border-bottom: 1px solid #f1f3f5; background: #fff; padding: .6rem .75rem; min-height: 64px; color: inherit; }
 .ce-item:hover { background: #f8f9fa; }
 .ce-item[aria-current="true"] { background: #e7eef7; }
 .ce-avatar { flex: 0 0 42px; width: 42px; height: 42px; border-radius: 50%; background: #dfe6ee; color: var(--cor-marca); display: inline-flex; align-items: center; justify-content: center; font-weight: 600; font-size: .95rem; }
 .ce-item-corpo { flex: 1 1 auto; min-width: 0; }
 .ce-item-linha { display: flex; align-items: baseline; gap: .5rem; min-width: 0; }
 .ce-item-nome { font-weight: 600; flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ce-item-hora { font-size: .75rem; color: #6c757d; flex-shrink: 0; }
+.ce-item-hora { font-size: .75rem; color: #5c636a; flex-shrink: 0; white-space: nowrap; }
 .ce-item-hora.nao-lida { color: #146c43; font-weight: 600; }
 .ce-item-previa { font-size: .875rem; color: #495057; flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ce-selos { display: flex; flex-wrap: wrap; gap: .25rem; margin-top: .2rem; }
@@ -172,7 +177,7 @@ details > summary { cursor: pointer; color: var(--cor-marca); font-weight: 500; 
 .ce-contador { background: #198754; color: #fff; border-radius: 10px; min-width: 20px; padding: 0 6px; font-size: .75rem; text-align: center; flex-shrink: 0; }
 .ce-esqueleto span { display: block; height: 56px; margin: .5rem .75rem; border-radius: 6px; background: linear-gradient(90deg, #f1f3f5, #e9ecef, #f1f3f5); }
 .ce-conversa { display: flex; flex-direction: column; min-height: 0; min-width: 0; background: #efeae2; }
-.ce-sem-conversa { margin: auto; text-align: center; color: #6c757d; padding: 2rem; }
+.ce-sem-conversa { margin: auto; text-align: center; color: #495057; padding: 2rem; }
 .ce-sem-conversa .bi { font-size: 2.5rem; color: #25d366; }
 .ce-aberta { display: flex; flex-direction: column; min-height: 0; height: 100%; }
 .ce-cabeca { display: flex; align-items: center; gap: .5rem; padding: .4rem .5rem; background: #f8f9fa; border-bottom: 1px solid #dee2e6; flex-shrink: 0; }
@@ -211,7 +216,7 @@ textarea.ce-texto { resize: none; min-height: 44px; max-height: 160px; overflow-
 .ce-sugestoes { position: absolute; left: .5rem; right: .5rem; bottom: 100%; max-height: 220px; overflow-y: auto; background: #fff; border: 1px solid #ced4da; border-radius: 8px; box-shadow: 0 -4px 16px rgba(0,0,0,.12); z-index: 5; }
 .ce-sugestao { display: block; width: 100%; text-align: left; border: 0; background: #fff; padding: .5rem .75rem; min-height: 44px; }
 .ce-sugestao[aria-selected="true"], .ce-sugestao:hover { background: #e7eef7; }
-.ce-sugestao small { display: block; color: #6c757d; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ce-sugestao small { display: block; color: #5c636a; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ce-emojis { display: flex; flex-wrap: wrap; gap: .15rem; padding: .25rem; background: #fff; border: 1px solid #dee2e6; border-radius: 8px; margin-bottom: .35rem; max-height: 150px; overflow-y: auto; }
 .ce-emoji { min-width: 44px; min-height: 44px; font-size: 1.35rem; padding: 0; }
 .ce-anexo { display: flex; align-items: center; gap: .35rem; background: #fff; border-radius: 8px; padding: 0 .25rem 0 .6rem; margin-bottom: .35rem; min-width: 0; }
