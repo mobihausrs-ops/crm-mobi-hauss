@@ -120,8 +120,7 @@ final class PainelAtendimento
     private static function followupsAtrasados(array $f): int
     {
         [$escT, $pt] = Acesso::escopoTarefas('t');
-        $f2 = $f;
-        [$w, $p] = PainelFiltro::where($f2);
+        [$w, $p] = PainelFiltro::where($f);
         $filtrosLead = $f['funil'] !== null || $f['linha'] !== null || $f['origem'] !== null || $f['campanha'] !== null;
         // O escopo de leads já está em $w; sem filtro de lead, vale só o escopo das tarefas
         $condO = $filtrosLead ? "o.id IS NOT NULL AND $w" : '(o.id IS NULL OR (o.excluido_em IS NULL AND o.is_teste = 0))';
