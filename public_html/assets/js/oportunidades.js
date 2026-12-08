@@ -343,10 +343,15 @@
    * Move a oportunidade de etapa: abre o modal quando a etapa tem regras e repete
    * quando o servidor pede mais dados. Resolve com { ok, cartao } ou rejeita.
    */
+  // Correção da venda fechada (decisão da usuária): de ganho só para cancelado. O servidor também bloqueia (409).
+  var MSG_VENDA_FECHADA = 'Venda fechada só pode ser cancelada. Para corrigir um lançamento, use Reabrir venda.';
   function moverOportunidade(id, etapa, ctx) {
     ctx = ctx || {};
     if (etapa.tipo === 'cancelado' && ctx.deTipo && ctx.deTipo !== 'ganho') {
       return Promise.reject(new Error('Só uma venda fechada pode ir para cancelada.'));
+    }
+    if (ctx.deTipo === 'ganho' && etapa.tipo !== 'cancelado') {
+      return Promise.reject(new Error(MSG_VENDA_FECHADA));
     }
     var campos = camposDaEtapa(etapa);
     function tentar(extras, confirmado) {
@@ -668,6 +673,115 @@
         if (!(e && e.cancelado)) { avisar(e.message || 'Não foi possível mudar a etapa.', true); }
         if (sel.isConnected) { sel.focus(); }
       });
+  });
+
+  // ---------------------------------------------------------------- Reabrir venda (só gestor)
+  var modalReabrirEl = document.getElementById('modalReabrirVenda');
+  var formReabrir = document.getElementById('formReabrir');
+  document.addEventListener('click', function (ev) {
+    var btn = ev.target.closest('[data-reabrir-venda]');
+    if (!btn || !modalReabrirEl || !formReabrir || typeof bootstrap === 'undefined') { return; }
+    if (modalReabrirEl.classList.contains('show') || modalReabrirEl.classList.contains('reabrir-aberto')) { return; } // clique duplo
+    modalReabrirEl.classList.add('reabrir-aberto');
+    var d = JSON.parse(btn.getAttribute('data-reabrir') || '{}');
+    var id = btn.getAttribute('data-reabrir-venda');
+    var raiz = btn.closest('#painelFichaCorpo, #fichaPagina');
+    var modal = bootstrap.Modal.getOrCreateInstance(modalReabrirEl);
+    var q = function (s) { return formReabrir.querySelector(s); };
+    var sel = q('#rbEtapa');
+    var caixaErro = q('[data-erro]');
+    var enviando = false;
+    formReabrir.reset();
+    formReabrir.querySelectorAll('.is-invalid').forEach(function (el) { el.classList.remove('is-invalid'); });
+    caixaErro.textContent = '';
+    caixaErro.classList.add('d-none');
+    sel.innerHTML = '';
+    var vazio = document.createElement('option');
+    vazio.value = '';
+    vazio.textContent = 'Escolha a etapa';
+    sel.appendChild(vazio);
+    (d.etapas || []).forEach(function (e) {
+      var o = document.createElement('option');
+      o.value = String(e.id);
+      o.textContent = e.nome;
+      o.setAttribute('data-orc', String(e.orc));
+      o.setAttribute('data-mot', String(e.mot));
+      sel.appendChild(o);
+    });
+    q('[data-reabrir-nome]').textContent = (d.nome ? d.nome + ': ' : '') + 'a oportunidade sai de Venda fechada e volta para a etapa aberta escolhida.';
+    var texto;
+    if (d.pedido) {
+      texto = d.pedido.rotulo + ' está "' + d.pedido.status + '" e será cancelado. ' +
+        (d.compromissos > 0
+          ? d.compromissos + (d.compromissos === 1 ? ' compromisso futuro ligado a ele (entrega, montagem, medição ou assistência) será cancelado.' : ' compromissos futuros ligados a ele (entrega, montagem, medição ou assistência) serão cancelados.')
+          : 'Não há compromissos futuros ligados a ele para cancelar.') +
+        ' Será criada a tarefa "Avisar cliente e montador do cancelamento".';
+    } else {
+      texto = 'Esta venda não tem pedido ativo: nenhum pedido ou compromisso será cancelado.';
+    }
+    q('[data-reabrir-texto]').textContent = texto;
+    if (d.orcamento) { q('#rbOrcamento').value = valorBr(d.orcamento); }
+    function campos() {
+      var opt = sel.options[sel.selectedIndex];
+      q('[data-rb-campo="valor_orcamento"]').classList.toggle('d-none', !(opt && opt.getAttribute('data-orc') === '1'));
+      q('[data-rb-campo="motivo_obs"]').classList.toggle('d-none', !(opt && opt.getAttribute('data-mot') === '1'));
+    }
+    sel.onchange = campos;
+    campos();
+    function erro(msg, exige) {
+      caixaErro.textContent = msg;
+      caixaErro.classList.remove('d-none');
+      (exige || []).forEach(function (k) {
+        var c = q('[data-rb-campo="' + k + '"]');
+        if (c) { c.classList.remove('d-none'); }
+        var el = formReabrir.elements[k];
+        if (el) { el.classList.add('is-invalid'); }
+      });
+      var primeiro = formReabrir.querySelector('.is-invalid') || sel;
+      primeiro.focus();
+    }
+    function aoEnviar(e) {
+      e.preventDefault();
+      if (enviando) { return; }
+      formReabrir.querySelectorAll('.is-invalid').forEach(function (el) { el.classList.remove('is-invalid'); });
+      if (!sel.value) { erro('Escolha a etapa para onde a oportunidade volta.', ['etapa_id']); return; }
+      var extras = {};
+      ['valor_orcamento', 'motivo_obs'].forEach(function (k) {
+        var c = q('[data-rb-campo="' + k + '"]');
+        if (c && !c.classList.contains('d-none')) { extras[k] = formReabrir.elements[k].value.trim(); }
+      });
+      enviando = true;
+      var botoes = formReabrir.querySelectorAll('button');
+      botoes.forEach(function (b) { b.disabled = true; });
+      postJson(BASE + '/oportunidades/' + id + '/reabrir-venda', { etapa_id: parseInt(sel.value, 10), extras: extras, confirmado: 1 })
+        .then(function (r) {
+          if (!r.ok) { erro(r.erro || 'Não foi possível reabrir a venda.', r.exige); return; }
+          modalReabrirEl.addEventListener('hidden.bs.modal', function () {
+            avisar(r.msg || 'Venda reaberta.');
+            if (Quadro) { Quadro.atualizar(); }
+            if (raiz) {
+              recarregarFicha(raiz).then(function () {
+                var novo = raiz.querySelector('[data-ficha-mover]');
+                if (novo) { novo.focus(); }
+              });
+            }
+          }, { once: true });
+          modal.hide();
+        }, function () { erro(ERRO_REDE); })
+        .then(function () { enviando = false; botoes.forEach(function (b) { b.disabled = false; }); });
+    }
+    function aoFechar() {
+      modalReabrirEl.classList.remove('reabrir-aberto');
+      formReabrir.removeEventListener('submit', aoEnviar);
+      if (btn.isConnected) { btn.focus(); }
+    }
+    formReabrir.addEventListener('submit', aoEnviar);
+    modalReabrirEl.addEventListener('hidden.bs.modal', aoFechar, { once: true });
+    modalReabrirEl.addEventListener('shown.bs.modal', function () {
+      // Foco na opção que não muda nada (ação destrutiva pede escolha consciente)
+      modalReabrirEl.querySelector('[data-reabrir-voltar]').focus();
+    }, { once: true });
+    modal.show();
   });
 
   // ---------------------------------------------------------------- confirmação e formulários por fetch

@@ -10,6 +10,11 @@
 //   a ele são cancelados (status_motivo), as confirmações deles também, e sai uma tarefa "Avisar cliente e montador do
 //   cancelamento" (uma por cancelamento). Pedido Em produção ou Pronto: a mudança de etapa só passa com confirmação
 //   (OportunidadeService::moverEtapa + avisoAoDesfazer). Venda refeita reativa o pedido; os compromissos não voltam.
+// - Venda reaberta (correção da venda fechada, decisão da usuária): da etapa ganho a oportunidade só vai para a etapa do
+//   tipo cancelado; para corrigir um lançamento, o gestor usa "Reabrir venda" (OportunidadeService::reabrirVenda), que
+//   cancela o pedido e os compromissos futuros como a venda desfeita (cancelarNaReabertura) e volta para uma etapa aberta.
+// - Responsável das tarefas automáticas daqui (aviso de cancelamento, confirmação, pós-montagem): o vendedor do lead;
+//   lead sem vendedor → gestor (responsavelTarefa).
 // - Compromisso agendado com lead → tarefa "Confirmar ..." para o vendedor do lead, vencendo às 9h do dia anterior
 //   (ou agora, se já passou). Remarcou → a tarefa antiga é cancelada e sai outra; cancelado/realizado → cancelada.
 // - Pedido com prazo prometido em até 7 dias e ainda antes de Pronto, e pedido atrasado (prazo passou sem Entregue)
@@ -74,12 +79,14 @@ final class PosVenda
      * marca o pedido cancelado, cancela os compromissos futuros ligados a ele e cria a tarefa de aviso. Tudo numa
      * transação com o pedido travado: duas chamadas ao mesmo tempo (tela e cron) cancelam uma vez só.
      */
-    private static function cancelarPedidoDaVenda(array $pedido, array $o): void
+    private static function cancelarPedidoDaVenda(array $pedido, array $o, ?string $motivoReabertura = null): ?array
     {
         $pedidoId = (int) $pedido['id'];
         $opId = (int) $o['id'];
         $usuario = Auth::id();
-        if ($o['etapa_tipo'] === 'cancelado') {
+        if ($motivoReabertura !== null) {
+            $motivo = $motivoReabertura;
+        } elseif ($o['etapa_tipo'] === 'cancelado') {
             $motivoLista = $o['motivo_cancelamento_id'] !== null ? Db::valor('SELECT valor FROM listas WHERE id = ?', [(int) $o['motivo_cancelamento_id']]) : null;
             $motivo = 'Venda cancelada' . ($o['cancelado_em'] ? ' em ' . data_br((string) $o['cancelado_em'], 'd/m/Y') : '') . ($motivoLista ? ' (motivo: ' . $motivoLista . ')' : '') . '.';
         } else {
@@ -102,8 +109,9 @@ final class PosVenda
         };
         $r = Db::pdo()->inTransaction() ? $fazer() : Db::transacao($fazer);
         if ($r === null) {
-            return;
+            return null;
         }
+        $codigo = $motivoReabertura !== null ? 'venda_reaberta' : 'venda_desfeita';
         self::cancelarTarefasPosMontagem($pedidoId);
         foreach ($r['compromissos'] as $c) {
             try {
@@ -112,12 +120,60 @@ final class PosVenda
             } catch (Throwable $e) {
                 Log::erro('Falha ao cancelar a confirmação do compromisso', ['compromisso' => (int) $c['id'], 'msg' => $e->getMessage()]);
             }
-            Auditoria::registrar('compromisso_status', 'compromissos', (int) $c['id'], ['de' => 'agendado', 'para' => 'cancelado', 'motivo' => 'venda_desfeita', 'pedido' => $pedidoId]);
+            Auditoria::registrar('compromisso_status', 'compromissos', (int) $c['id'], ['de' => 'agendado', 'para' => 'cancelado', 'motivo' => $codigo, 'pedido' => $pedidoId]);
         }
         Auditoria::registrar('pedido_cancelado', 'pedidos', $pedidoId, [
-            'oportunidade' => $opId, 'etapa_tipo' => $o['etapa_tipo'], 'status_pedido' => $r['status'],
+            'oportunidade' => $opId, 'etapa_tipo' => $o['etapa_tipo'], 'status_pedido' => $r['status'], 'motivo' => $codigo,
             'compromissos_cancelados' => array_map(static fn($c) => (int) $c['id'], $r['compromissos']), 'tarefa_aviso' => $r['tarefa'],
         ]);
+        return ['pedido' => $pedidoId, 'status' => (string) $r['status'], 'compromissos' => count($r['compromissos']), 'tarefa' => $r['tarefa']];
+    }
+
+    /**
+     * Reabrir venda (só gestor; chamado por OportunidadeService::reabrirVenda dentro da transação da mudança de etapa):
+     * cancela o pedido ativo da oportunidade e os compromissos futuros ligados a ele e cria a tarefa de aviso, como a
+     * venda desfeita, com o motivo "Venda reaberta por ...". Devolve o resumo (pedido, status anterior, compromissos,
+     * tarefa) ou null quando não havia pedido ativo (venda anterior à Etapa 9 ou pedido já cancelado).
+     */
+    public static function cancelarNaReabertura(int $oportunidadeId, string $motivo): ?array
+    {
+        $pedido = Db::linha('SELECT id, cancelado_em FROM pedidos WHERE oportunidade_id = ? FOR UPDATE', [$oportunidadeId]);
+        if (!$pedido || $pedido['cancelado_em'] !== null) {
+            return null;
+        }
+        $o = Db::linha('SELECT o.id, e.tipo AS etapa_tipo FROM oportunidades o JOIN etapas e ON e.id = o.etapa_id WHERE o.id = ?', [$oportunidadeId]);
+        return self::cancelarPedidoDaVenda($pedido, $o + ['etapa_nome' => '', 'cancelado_em' => null, 'motivo_cancelamento_id' => null], mb_substr($motivo, 0, 255));
+    }
+
+    /**
+     * Resumo para a tela "Reabrir venda": pedido ativo (id, número, status) e quantos compromissos futuros serão cancelados.
+     */
+    public static function resumoReabertura(int $oportunidadeId): array
+    {
+        $p = Db::linha('SELECT id, numero, status, cancelado_em FROM pedidos WHERE oportunidade_id = ?', [$oportunidadeId]);
+        if (!$p || $p['cancelado_em'] !== null) {
+            return ['pedido' => null, 'compromissos' => 0];
+        }
+        return ['pedido' => $p, 'compromissos' => count(self::compromissosDaVenda((int) $p['id'], $oportunidadeId))];
+    }
+
+    /**
+     * Responsável das tarefas automáticas da Etapa 9 (aviso de cancelamento, confirmação, pós-montagem). Decisão da
+     * usuária (08/12/2026): o vendedor do lead (a atendente usa o perfil vendedor); lead sem vendedor → o gestor.
+     * Com mais de um gestor ativo, a regra é fixa: o gestor que fez a ação (usuário logado com perfil gestor); quando
+     * não há gestor na ação (cron, vendedor, webhook), o primeiro gestor ativo por id. Sem gestor ativo: sem responsável.
+     */
+    public static function responsavelTarefa(?int $vendedorId): ?int
+    {
+        if ($vendedorId !== null) {
+            return $vendedorId;
+        }
+        $atual = Auth::id();
+        if ($atual !== null && Db::valor("SELECT 1 FROM usuarios WHERE id = ? AND perfil = 'gestor' AND ativo = 1", [$atual])) {
+            return $atual;
+        }
+        $g = Db::valor("SELECT MIN(id) FROM usuarios WHERE perfil = 'gestor' AND ativo = 1");
+        return $g !== null ? (int) $g : null;
     }
 
     /**
@@ -139,7 +195,7 @@ final class PosVenda
 
     /**
      * Tarefa "Avisar cliente e montador do cancelamento" (uma por cancelamento: a chave leva o horário do cancelamento,
-     * então desfazer de novo depois de refazer a venda cria outra). Vai para o vendedor do lead, como a confirmação.
+     * então desfazer de novo depois de refazer a venda cria outra). Vai para o vendedor do lead (sem vendedor: gestor).
      * Devolve o id da tarefa criada ou null se já existia.
      */
     private static function tarefaAvisoCancelamento(int $pedidoId, int $opId, string $canceladoEm, array $comps, string $montador, string $motivo): ?int
@@ -155,7 +211,7 @@ final class PosVenda
         $desc .= "\n" . ($montador !== '' ? 'Montador do pedido: ' . $montador . '.' : 'Nenhum montador registrado no pedido.');
         $criou = TarefaRepository::criarAutomatica([
             'oportunidade_id' => $opId,
-            'usuario_id' => $vendedor !== null ? (int) $vendedor : null,
+            'usuario_id' => self::responsavelTarefa($vendedor !== null ? (int) $vendedor : null),
             'titulo' => 'Avisar cliente e montador do cancelamento',
             'descricao' => $desc, 'tipo' => 'pos_venda',
             // Vence no fim do dia do cancelamento (horário da loja): entra em "Hoje", não nasce atrasada
@@ -260,7 +316,7 @@ final class PosVenda
         }
     }
 
-    /** Tarefas de pós-montagem (NPS, Google, foto) para o vendedor do lead. Devolve quantas criou. */
+    /** Tarefas de pós-montagem (NPS, Google, foto) para o vendedor do lead (sem vendedor: gestor). Devolve quantas criou. */
     public static function posMontagem(int $pedidoId): int
     {
         $p = Db::linha(
@@ -282,7 +338,7 @@ final class PosVenda
         $n = 0;
         // O que já foi registrado no pedido não vira tarefa de novo
         $feito = ['nps' => $p['nps'] !== null, 'google' => (int) $p['avaliacao_google_pedida'] === 1, 'foto' => (int) $p['foto_ambiente_pedida'] === 1];
-        $usuario = $p['vendedor_id'] !== null ? (int) $p['vendedor_id'] : null;
+        $usuario = self::responsavelTarefa($p['vendedor_id'] !== null ? (int) $p['vendedor_id'] : null);
         foreach (self::TAREFAS_POS_MONTAGEM as $k => [$automacao, $titulo, $descricao]) {
             if (!empty($feito[$k])) {
                 continue;
@@ -386,7 +442,7 @@ final class PosVenda
         if ($c['endereco']) {
             $desc .= ' Endereço: ' . $c['endereco'] . '.';
         }
-        $usuario = $c['vendedor_id'] !== null ? (int) $c['vendedor_id'] : null;
+        $usuario = self::responsavelTarefa($c['vendedor_id'] !== null ? (int) $c['vendedor_id'] : null); // sem vendedor: gestor
         // Voltou para um horário que já teve confirmação (remarcou e desfez) ou foi cancelado e reagendado:
         // reabre a tarefa que o próprio sistema cancelou (a chave única impede criar outra)
         if (TarefaRepository::reativarAutomatica($chave, $usuario, $vence)) {

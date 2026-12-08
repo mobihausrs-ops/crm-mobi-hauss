@@ -110,6 +110,7 @@ $r->post('/assistencias/{id}/resolver', [PedidosController::class, 'resolverAssi
 $r->post('/assistencias/{id}/reabrir', [PedidosController::class, 'reabrirAssistencia']);
 $r->post('/oportunidades/{id}/pedido', [PedidosController::class, 'criar']);
 $r->post('/oportunidades/{id}/vendedor', [OportunidadesController::class, 'trocarVendedor']);
+$r->post('/oportunidades/{id}/reabrir-venda', [OportunidadesController::class, 'reabrirVenda']);
 $r->get('/painel/posvenda', [PaineisController::class, 'posvenda']);
 
 // Configurações (só gestor; a checagem fica em cada ação)

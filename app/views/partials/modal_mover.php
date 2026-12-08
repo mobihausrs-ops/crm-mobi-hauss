@@ -89,3 +89,41 @@
     </div>
   </div>
 </div>
+
+<!-- Correção da venda fechada (decisão da usuária): "Reabrir venda" na ficha, só gestor. O modal é a confirmação: mostra
+     o status do pedido e quantos compromissos futuros serão cancelados; o servidor exige gestor, CSRF e confirmado = 1. -->
+<div class="modal fade" id="modalReabrirVenda" tabindex="-1" aria-labelledby="modalReabrirTitulo" aria-hidden="true" data-bs-backdrop="static">
+  <div class="modal-dialog modal-dialog-scrollable">
+    <form class="modal-content" id="formReabrir" novalidate>
+      <div class="modal-header">
+        <h2 class="modal-title h5" id="modalReabrirTitulo">Reabrir venda?</h2>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Voltar sem reabrir a venda"></button>
+      </div>
+      <div class="modal-body">
+        <p class="mb-2" data-reabrir-nome></p>
+        <div class="alert alert-warning d-flex gap-2 mb-3">
+          <i class="bi bi-exclamation-triangle-fill" aria-hidden="true"></i>
+          <p class="mb-0" data-reabrir-texto></p>
+        </div>
+        <div class="alert alert-danger d-none" role="alert" data-erro></div>
+        <div class="mb-3">
+          <label class="form-label" for="rbEtapa">Voltar para a etapa</label>
+          <select class="form-select" id="rbEtapa" name="etapa_id" required></select>
+        </div>
+        <div class="mb-3 d-none" data-rb-campo="valor_orcamento">
+          <label class="form-label" for="rbOrcamento">Valor do orçamento (R$)</label>
+          <input class="form-control" id="rbOrcamento" name="valor_orcamento" inputmode="decimal" maxlength="20" placeholder="0,00">
+        </div>
+        <div class="mb-3 d-none" data-rb-campo="motivo_obs">
+          <label class="form-label" for="rbObs">Motivo da mudança de etapa</label>
+          <input class="form-control" id="rbObs" name="motivo_obs" maxlength="255">
+        </div>
+        <p class="mb-0 small">A data e o valor da venda são apagados. Os compromissos que já aconteceram ficam como estão. A venda já enviada à Meta (API de Conversões) não é reenviada nem duplicada, nem se a venda for fechada de novo. Fica registrado na linha do tempo e na auditoria.</p>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal" data-reabrir-voltar>Voltar sem reabrir</button>
+        <button type="submit" class="btn btn-danger">Sim, reabrir a venda</button>
+      </div>
+    </form>
+  </div>
+</div>

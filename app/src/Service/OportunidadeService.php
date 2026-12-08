@@ -5,6 +5,8 @@ declare(strict_types=1);
 
 final class OportunidadeService
 {
+    /** Correção da venda fechada (decisão da usuária): texto exato do bloqueio, igual na tela e no servidor. */
+    public const MSG_VENDA_FECHADA = 'Venda fechada só pode ser cancelada. Para corrigir um lançamento, use Reabrir venda.';
     /**
      * Cria oportunidade (modal rápido). Se o WhatsApp já existe com oportunidade aberta, não cria nada
      * e devolve ['existe' => id]. Se o contato existe sem oportunidade aberta, cria nova no mesmo contato.
@@ -104,8 +106,13 @@ final class OportunidadeService
      * Lança ErroValidacao (com 'exige') quando falta algo.
      * Etapa 9 (ajuste): desfazer a venda com o pedido Em produção ou Pronto exige $confirmado; sem ele, lança
      * ErroValidacao com exige ['confirmado'] e a mensagem do aviso (o controller responde 409) e nada é gravado.
+     * Correção da venda fechada (decisão da usuária): da etapa do tipo ganho só se vai para a etapa do tipo cancelado.
+     * Qualquer outro destino (aberta, perdido, não qualificado e também outra etapa do tipo ganho) lança ErroValidacao
+     * com exige ['venda_fechada'] e MSG_VENDA_FECHADA (o controller responde 409) e nada é gravado, para todos os perfis.
+     * A única saída de ganho para etapa aberta é reabrirVenda (só gestor), que chama este método com $reabertura.
+     * $reabertura (uso interno de reabrirVenda): ['motivo' => texto do cancelamento dos compromissos].
      */
-    public static function moverEtapa(int $oportunidadeId, int $etapaId, array $x, int $usuarioId, bool $confirmado = false): array
+    public static function moverEtapa(int $oportunidadeId, int $etapaId, array $x, int $usuarioId, bool $confirmado = false, ?array $reabertura = null): array
     {
         $op = OportunidadeRepository::buscar($oportunidadeId);
         if (!$op) {
@@ -118,6 +125,13 @@ final class OportunidadeService
         }
         if ((int) $para['id'] === (int) $de['id']) {
             return $op;
+        }
+        if ($reabertura !== null) {
+            if ($de['tipo'] !== 'ganho' || $para['tipo'] !== 'aberta') {
+                throw new ErroValidacao('Reabrir venda: escolha uma etapa aberta deste funil.', ['etapa_id']);
+            }
+        } elseif ($de['tipo'] === 'ganho' && $para['tipo'] !== 'cancelado') {
+            throw new ErroValidacao(self::MSG_VENDA_FECHADA, ['venda_fechada']);
         }
 
         $mud = ['etapa_id' => (int) $para['id'], 'etapa_alterada_em' => agora_utc()];
@@ -204,7 +218,7 @@ final class OportunidadeService
         }
 
         $antes = array_intersect_key($op, $mud);
-        Db::transacao(static function () use ($oportunidadeId, $mud, $de, $para, $usuarioId, $propostaNova, $tipo, $confirmado): void {
+        $cancelados = Db::transacao(static function () use ($oportunidadeId, $mud, $de, $para, $usuarioId, $propostaNova, $tipo, $confirmado, $reabertura): ?array {
             // Trava a linha e confere se ninguém mudou a etapa enquanto as regras eram validadas
             $etapaAgora = Db::valor('SELECT etapa_id FROM oportunidades WHERE id = ? FOR UPDATE', [$oportunidadeId]);
             if ((int) $etapaAgora !== (int) $de['id']) {
@@ -219,7 +233,14 @@ final class OportunidadeService
                 }
             }
             OportunidadeRepository::atualizar($oportunidadeId, $mud);
-            AnotacaoRepository::registrarEtapa($oportunidadeId, (int) $de['id'], (int) $para['id'], $usuarioId);
+            $cancelados = null;
+            $detalhe = null;
+            if ($reabertura !== null) {
+                // Mesma transação: o pedido, os compromissos futuros e a tarefa de aviso caem junto com a mudança de etapa
+                $cancelados = PosVenda::cancelarNaReabertura($oportunidadeId, (string) $reabertura['motivo']);
+                $detalhe = self::detalheReabertura($cancelados);
+            }
+            AnotacaoRepository::registrarEtapa($oportunidadeId, (int) $de['id'], (int) $para['id'], $usuarioId, $reabertura !== null ? 'venda_reaberta' : null, $detalhe);
             if ($propostaNova !== null) {
                 $versao = PropostaRepository::proximaVersao($oportunidadeId);
                 PropostaRepository::criar([
@@ -228,11 +249,63 @@ final class OportunidadeService
                 ]);
                 PropostaRepository::substituirAnteriores($oportunidadeId, $versao);
             }
+            return $cancelados;
         });
         Auditoria::registrar('etapa_alterada', 'oportunidades', $oportunidadeId, ['de' => (int) $de['id'], 'para' => (int) $para['id'], 'antes' => self::semDadosPessoais($antes)]);
+        if ($reabertura !== null) {
+            // Sem nome, telefone ou texto livre: só ids, status e contagens (quem fez fica em usuario_id da auditoria)
+            Auditoria::registrar('venda_reaberta', 'oportunidades', $oportunidadeId, [
+                'etapa_de' => (int) $de['id'], 'etapa_para' => (int) $para['id'],
+                'pedido' => $cancelados['pedido'] ?? null, 'status_pedido' => $cancelados['status'] ?? null,
+                'compromissos_cancelados' => $cancelados['compromissos'] ?? 0, 'tarefa_aviso' => $cancelados['tarefa'] ?? null,
+                'antes' => self::semDadosPessoais($antes),
+            ], $usuarioId);
+        }
         $nova = OportunidadeRepository::buscar($oportunidadeId);
         Eventos::aoMudarEtapa($nova, $de, $para);
+        if ($reabertura !== null) {
+            $nova['reabertura'] = $cancelados;
+        }
         return $nova;
+    }
+
+    /**
+     * Reabrir venda (decisão da usuária, 08/12/2026; o controller exige gestor, CSRF e confirmação): tira a oportunidade
+     * da etapa do tipo ganho e a leva para a etapa ABERTA escolhida do mesmo funil. Faz o que a venda desfeita já fazia
+     * (limpa valor, data e "presencial" da venda e fechado_em; cancela o pedido e os compromissos futuros ligados a ele,
+     * com o motivo "Venda reaberta por <gestor>", e cria a tarefa de aviso), tudo na transação da mudança de etapa.
+     * Linha do tempo: mudança de etapa marcada "venda_reaberta" com o resumo; auditoria venda_reaberta.
+     * O Purchase da API de Conversões não é reenviado nem duplicado: a linha da venda é única por oportunidade
+     * (event_id crm-{id}-venda) e enviado/falhou/enviando nunca voltam para a fila (Conversoes::avaliar).
+     */
+    public static function reabrirVenda(int $oportunidadeId, int $etapaId, array $x, int $usuarioId): array
+    {
+        $op = OportunidadeRepository::buscar($oportunidadeId);
+        if (!$op) {
+            throw new ErroValidacao('Oportunidade não encontrada.');
+        }
+        if ($op['etapa_tipo'] !== 'ganho') {
+            throw new ErroValidacao('Esta oportunidade não está em venda fechada.');
+        }
+        $nome = (string) Db::valor('SELECT nome FROM usuarios WHERE id = ?', [$usuarioId]);
+        $para = EtapaRepository::buscar($etapaId);
+        // Só etapa ABERTA ativa do mesmo funil (a mesma etapa ganho não é "reabrir": moverEtapa não faria nada)
+        if (!$para || (int) $para['funil_id'] !== (int) $op['funil_id'] || (int) $para['ativa'] !== 1 || $para['tipo'] !== 'aberta') {
+            throw new ErroValidacao('Reabrir venda: escolha uma etapa aberta deste funil.', ['etapa_id']);
+        }
+        $motivo = 'Venda reaberta por ' . ($nome !== '' ? $nome : 'gestor') . ': a oportunidade voltou para a etapa "' . $para['nome'] . '".';
+        return self::moverEtapa($oportunidadeId, $etapaId, $x, $usuarioId, true, ['motivo' => $motivo]);
+    }
+
+    /** Resumo da reabertura para a linha do tempo (sem dado pessoal). */
+    private static function detalheReabertura(?array $c): string
+    {
+        if ($c === null) {
+            return 'Sem pedido ativo: nada foi cancelado.';
+        }
+        $txt = 'Pedido #' . $c['pedido'] . ' cancelado (estava "' . (PedidoRepository::STATUS[$c['status']] ?? $c['status']) . '"); '
+            . PainelFormato::plural((int) $c['compromissos'], 'compromisso futuro cancelado', 'compromissos futuros cancelados');
+        return $txt . ($c['tarefa'] !== null ? '; tarefa de aviso criada.' : '.');
     }
 
     /** Salva os campos editáveis da ficha (aba Dados). */
