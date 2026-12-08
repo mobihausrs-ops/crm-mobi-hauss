@@ -85,6 +85,11 @@ $r->post('/campanhas/carga/iniciar', [CampanhasController::class, 'cargaIniciar'
 $r->post('/campanhas/carga/lote', [CampanhasController::class, 'cargaLote']);
 $r->post('/campanhas/carga/cancelar', [CampanhasController::class, 'cargaCancelar']);
 
+// Etapa 6: API de Conversões (só gestor; a checagem fica em cada ação). Nenhuma rota chama a Meta: o cron envia.
+$r->get('/conversoes', [ConversoesController::class, 'index']);
+$r->post('/conversoes/teste', [ConversoesController::class, 'salvarTeste']);
+$r->post('/conversoes/{id}/reenviar', [ConversoesController::class, 'reenviar']);
+
 // Itens das etapas futuras: página "Em breve"
 $r->get('/painel/trafego', fn() => PaginaController::emBreve('trafego', 'Painel de tráfego', 'Etapa 7 (Painéis)'));
 $r->get('/painel/atendimento', fn() => PaginaController::emBreve('atendimento', 'Painel de atendimento', 'Etapa 7 (Painéis)'));
@@ -108,6 +113,7 @@ $r->post('/configuracoes/whatsapp/respostas/salvar', [WhatsappConfigController::
 $r->post('/configuracoes/whatsapp/respostas/{id}/apagar', [WhatsappConfigController::class, 'apagarResposta']);
 $r->post('/configuracoes/meta/salvar', [MetaAdsConfigController::class, 'salvar']);
 $r->post('/configuracoes/meta/testar', [MetaAdsConfigController::class, 'testar']);
+$r->post('/configuracoes/conversoes/salvar', [ConversoesController::class, 'salvarConfig']);
 
 // Usuários (oculto no menu na v1)
 $r->get('/usuarios', [UsuariosController::class, 'index']);

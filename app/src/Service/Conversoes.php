@@ -20,10 +20,10 @@ final class Conversoes
         'cancelamento' => ['nome' => 'OrderCanceled', 'rotulo' => 'Venda cancelada', 'gatilho' => 'Venda já enviada à Meta e cancelada depois (a venda não é reenviada).', 'valor' => true],
     ];
     public const STATUS = [
-        'pendente' => 'Pendente', 'enviado' => 'Enviado', 'falhou' => 'Falhou', 'sem_ctwa_clid' => 'Sem ctwa_clid',
+        'pendente' => 'Pendente', 'enviando' => 'Enviando', 'enviado' => 'Enviado', 'falhou' => 'Falhou', 'sem_ctwa_clid' => 'Sem ctwa_clid',
         'expirado' => 'Expirado', 'teste' => 'Lead de teste', 'desfeito' => 'Desfeito antes do envio', 'desligado' => 'Evento desligado',
     ];
-    /** Status que ainda podem mudar quando a oportunidade muda (os outros são finais: enviado e falhou). */
+    /** Status que ainda podem mudar quando a oportunidade muda (os outros são finais: enviando, enviado e falhou). */
     private const REAVALIAVEIS = ['sem_ctwa_clid', 'teste', 'desfeito', 'desligado', 'expirado'];
 
     public const VERSAO_PADRAO = 'v27.0';
@@ -353,6 +353,7 @@ final class Conversoes
         }
         $r = ['conversoes_enviados' => 0, 'conversoes_falhas' => 0, 'conversoes_expirados' => 0];
         try {
+            $r['conversoes_presos'] = self::recuperarPresos();
             $r['conversoes_avaliadas'] = self::varrer();
             $r['conversoes_expirados'] = self::expirar();
             if (self::pausadoAte() !== null) {
@@ -412,6 +413,20 @@ final class Conversoes
         $marca = count($ids) >= 500 ? (string) end($ids)['atualizado_em'] : $agora;
         ConfiguracaoRepository::set('conversoes_varredura_em', $marca);
         return count($vistos);
+    }
+
+    /**
+     * "enviando" há mais de 10 min (o processo caiu no meio do envio): volta para a fila contando a tentativa.
+     * Risco conhecido: se a Meta recebeu antes da queda, a nova tentativa duplica (a Meta não deduplica Business Messaging).
+     */
+    private static function recuperarPresos(): int
+    {
+        return Db::q(
+            "UPDATE eventos_conversao SET status = IF(tentativas + 1 >= ?, 'falhou', 'pendente'), tentativas = tentativas + 1,
+                    proxima_tentativa_em = ?, motivo = 'Envio interrompido sem confirmação da Meta (confira no Gerenciador de Eventos).'
+             WHERE status = 'enviando' AND ultima_tentativa_em < ?",
+            [self::MAX_TENTATIVAS, gmdate('Y-m-d H:i:s', time() + self::ESPERA_BASE_MIN * 60), gmdate('Y-m-d H:i:s', time() - 600)]
+        )->rowCount();
     }
 
     /** Pendentes velhos demais viram "expirado" (nunca entram num lote: derrubariam o lote inteiro). */
@@ -497,6 +512,18 @@ final class Conversoes
      */
     private static function enviarLote(array $lote, string $codigo, bool $dividir): array
     {
+        // Reserva: só sai o que ainda está pendente agora; "enviando" não é mexido pela avaliação (uma volta de etapa
+        // no meio do envio não pode apagar a marca de um evento que a Meta já recebeu)
+        if ($dividir) {
+            $agoraR = agora_utc();
+            $lote = array_values(array_filter($lote, static fn(array $i): bool => Db::q(
+                "UPDATE eventos_conversao SET status = 'enviando', ultima_tentativa_em = ? WHERE id = ? AND status = 'pendente'",
+                [$agoraR, (int) $i['linha']['id']]
+            )->rowCount() === 1));
+            if (!$lote) {
+                return ['enviados' => 0, 'falhas' => 0, 'parar' => false];
+            }
+        }
         $corpo = ['data' => array_column($lote, 'evento')];
         if ($codigo !== '') {
             $corpo['test_event_code'] = $codigo;
@@ -510,8 +537,12 @@ final class Conversoes
                 'token_no_corpo' => true,
             ]);
         } catch (MetaGraphErro $e) {
+            if (in_array($e->tipo, ['prazo', 'limite', 'config'], true)) {
+                // Não chegou a ser aceito: volta para a fila sem gastar tentativa
+                self::devolver($lote);
+            }
             if ($e->tipo === 'prazo') {
-                return ['enviados' => 0, 'falhas' => 0, 'parar' => true]; // fica para a próxima execução, sem gastar tentativa
+                return ['enviados' => 0, 'falhas' => 0, 'parar' => true]; // fica para a próxima execução
             }
             if ($e->tipo === 'limite') {
                 // Limite de uso: não repete; pausa pelo tempo informado (mínimo 15 min), sem gastar tentativa
@@ -526,12 +557,13 @@ final class Conversoes
             }
             if ($dividir && count($lote) > 1 && $e->tipo === 'parametro') {
                 $soma = ['enviados' => 0, 'falhas' => 0, 'parar' => false];
-                foreach ($lote as $item) {
+                foreach ($lote as $n => $item) {
                     $r = self::enviarLote([$item], $codigo, false);
                     $soma['enviados'] += $r['enviados'];
                     $soma['falhas'] += $r['falhas'];
                     if ($r['parar']) {
                         $soma['parar'] = true;
+                        self::devolver(array_slice($lote, $n + 1)); // os que não foram tentados voltam para a fila
                         break;
                     }
                 }
@@ -553,7 +585,7 @@ final class Conversoes
             Db::q(
                 "UPDATE eventos_conversao SET status = 'enviado', motivo = NULL, enviado_em = ?, ultima_tentativa_em = ?, tentativas = tentativas + 1,
                         proxima_tentativa_em = NULL, resposta = ?, payload_json = ?, test_event_code = ?, evento = ?
-                 WHERE id = ? AND status = 'pendente'",
+                 WHERE id = ? AND status = 'enviando'",
                 [$agora, $agora, $resumo, self::json($item['evento']), $codigo !== '' ? $codigo : null, $item['evento']['event_name'], (int) $item['linha']['id']]
             );
         }
@@ -571,7 +603,7 @@ final class Conversoes
         if ($t >= self::MAX_TENTATIVAS) {
             Db::q(
                 "UPDATE eventos_conversao SET status = 'falhou', tentativas = ?, ultima_tentativa_em = ?, proxima_tentativa_em = NULL, resposta = ?,
-                        motivo = ?, payload_json = ?, test_event_code = ?, evento = ? WHERE id = ? AND status = 'pendente'",
+                        motivo = ?, payload_json = ?, test_event_code = ?, evento = ? WHERE id = ? AND status = 'enviando'",
                 [$t, $agora, $texto, 'Falhou ' . $t . ' vezes. Confira a resposta e use "Reenviar".', self::json($evento), $codigo !== '' ? $codigo : null,
                  $evento['event_name'], (int) $l['id']]
             );
@@ -579,11 +611,18 @@ final class Conversoes
         }
         $espera = self::ESPERA_BASE_MIN * (2 ** ($t - 1));
         Db::q(
-            "UPDATE eventos_conversao SET tentativas = ?, ultima_tentativa_em = ?, proxima_tentativa_em = ?, resposta = ?, motivo = ?,
-                    payload_json = ?, test_event_code = ?, evento = ? WHERE id = ? AND status = 'pendente'",
+            "UPDATE eventos_conversao SET status = 'pendente', tentativas = ?, ultima_tentativa_em = ?, proxima_tentativa_em = ?, resposta = ?, motivo = ?,
+                    payload_json = ?, test_event_code = ?, evento = ? WHERE id = ? AND status = 'enviando'",
             [$t, $agora, gmdate('Y-m-d H:i:s', time() + $espera * 60), $texto, 'Nova tentativa em ' . $espera . ' min.', self::json($evento),
              $codigo !== '' ? $codigo : null, $evento['event_name'], (int) $l['id']]
         );
+    }
+
+    private static function devolver(array $lote): void
+    {
+        foreach ($lote as $item) {
+            Db::q("UPDATE eventos_conversao SET status = 'pendente' WHERE id = ? AND status = 'enviando'", [(int) $item['linha']['id']]);
+        }
     }
 
     /** Texto do erro gravado na fila (sem token; com a mensagem original da Meta e o código). */
