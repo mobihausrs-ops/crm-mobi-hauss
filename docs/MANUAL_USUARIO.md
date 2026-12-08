@@ -47,7 +47,8 @@ Entre em https://crm.mobihauss.com.br com seu e-mail e senha (botão **Entrar**)
 5. A venda desistiu depois? Mova para **Venda cancelada** e informe a data e o motivo. O pedido e os compromissos futuros de entrega, montagem, medição e assistência são cancelados juntos, e sai a tarefa **Avisar cliente e montador do cancelamento**. Se o pedido já estiver Em produção ou Pronto, o sistema pede confirmação antes.
 6. Venda fechada só sai para **Venda cancelada**. Se tentar levar para outra etapa, aparece "Venda fechada só pode ser cancelada. Para corrigir um lançamento, use Reabrir venda." e o cartão volta.
 7. Lançou a venda por engano? Só o gestor: na ficha, clique em **Reabrir venda**, escolha a etapa para onde ela volta e clique em **Sim, reabrir a venda**. A janela mostra o status do pedido e quantos compromissos futuros serão cancelados. O pedido e esses compromissos são cancelados, a data e o valor da venda são apagados e sai a tarefa **Avisar cliente e montador do cancelamento**. Fica na **Linha do tempo**. A venda já enviada à Meta não é enviada de novo.
-8. As tarefas automáticas (confirmação, aviso de cancelamento, pós-montagem) vão para o vendedor do lead. Lead sem vendedor: vão para o gestor.
+8. Venda cancelada só volta para o funil (etapa aberta, **Perdido** ou **Não qualificado**) pelo gestor, que move o cartão normalmente. O vendedor que tentar vê "Venda cancelada só pode voltar para o funil pelo gestor. Peça ao gestor para mover a oportunidade." e o cartão volta. O cliente refez a compra? Qualquer um pode mover de **Venda cancelada** para **Venda fechada**.
+9. As tarefas automáticas (confirmação, aviso de cancelamento, pós-montagem) vão para o vendedor do lead. Lead sem vendedor: vão para o gestor.
 
 ## 4. Ler os painéis
 

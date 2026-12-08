@@ -7,6 +7,8 @@ final class OportunidadeService
 {
     /** Correção da venda fechada (decisão da usuária): texto exato do bloqueio, igual na tela e no servidor. */
     public const MSG_VENDA_FECHADA = 'Venda fechada só pode ser cancelada. Para corrigir um lançamento, use Reabrir venda.';
+    /** Ressalva 27 (decisão da usuária, "só o gestor"): texto exato do bloqueio de cancelado para o funil, igual na tela e no servidor. */
+    public const MSG_CANCELADA_SO_GESTOR = 'Venda cancelada só pode voltar para o funil pelo gestor. Peça ao gestor para mover a oportunidade.';
     /**
      * Cria oportunidade (modal rápido). Se o WhatsApp já existe com oportunidade aberta, não cria nada
      * e devolve ['existe' => id]. Se o contato existe sem oportunidade aberta, cria nova no mesmo contato.
@@ -110,6 +112,12 @@ final class OportunidadeService
      * Qualquer outro destino (aberta, perdido, não qualificado e também outra etapa do tipo ganho) lança ErroValidacao
      * com exige ['venda_fechada'] e MSG_VENDA_FECHADA (o controller responde 409) e nada é gravado, para todos os perfis.
      * A única saída de ganho para etapa aberta é reabrirVenda (só gestor), que chama este método com $reabertura.
+     * Ressalva 27 (decisão da usuária, "só o gestor"): da etapa do tipo cancelado para etapa aberta, perdido ou não
+     * qualificado só o gestor move (perdido e não qualificado também, senão perdido → aberta seria um terceiro passo que
+     * contorna a regra). Para os outros perfis lança ErroValidacao com exige ['cancelado_so_gestor'] e
+     * MSG_CANCELADA_SO_GESTOR (o controller responde 409) e nada é gravado, com ou sem $confirmado. Cancelado → ganho
+     * (venda refeita) continua permitido a todos. O perfil vem do banco pelo $usuarioId (o controller passa o usuário
+     * logado), nunca do navegador, e é conferido de novo dentro da transação, com a linha travada.
      * $reabertura (uso interno de reabrirVenda): ['motivo' => texto do cancelamento dos compromissos].
      */
     public static function moverEtapa(int $oportunidadeId, int $etapaId, array $x, int $usuarioId, bool $confirmado = false, ?array $reabertura = null): array
@@ -132,6 +140,8 @@ final class OportunidadeService
             }
         } elseif ($de['tipo'] === 'ganho' && $para['tipo'] !== 'cancelado') {
             throw new ErroValidacao(self::MSG_VENDA_FECHADA, ['venda_fechada']);
+        } elseif (self::canceladoSoGestor((string) $de['tipo'], (string) $para['tipo'], $usuarioId)) {
+            throw new ErroValidacao(self::MSG_CANCELADA_SO_GESTOR, ['cancelado_so_gestor']);
         }
 
         $mud = ['etapa_id' => (int) $para['id'], 'etapa_alterada_em' => agora_utc()];
@@ -224,6 +234,13 @@ final class OportunidadeService
             if ((int) $etapaAgora !== (int) $de['id']) {
                 throw new ErroValidacao('Outra pessoa mudou esta oportunidade agora há pouco. Atualize a tela e tente de novo.');
             }
+            // Ressalva 27: confere de novo com a linha travada (tipo da etapa atual e perfil lidos agora do banco)
+            if ($reabertura === null) {
+                $tipoAgora = (string) Db::valor('SELECT tipo FROM etapas WHERE id = ?', [(int) $etapaAgora]);
+                if (self::canceladoSoGestor($tipoAgora, (string) $para['tipo'], $usuarioId)) {
+                    throw new ErroValidacao(self::MSG_CANCELADA_SO_GESTOR, ['cancelado_so_gestor']);
+                }
+            }
             // Venda desfeita com o pedido já na fábrica (Em produção ou Pronto): só com confirmação (o pedido fica travado
             // até o fim, então o status conferido é o que vale)
             if ($tipo !== 'ganho' && !$confirmado) {
@@ -295,6 +312,18 @@ final class OportunidadeService
         }
         $motivo = 'Venda reaberta por ' . ($nome !== '' ? $nome : 'gestor') . ': a oportunidade voltou para a etapa "' . $para['nome'] . '".';
         return self::moverEtapa($oportunidadeId, $etapaId, $x, $usuarioId, true, ['motivo' => $motivo]);
+    }
+
+    /**
+     * Ressalva 27: true quando a mudança sai de cancelado para aberta, perdido ou não qualificado e quem move não é
+     * gestor ativo. Perfil lido do banco pelo id do usuário logado (nada vindo do navegador).
+     */
+    private static function canceladoSoGestor(string $deTipo, string $paraTipo, int $usuarioId): bool
+    {
+        if ($deTipo !== 'cancelado' || in_array($paraTipo, ['ganho', 'cancelado'], true)) {
+            return false;
+        }
+        return !Db::valor("SELECT 1 FROM usuarios WHERE id = ? AND perfil = 'gestor' AND ativo = 1", [$usuarioId]);
     }
 
     /** Resumo da reabertura para a linha do tempo (sem dado pessoal). */

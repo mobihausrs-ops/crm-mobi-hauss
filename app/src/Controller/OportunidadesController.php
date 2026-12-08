@@ -71,6 +71,10 @@ final class OportunidadesController
             if ($e->exige === ['venda_fechada']) {
                 Resposta::json(['ok' => false, 'erro' => $e->getMessage(), 'venda_fechada' => true], 409);
             }
+            // Ressalva 27: de cancelado para o funil (aberta, perdido, não qualificado) só o gestor (nada foi gravado)
+            if ($e->exige === ['cancelado_so_gestor']) {
+                Resposta::json(['ok' => false, 'erro' => $e->getMessage(), 'cancelado_so_gestor' => true], 409);
+            }
             Resposta::json(['ok' => false, 'erro' => $e->getMessage(), 'exige' => $e->exige], 422);
         }
         Resposta::json(['ok' => true, 'cartao' => KanbanController::cartaoJson(OportunidadeRepository::cartao($id))]);
