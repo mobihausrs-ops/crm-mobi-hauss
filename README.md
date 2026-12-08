@@ -2,7 +2,7 @@
 
 CRM próprio da Mobi Hauss. Mostra quanto cada real investido em anúncio virou venda: anúncio → conversa no WhatsApp → lead qualificado → orçamento → venda. Depois devolve essas conversões para a Meta.
 
-- Tecnologia: PHP 8.1 ou mais novo (testado em 8.3), MySQL ou MariaDB (InnoDB, utf8mb4) e PDO.
+- Tecnologia: PHP 8.1 ou mais novo (testado em 8.3), MySQL 8+ ou MariaDB 10.6+ (InnoDB, utf8mb4) e PDO. As migrations rodam iguais nos dois (testadas em MySQL 8.0, MariaDB 10.6 e 10.11).
 - Sem framework, sem Composer e sem build.
 - Tela: Bootstrap 5.3.9, Bootstrap Icons, SortableJS e Chart.js, carregados do jsDelivr com SRI.
 - Hospedagem: Hostinger compartilhada (plano Business, LiteSpeed), no subdomínio crm.mobihauss.com.br.
@@ -48,7 +48,7 @@ app/                      FORA da pasta pública
   src/Service             regras de negócio e integrações
   src/Controller          ações das telas
   views/                  telas
-  migrations/             001_... a 010_... (SQL numerado)
+  migrations/             001_... a 013_... (SQL numerado)
   cron/                   run.php, migrate.php, backup.php, restaurar.php
   storage/                logs, sessões, cache, mídias, propostas, backups
 ferramentas/              só para cópia local (nunca publicar)
@@ -61,7 +61,7 @@ Resumo:
 
 1. Envie `app/` para fora da pasta pública e o conteúdo de `public_html/` para a pasta do subdomínio.
    - Se `app/` não ficar ao lado da pasta pública, ajuste `public_html/caminho_app.php`.
-2. Crie um banco MySQL vazio no hPanel.
+2. Crie um banco MySQL vazio no hPanel (MySQL 8+ ou MariaDB 10.6+). A instalação é do zero: o instalador roda todas as migrations, da 001 em diante, em ordem, nesse banco vazio.
 3. Ative o SSL e o PHP 8.3. Confira as extensões pdo_mysql, mbstring, curl, fileinfo e openssl.
 4. Abra `https://crm.mobihauss.com.br/install.php` e informe:
    - a chave do arquivo `app/storage/instalacao.chave`;
@@ -91,7 +91,9 @@ Passo a passo completo, com as telas do hPanel e da Meta e as fontes oficiais: [
 4. Regras para migrations novas:
    - arquivo `app/migrations/NNN_nome.sql`;
    - **nunca** altere uma migration já entregue: crie outra;
-   - prefira `IF NOT EXISTS`.
+   - o SQL precisa rodar igual em MySQL 8 e MariaDB 10.6+: nada de sintaxe exclusiva do MariaDB (`ADD COLUMN IF NOT EXISTS`, `DROP INDEX IF EXISTS` e similares); antes de cada ALTER, confira em `information_schema` e altere só o que falta (modelo na `011_posvenda_agenda.sql`; regra completa no topo de `app/src/Service/Migrador.php`); `CREATE TABLE IF NOT EXISTS` vale nos dois;
+   - sem `DELIMITER` nem procedure (o Migrador divide o arquivo por `;`);
+   - confira com `php ferramentas/conferir_migrations.php` (falha se a regra for quebrada).
 
 ## Crons
 
@@ -163,6 +165,7 @@ Todo segredo fica **só** em `app/config.php`:
 
 1. Cópia local usada nas etapas:
    - Apache com HTTPS e MariaDB 10.11;
+   - instalação do zero conferida também em MySQL 8.0 e MariaDB 10.6 (contêineres locais), com o servidor embutido do PHP;
    - o `public_html/.htaccess` foi testado só no Apache; no LiteSpeed da Hostinger ele precisa ser conferido na publicação.
 2. Instale pela própria tela `install.php`, com um banco vazio.
    - Em `localhost` ou `127.0.0.1`, a URL pode ser `http://`.

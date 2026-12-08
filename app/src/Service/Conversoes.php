@@ -309,7 +309,7 @@ final class Conversoes
             }
             $editadaDepois = Db::valor(
                 "SELECT 1 FROM auditoria WHERE entidade = 'oportunidades' AND entidade_id = ? AND acao = 'oportunidade_editada'
-                   AND criado_em >= ? AND dados_json LIKE '%\"qualificou\":true%' LIMIT 1",
+                   AND criado_em >= ? AND JSON_UNQUOTE(JSON_EXTRACT(dados_json, '$.qualificou')) = 'true' LIMIT 1",
                 [(string) $op['id'], $inicio]
             );
             return $editadaDepois ? null : 'Já estava qualificado antes do início das conversões (' . $quando . '): não é enviado com a data de hoje.';

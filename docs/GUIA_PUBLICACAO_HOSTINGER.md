@@ -93,7 +93,7 @@ Qual caso vale para esta conta: **conferir no painel**. A documentação da Host
    - **MySQL database name**: por exemplo `crm`;
    - **MySQL username**: por exemplo `crm`;
    - **Password**: digite uma senha ou clique em **Generate password**.
-5. Não marque "Import data from a file". O instalador exige um banco vazio e recusa banco com tabelas (`public_html/install.php`).
+5. Não marque "Import data from a file". A instalação na Hostinger é do zero: o instalador exige um banco vazio, recusa banco com tabelas (`public_html/install.php`) e cria tudo sozinho, rodando todas as migrations em ordem (parte 7). Não é preciso importar nem rodar SQL à mão.
 6. Clique em **Create**.
 7. Anote o nome completo do banco e do usuário.
    - A Hostinger acrescenta um prefixo, como `u123456789_`, que não pode ser tirado.
@@ -105,7 +105,9 @@ Fonte: https://www.hostinger.com/support/1583542-how-to-create-a-new-mysql-datab
 Pontos para **conferir no painel**:
 
 - Host e porta do MySQL. O instalador já vem com `localhost` e `3306`. A Hostinger diz apenas que os dados de conexão "aparecem na página do banco".
-- Versão do MySQL ou do MariaDB. Os painéis do CRM usam a função `LEAD()`, que pede MySQL 8 ou mais novo, ou MariaDB 10.2 ou mais novo (registrado em `ESTADO_DO_PROJETO.md`).
+- Versão do MySQL ou do MariaDB. Serve qualquer um dos dois: MySQL 8 ou mais novo, ou MariaDB 10.6 ou mais novo.
+  - As migrations não usam comando exclusivo do MariaDB. A instalação do zero (001 a 013) foi testada em MySQL 8.0.46, MariaDB 10.6.28 e MariaDB 10.11.14, com o mesmo resultado nos três (evidência: `crm-etapa9/testes/migrations_mysql_mariadb/`).
+  - O mínimo vem dos painéis do CRM, que usam a função `LEAD()` (MySQL 8 ou MariaDB 10.2 ou mais novo, registrado em `ESTADO_DO_PROJETO.md`). Não foi testado em MariaDB abaixo de 10.6.
 
 ---
 
@@ -251,7 +253,9 @@ Como aplicar no CRM:
 6. Parte "5. Gestor (primeiro usuário)":
    - **Nome**, **E-mail** e **Senha**;
    - a senha precisa de pelo menos 8 caracteres, com maiúscula, minúscula e número.
-7. Clique em **Instalar**. Quando der certo, aparece "Instalação concluída" com a lista de migrations aplicadas (001 a 010 no código de hoje).
+7. Clique em **Instalar**. O instalador roda todas as migrations em ordem, da 001 à última, no banco vazio. Quando der certo, aparece "Instalação concluída" com a lista de migrations aplicadas (001 a 013 no código de hoje, 13 itens).
+   - Vale igual para MySQL 8 e MariaDB 10.6 ou mais novo.
+   - Não rode nenhuma migration à mão antes nem depois da instalação. O `app/cron/migrate.php` só é usado nas atualizações futuras (parte 13).
    - Ao terminar, o instalador já gravou `app/config.php` e `app/storage/instalado.lock`.
    - Ele também apagou a chave de instalação.
 8. **Apague o arquivo `install.php`** da pasta do subdomínio pelo Gerenciador de arquivos.
@@ -508,7 +512,7 @@ Com SSH:
    - backup manual da Hostinger (parte 11);
    - cópia datada dos arquivos que vão mudar, numa pasta fora da pública, por exemplo `domains/crm.mobihauss.com.br/backup-AAAA-MM-DD/`.
 2. Envie primeiro os arquivos novos e os de `app/migrations/`. Depois o resto do código. Os arquivos de `public_html/assets/` vão por último.
-3. Aplique as migrations novas:
+3. Aplique as migrations novas (só as que ainda não rodaram; o sistema anota cada uma na tabela `migrations`):
    - comando: `/usr/bin/php /home/USUARIO/domains/crm.mobihauss.com.br/app/cron/migrate.php`;
    - sem SSH, crie um cron do tipo PHP com esse comando, use **Run now**, leia **View Output** ("Aplicadas: ..." ou "Nenhuma migration pendente.") e apague o cron.
 4. Abra o CRM e confira as telas que mudaram.

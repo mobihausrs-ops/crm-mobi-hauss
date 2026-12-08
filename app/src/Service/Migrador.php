@@ -1,6 +1,11 @@
 <?php
 // Aplica as migrations numeradas de /app/migrations (001_..., 002_...) uma única vez cada.
-// Regras para as próximas migrations: nunca alterar uma já entregue; preferir IF NOT EXISTS.
+// Regras para as próximas migrations: nunca alterar uma já entregue; o SQL precisa rodar igual em MySQL 8 e
+// MariaDB 10.6+, então nada de sintaxe exclusiva do MariaDB (ADD COLUMN IF NOT EXISTS, DROP INDEX IF EXISTS,
+// DROP FOREIGN KEY IF EXISTS e similares). Antes de cada ALTER, conferir em information_schema (COLUMNS, STATISTICS,
+// TABLE_CONSTRAINTS) e executar o ALTER só se faltar, com SET @sql = (SELECT IF(...)); PREPARE/EXECUTE/DEALLOCATE
+// (modelo na 011). CREATE TABLE IF NOT EXISTS vale nos dois. Sem DELIMITER/procedure: aqui cada ";" fora de aspas
+// encerra um comando. O teste ferramentas/conferir_migrations.php falha se a regra for quebrada.
 declare(strict_types=1);
 
 final class Migrador
