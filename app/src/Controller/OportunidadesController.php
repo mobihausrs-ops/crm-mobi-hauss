@@ -256,27 +256,51 @@ final class OportunidadesController
     {
         Acesso::exigirGestor();
         $op = self::oportunidade($id);
+        // Etapa 5: a tela Campanhas (Leads sem origem) usa esta mesma ação e volta para ela
+        $volta = post_texto('voltar', 300) !== '' ? CampanhasController::voltar("/oportunidades/$id") : "/oportunidades/$id";
         $anuncio = post_texto('anuncio_id', 32);
         $campanha = post_texto('campanha_id', 32);
         foreach ([$anuncio, $campanha] as $v) {
             if ($v !== '' && !preg_match('/^\d{1,32}$/', $v)) {
-                Retorno::erro('Informe o ID do anúncio ou da campanha só com números.', "/oportunidades/$id");
+                Retorno::erro('Informe o ID do anúncio ou da campanha só com números.', $volta);
             }
+        }
+        if ($anuncio === '' && $campanha === '' && post_texto('voltar', 300) !== '') {
+            Retorno::erro('Escolha a campanha ou informe o ID do anúncio.', $volta);
         }
         $conjunto = null;
         if ($anuncio !== '') {
-            $a = Db::linha('SELECT conjunto_id, campanha_id FROM meta_anuncios WHERE id = ?', [$anuncio]);
-            if ($a) {
-                $conjunto = $a['conjunto_id'];
-                $campanha = $campanha !== '' ? $campanha : (string) ($a['campanha_id'] ?? '');
+            // Etapa 5: anúncio fora do cadastro → busca na Meta na hora (GET /{ad_id}, timeout de 10 s, sem nova tentativa);
+            // sem token, com aviso ou pausado, segue como na Etapa 4. Limite ou token recusado: registra pausa/aviso.
+            if (!Db::valor('SELECT 1 FROM meta_anuncios WHERE id = ?', [$anuncio]) && MetaAdsConfig::configurado() && MetaAdsConfig::pausadoAte() === null && MetaAdsConfig::alerta() === null) {
+                MetaGraph::definirPrazo(MetaSync::PRAZO_ATRIBUICAO);
+                try {
+                    MetaSync::garantir('anuncio', $anuncio, MetaSync::OP_CURTA);
+                } catch (MetaGraphErro $e) {
+                    Log::aviso('Atribuição manual: anúncio não lido na Meta', ['tipo' => $e->tipo, 'codigo' => $e->codigoMeta]);
+                    if ($e->deAcesso() || $e->tipo === 'limite') {
+                        MetaSync::tratarErro($e);
+                    }
+                } finally {
+                    MetaGraph::semPrazo();
+                }
             }
-        }
-        if ($conjunto !== null && $campanha === '') {
-            $campanha = (string) (Db::valor('SELECT campanha_id FROM meta_conjuntos WHERE id = ?', [$conjunto]) ?? '');
+            // Anúncio conhecido: campanha e conjunto vêm sempre dele (nunca campanha de um e conjunto de outro)
+            $a = MetaSync::anuncioInfo($anuncio);
+            if ($a && $a['campanha_id'] !== null) {
+                if ($campanha !== '' && $campanha !== $a['campanha_id']) {
+                    $nome = (string) (Db::valor('SELECT nome FROM meta_campanhas WHERE id = ?', [$a['campanha_id']]) ?? $a['campanha_id']);
+                    Retorno::erro('O anúncio pertence à campanha "' . $nome . '". Escolha a campanha ou informe o anúncio, não os dois.', $volta, 422, ['campo' => 'campanha_id']);
+                }
+                $campanha = $a['campanha_id'];
+                $conjunto = $a['conjunto_id'];
+            } elseif ($a) {
+                $conjunto = $a['conjunto_id'];
+            }
         }
         $origemId = post_int('origem_id');
         if ($origemId !== null && !Db::valor("SELECT 1 FROM listas WHERE id = ? AND tipo = 'origem'", [$origemId])) {
-            Retorno::erro('Origem inválida.', "/oportunidades/$id");
+            Retorno::erro('Origem inválida.', $volta);
         }
         $tipo = ($anuncio !== '' || $campanha !== '') ? 'manual' : 'nenhuma';
         Db::q('UPDATE oportunidades SET anuncio_id = ?, conjunto_id = ?, campanha_id = ?, atribuicao_tipo = ?, origem_id = COALESCE(?, origem_id) WHERE id = ?',
@@ -285,7 +309,7 @@ final class OportunidadesController
             'antes' => ['anuncio' => $op['anuncio_id'], 'campanha' => $op['campanha_id'], 'tipo' => $op['atribuicao_tipo'], 'origem' => $op['origem_id']],
             'depois' => ['anuncio' => $anuncio ?: null, 'campanha' => $campanha ?: null, 'tipo' => $tipo, 'origem' => $origemId ?? $op['origem_id']],
         ]);
-        Retorno::ok('Atribuição corrigida.', "/oportunidades/$id");
+        Retorno::ok('Atribuição corrigida.', $volta);
     }
 
     public static function dadosFicha(array $op): array

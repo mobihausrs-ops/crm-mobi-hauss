@@ -244,3 +244,17 @@ textarea.ce-texto { resize: none; min-height: 44px; max-height: 160px; overflow-
 .ficha-msg { padding: .5rem .75rem; border-radius: .5rem; max-width: 92%; }
 .ficha-msg-entrada { background: var(--bs-tertiary-bg); align-self: flex-start; }
 .ficha-msg-saida { background: var(--bs-success-bg-subtle); align-self: flex-end; }
+
+/* Etapa 5: tela Campanhas (árvore Campanha > Conjunto > Anúncio) */
+.arvore-resumo { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem 1rem; cursor: pointer; list-style: none; min-height: 44px; }
+.arvore-resumo::-webkit-details-marker { display: none; }
+.arvore-resumo::before { content: "\25B8"; color: #495057; flex-shrink: 0; transition: transform .15s; }
+details[open] > .arvore-resumo::before { transform: rotate(90deg); }
+.arvore-titulo { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem .5rem; flex: 1 1 260px; min-width: 0; overflow-wrap: anywhere; }
+.metricas { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .25rem .75rem; flex: 1 1 300px; min-width: 0; }
+.metricas dt { font-size: .75rem; font-weight: 400; color: #495057; }
+.metricas dd { margin: 0; font-weight: 600; }
+.arvore-sub { border: 1px solid #dee2e6; border-radius: .375rem; padding: .25rem .75rem .5rem; background: #fbfbfc; }
+.arvore-anuncio { border-top: 1px solid #e9ecef; padding: .5rem 0; display: flex; flex-direction: column; gap: .25rem; }
+.arvore-anuncio .arvore-titulo, .arvore-anuncio .metricas { flex: none; }
+@media (prefers-reduced-motion: reduce) { .arvore-resumo::before { transition: none; } }

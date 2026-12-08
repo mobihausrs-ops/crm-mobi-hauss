@@ -141,6 +141,11 @@ if (Requisicao::metodo() === 'POST' && $requisitosOk) {
                     'app_secret' => '',
                     'graph_base' => 'https://graph.facebook.com',
                 ],
+                // Meta Marketing API (Etapa 5): token com ads_read, digitado pela usuária direto neste arquivo
+                'meta_ads' => [
+                    'token' => '',
+                    'graph_base' => 'https://graph.facebook.com',
+                ],
             ];
             $php = "<?php\n// Configuração do CRM Mobi Hauss. Gerado pelo instalador em " . gmdate('Y-m-d H:i') . " UTC.\n"
                 . "// Contém senhas: nunca envie este arquivo para o Git nem por chat.\n"

@@ -671,7 +671,8 @@ final class WhatsappProcessador
         $melhor = null;
         foreach (Db::todas("SELECT id, linha_id, frase_inicial FROM meta_campanhas WHERE frase_inicial IS NOT NULL AND frase_inicial <> ''") as $c) {
             $f = texto_normalizado((string) $c['frase_inicial']);
-            if ($f !== '' && str_contains($t, ' ' . $f . ' ') && ($melhor === null || mb_strlen($f) > $melhor[0])) {
+            // Frase curta gravada antes da regra da Etapa 5 (ex.: "Olá!!!") é ignorada: atribuiria conversas erradas
+            if ($f !== '' && frase_inicial_suficiente($f) && str_contains($t, ' ' . $f . ' ') && ($melhor === null || mb_strlen($f) > $melhor[0])) {
                 $melhor = [mb_strlen($f), $c];
             }
         }
