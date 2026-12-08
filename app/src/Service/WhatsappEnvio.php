@@ -10,19 +10,69 @@ final class WhatsappEnvio
     public const AVISO_CUSTO = 'Esta mensagem será cobrada pela Meta. Prefira responder pelo celular.';
     private const CACHE_TEMPLATES_S = 3600;
 
+    private const CACHE_COTA_S = 60;
+    /** Mensagem presa em "enviando" por mais que isso vira "falhou" (cron). */
+    public const ENVIANDO_MAX_MIN = 10;
+
     /**
      * Mensagens de serviço usadas no mês (mês civil no fuso da loja): enviadas pelo CRM (texto e mídia, sem template)
      * ou que a Meta já marcou com pricing type "regular" (cobradas). Cada mensagem conta uma vez.
+     * Não conta o que a Meta marcou como free_entry_point (janela gratuita do anúncio).
+     * Duas contagens por índice (idx_msg_cota e idx_msg_pricing) e cache de 60 s em storage/cache.
      */
-    public static function usoCotaMes(): int
+    public static function usoCotaMes(bool $forcar = false): int
     {
         $inicio = (new DateTimeImmutable('first day of this month 00:00', fuso_exibicao()))->setTimezone(new DateTimeZone('UTC'))->format('Y-m-d H:i:s');
-        return (int) Db::valor(
+        $arq = STORAGE_DIR . '/cache/whatsapp_cota.json';
+        if (!$forcar && is_file($arq)) {
+            $c = json_decode((string) @file_get_contents($arq), true);
+            if (is_array($c) && ($c['inicio'] ?? '') === $inicio && time() - (int) ($c['em'] ?? 0) < self::CACHE_COTA_S) {
+                return (int) $c['uso'];
+            }
+        }
+        $crm = (int) Db::valor(
             "SELECT COUNT(*) FROM mensagens
-             WHERE criado_em >= ? AND direcao = 'saida' AND status <> 'falhou'
-               AND ((origem = 'crm' AND tipo <> 'template') OR pricing_tipo = 'regular')",
+             WHERE direcao = 'saida' AND origem = 'crm' AND criado_em >= ?
+               AND tipo <> 'template' AND status <> 'falhou' AND (pricing_tipo IS NULL OR pricing_tipo <> 'free_entry_point')",
             [$inicio]
         );
+        $cobradas = (int) Db::valor(
+            "SELECT COUNT(*) FROM mensagens
+             WHERE pricing_tipo = 'regular' AND criado_em >= ? AND direcao = 'saida' AND status <> 'falhou'
+               AND NOT (origem = 'crm' AND tipo <> 'template')",
+            [$inicio]
+        );
+        $uso = $crm + $cobradas;
+        @file_put_contents($arq, (string) json_encode(['inicio' => $inicio, 'em' => time(), 'uso' => $uso]), LOCK_EX);
+        return $uso;
+    }
+
+    /** Depois de um envio pelo CRM a contagem muda: descarta o cache. */
+    public static function limparCacheCota(): void
+    {
+        @unlink(STORAGE_DIR . '/cache/whatsapp_cota.json');
+    }
+
+    /**
+     * Resposta pelo CRM em até 24 h da mensagem vinda do anúncio (referral): é grátis e abre a janela de entrada
+     * gratuita de 7 dias (pesquisa_meta_whatsapp.md). Só vale enquanto a janela gratuita ainda não foi aberta.
+     */
+    public static function respostaAbreEntradaGratuita(array $cv): bool
+    {
+        $ref = $cv['referral_em'] ?? null;
+        return $ref !== null && time() <= (int) strtotime($ref . ' UTC') + 86400
+            && (($cv['janela_entrada_expira_em'] ?? null) === null || $cv['janela_entrada_expira_em'] <= agora_utc());
+    }
+
+    /** Cron: mensagem que ficou em "enviando" (queda no meio do envio) vira "falhou" depois de 10 min. */
+    public static function expirarEnviando(): int
+    {
+        return Db::q(
+            "UPDATE mensagens SET status = 'falhou', erro = ?, atualizado_em = ?
+             WHERE status = 'enviando' AND direcao = 'saida' AND criado_em < ?",
+            ['Envio não confirmado pela Meta (tempo esgotado). Confira no celular antes de enviar de novo.', agora_utc(),
+             gmdate('Y-m-d H:i:s', time() - self::ENVIANDO_MAX_MIN * 60)]
+        )->rowCount();
     }
 
     public static function janelaAberta(array $cv): bool
@@ -43,6 +93,9 @@ final class WhatsappEnvio
         }
         if (self::entradaGratuitaAtiva($cv)) {
             return ['cobrada' => false, 'motivo' => 'Janela gratuita do anúncio ativa até ' . data_br($cv['janela_entrada_expira_em']) . '.'];
+        }
+        if (self::respostaAbreEntradaGratuita($cv)) {
+            return ['cobrada' => false, 'motivo' => 'Cliente veio de anúncio: responder agora é grátis e abre a janela gratuita de 7 dias.'];
         }
         $uso = self::usoCotaMes();
         $cota = WhatsappConfig::cotaServicoMensal();
@@ -263,6 +316,7 @@ final class WhatsappEnvio
                 'crm', $usuarioId, $conteudo['previa']);
         });
         WhatsappProcessador::sincronizarStatus($wamid);
+        self::limparCacheCota();
         Auditoria::registrar('whatsapp_mensagem_enviada', 'conversas', (int) $cv['id'], ['mensagem' => $id, 'origem' => $origem]);
         return ['id' => $id];
     }

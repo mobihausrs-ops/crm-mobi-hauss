@@ -35,6 +35,7 @@ try {
     $r = [];
     foreach ([
         'whatsapp' => static fn() => WhatsappWebhook::processarPendentes(),
+        'whatsapp_enviando' => static fn() => ['enviando_expiradas' => WhatsappEnvio::expirarEnviando()],
         'midia' => static fn() => WhatsappMidia::cron(),
         'limpeza_whatsapp' => static fn() => ['webhook_apagados' => WhatsappWebhook::limparAntigos(),
             'status_apagados' => Db::q('DELETE FROM mensagem_status WHERE criado_em < ? LIMIT 5000', [gmdate('Y-m-d H:i:s', time() - 90 * 86400)])->rowCount()],

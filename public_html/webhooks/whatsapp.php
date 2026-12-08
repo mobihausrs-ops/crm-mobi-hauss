@@ -48,11 +48,12 @@ try {
         exit;
     }
     if (!WhatsappWebhook::assinaturaValida($corpo, (string) ($_SERVER['HTTP_X_HUB_SIGNATURE_256'] ?? ''))) {
-        Log::aviso('Webhook WhatsApp: assinatura inválida ou ausente', ['ip' => ip_cliente()]);
+        WhatsappWebhook::registrarRecusa(ip_cliente()); // no máximo 1 linha de log por IP por minuto
         webhook_responder(403, 'Forbidden');
         exit;
     }
-    if (!is_array(json_decode($corpo, true))) {
+    // JSON inválido ou com mais de 64 níveis: recusado já no recebimento (não entra na fila)
+    if (!WhatsappWebhook::corpoValido($corpo)) {
         webhook_responder(400, 'Bad Request');
         exit;
     }

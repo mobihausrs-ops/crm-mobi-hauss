@@ -112,11 +112,23 @@ $selo = static fn(bool $ok, string $sim, string $nao): string => $ok
         <li class="mb-1">Chave secreta do app (app/config.php): <?= $selo($secretOk, 'preenchida', 'vazia: o webhook recusa tudo') ?></li>
         <?php if ($graphTeste): ?><li class="mb-1"><span class="badge text-bg-info">Modo de teste: Graph API apontando para outro servidor</span></li><?php endif; ?>
         <li class="mb-1">Fila do webhook: <?= (int) $fila['pendentes'] ?> pendente(s), <?= (int) $fila['erros'] ?> com erro.</li>
+        <?php if ($fila['ultimo_erro']): ?>
+        <li class="mb-1 text-break">Último erro (<?= h(data_br((string) $fila['ultimo_erro']['processado_em'])) ?>): <?= h(mb_strimwidth((string) $fila['ultimo_erro']['erro'], 0, 220, '…')) ?></li>
+        <?php endif; ?>
         <li class="mb-1">Último aviso recebido da Meta: <?= $fila['ultimo'] ? h(data_br($fila['ultimo'])) : 'nenhum' ?></li>
         <?php if ($historico): ?>
         <li class="mb-1">Importação do histórico: fase <?= h((string) ($historico['fase'] ?? '')) ?>, progresso <?= h((string) ($historico['progresso'] ?? '')) ?>% (<?= h(data_br((string) ($historico['em'] ?? ''))) ?>)</li>
         <?php endif; ?>
+        <?php if ($historicoSoContatos): ?>
+        <li class="mb-1">Histórico do celular: só de quem já é contato do CRM<?= $historicoIgnoradas ? ' (' . (int) $historicoIgnoradas . ' conversa(s) de outros números ignorada(s))' : '' ?>.</li>
+        <?php endif; ?>
       </ul>
+      <?php if ((int) $fila['erros'] > 0): ?>
+      <form method="post" action="<?= h(url('/configuracoes/whatsapp/reprocessar')) ?>" class="mb-3">
+        <?= Csrf::campo() ?>
+        <button class="btn btn-outline-danger" type="submit" data-confirmar="Devolver à fila os <?= (int) $fila['erros'] ?> aviso(s) com erro? O que já entrou no CRM não é duplicado."><i class="bi bi-arrow-repeat" aria-hidden="true"></i> Reprocessar erros</button>
+      </form>
+      <?php endif; ?>
       <?php if ($ultimoStatus): ?>
       <div class="alert <?= $ultimoStatus['ok'] ? 'alert-success' : 'alert-warning' ?> small" role="status">
         <?php if ($ultimoStatus['ok']): ?>

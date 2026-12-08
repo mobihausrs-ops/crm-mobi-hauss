@@ -60,6 +60,22 @@ final class WhatsappMidia
         return [$rel, $abs];
     }
 
+    /**
+     * Nome para exibir/baixar com a extensão do tipo REAL do arquivo (nunca a que o cliente mandou):
+     * "fatura.exe" detectado como texto vira "fatura.txt".
+     */
+    public static function nomeComExtensaoReal(?string $nome, string $mime): ?string
+    {
+        $ext = self::MIMES[$mime][1] ?? null;
+        $nome = trim((string) $nome);
+        if ($ext === null || $nome === '') {
+            return $nome !== '' ? $nome : null;
+        }
+        $base = preg_replace('/\.[^.]{1,10}$/u', '', $nome) ?? $nome;
+        $base = rtrim($base, '. ');
+        return mb_substr(($base !== '' ? $base : 'arquivo'), 0, 180) . '.' . $ext;
+    }
+
     /** Tipo real do arquivo (finfo) aceito para a categoria; arquivos Office podem aparecer como zip/ole. */
     public static function mimeReal(string $arquivo, ?string $declarado): ?string
     {
@@ -91,7 +107,7 @@ final class WhatsappMidia
      */
     public static function baixarMensagem(int $mensagemId): bool
     {
-        $m = Db::linha("SELECT id, midia_id, midia_mime, midia_status, midia_tentativas, tipo FROM mensagens WHERE id = ?", [$mensagemId]);
+        $m = Db::linha("SELECT id, midia_id, midia_mime, midia_nome, midia_status, midia_tentativas, tipo FROM mensagens WHERE id = ?", [$mensagemId]);
         if (!$m || $m['midia_status'] !== 'pendente' || !$m['midia_id']) {
             return false;
         }
@@ -139,8 +155,8 @@ final class WhatsappMidia
         }
         @chmod($abs, 0640);
         Db::q(
-            "UPDATE mensagens SET midia_caminho = ?, midia_mime = ?, midia_tamanho = ?, midia_status = 'baixada', atualizado_em = ? WHERE id = ? AND midia_status = 'pendente'",
-            [$rel, $mime, (int) filesize($abs), agora_utc(), $mensagemId]
+            "UPDATE mensagens SET midia_caminho = ?, midia_mime = ?, midia_tamanho = ?, midia_nome = ?, midia_status = 'baixada', atualizado_em = ? WHERE id = ? AND midia_status = 'pendente'",
+            [$rel, $mime, (int) filesize($abs), self::nomeComExtensaoReal($m['midia_nome'], $mime), agora_utc(), $mensagemId]
         );
         return true;
     }
@@ -186,7 +202,8 @@ final class WhatsappMidia
         }
         @chmod($abs, 0640);
         $nome = preg_replace('/[^\p{L}\p{N} ._()-]+/u', '_', basename((string) ($f['name'] ?? 'arquivo'))) ?? 'arquivo';
-        return [$rel, $abs, $mime, $cat, $tam, mb_substr($nome, 0, 120)];
+        $nome = self::nomeComExtensaoReal(mb_substr($nome, 0, 120), $mime) ?? ('arquivo.' . self::MIMES[$mime][1]);
+        return [$rel, $abs, $mime, $cat, $tam, $nome];
     }
 
     /** Envia o arquivo à Meta (POST /{phone-number-id}/media) e devolve o media id. */
@@ -211,7 +228,7 @@ final class WhatsappMidia
         }
         $tam = (int) filesize($abs);
         $inline = !$baixar && in_array(self::MIMES[$mime][0], ['image', 'audio', 'video', 'sticker'], true);
-        $nome = $m['midia_nome'] ?: ('arquivo.' . self::MIMES[$mime][1]);
+        $nome = self::nomeComExtensaoReal($m['midia_nome'], $mime) ?? ('arquivo.' . self::MIMES[$mime][1]);
         $nomeAscii = preg_replace('/[^A-Za-z0-9._-]+/', '_', (string) $nome) ?: 'arquivo';
         header('Content-Type: ' . $mime);
         header('X-Content-Type-Options: nosniff');

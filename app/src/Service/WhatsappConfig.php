@@ -70,6 +70,15 @@ final class WhatsappConfig
         return max(0, (int) ConfiguracaoRepository::get('whatsapp_alerta_espaco_mb', '2048'));
     }
 
+    /**
+     * Regra A (decisão de 08/12/2026, a confirmar pela usuária): importar do histórico da Coexistência só as conversas
+     * de números que já são contatos do CRM. Para importar todos, gravar '0' em configuracoes.whatsapp_historico_so_contatos.
+     */
+    public static function historicoSoContatos(): bool
+    {
+        return ConfiguracaoRepository::get('whatsapp_historico_so_contatos', '1') !== '0';
+    }
+
     /** Pronto para enviar e baixar mídia? */
     public static function prontoParaEnviar(): bool
     {

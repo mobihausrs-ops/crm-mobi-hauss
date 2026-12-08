@@ -7,6 +7,8 @@ declare(strict_types=1);
 final class GraphApi
 {
     private const TIMEOUT = 20;
+    /** Hosts da Meta que servem mídia (o token só vai para eles). */
+    public const HOSTS_MIDIA = ['fbsbx.com', 'whatsapp.net', 'facebook.com', 'fbcdn.net'];
 
     /**
      * Chamada à Graph API. $caminho começa com "/" e vem sem a versão (ex.: "/123/messages").
@@ -48,10 +50,9 @@ final class GraphApi
         if ($token === '') {
             return ['ok' => false, 'bytes' => 0, 'erro' => 'Token não configurado.'];
         }
-        $p = parse_url($url);
-        $esquema = strtolower((string) ($p['scheme'] ?? ''));
-        // Só HTTPS (ou o mesmo endereço da Graph configurada, usado no teste local com HTTP)
-        if (!isset($p['host']) || ($esquema !== 'https' && !self::mesmaOrigem($url))) {
+        $alvo = self::destinoMidia($url);
+        if ($alvo === null) {
+            Log::aviso('WhatsApp: endereço de mídia recusado (fora dos hosts da Meta)', ['host' => mb_substr((string) parse_url($url, PHP_URL_HOST), 0, 80)]);
             return ['ok' => false, 'bytes' => 0, 'erro' => 'Endereço de mídia recusado.'];
         }
         $fp = @fopen($destino, 'wb');
@@ -61,6 +62,9 @@ final class GraphApi
         $bytes = 0;
         $excedeu = false;
         $ch = curl_init($url);
+        if ($alvo['resolve'] !== null) {
+            curl_setopt($ch, CURLOPT_RESOLVE, [$alvo['resolve']]); // usa o IP já conferido (sem nova consulta de DNS)
+        }
         curl_setopt_array($ch, [
             CURLOPT_HTTPHEADER => ['Authorization: Bearer ' . $token, 'User-Agent: CRM'],
             CURLOPT_TIMEOUT => 120,
@@ -159,6 +163,49 @@ final class GraphApi
     private static function falha(int $status, int $codigo, string $msg): array
     {
         return ['ok' => false, 'status' => $status, 'dados' => [], 'erro' => ['codigo' => $codigo, 'mensagem' => $msg]];
+    }
+
+    /**
+     * O token só é enviado para: (a) https em host da Meta (sufixos HOSTS_MIDIA, porta 443) cujo IP não seja
+     * privado, reservado ou loopback; ou (b) a mesma origem do whatsapp.graph_base configurado (simulador local).
+     * Devolve ['resolve' => "host:443:ip" ou null] ou null quando recusado.
+     */
+    public static function destinoMidia(string $url, ?callable $resolver = null): ?array
+    {
+        $p = parse_url($url);
+        if (!is_array($p) || !isset($p['host'], $p['scheme']) || isset($p['user']) || isset($p['pass'])) {
+            return null;
+        }
+        if (self::mesmaOrigem($url)) {
+            return ['resolve' => null];
+        }
+        $host = strtolower(rtrim((string) $p['host'], '.'));
+        if (strtolower((string) $p['scheme']) !== 'https' || (isset($p['port']) && (int) $p['port'] !== 443)) {
+            return null;
+        }
+        if (filter_var(trim($host, '[]'), FILTER_VALIDATE_IP) !== false) {
+            return null; // a Meta entrega por nome, nunca por IP
+        }
+        $daMeta = false;
+        foreach (self::HOSTS_MIDIA as $suf) {
+            if ($host === $suf || str_ends_with($host, '.' . $suf)) {
+                $daMeta = true;
+                break;
+            }
+        }
+        if (!$daMeta) {
+            return null;
+        }
+        $ips = $resolver ? (array) $resolver($host) : (gethostbynamel($host) ?: []);
+        if (!$ips) {
+            return null;
+        }
+        foreach ($ips as $ip) {
+            if (filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE) === false) {
+                return null;
+            }
+        }
+        return ['resolve' => $host . ':443:' . $ips[0]];
     }
 
     private static function mesmaOrigem(string $url): bool

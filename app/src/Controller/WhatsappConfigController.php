@@ -33,7 +33,10 @@ final class WhatsappConfigController
                 'pendentes' => (int) Db::valor("SELECT COUNT(*) FROM webhook_log WHERE origem = 'whatsapp' AND processado = 0"),
                 'erros' => (int) Db::valor("SELECT COUNT(*) FROM webhook_log WHERE origem = 'whatsapp' AND processado = 2"),
                 'ultimo' => Db::valor("SELECT MAX(criado_em) FROM webhook_log WHERE origem = 'whatsapp'"),
+                'ultimo_erro' => Db::linha("SELECT erro, processado_em FROM webhook_log WHERE origem = 'whatsapp' AND processado = 2 ORDER BY id DESC LIMIT 1"),
             ],
+            'historicoIgnoradas' => (int) ConfiguracaoRepository::get('whatsapp_historico_ignoradas', '0'),
+            'historicoSoContatos' => WhatsappConfig::historicoSoContatos(),
             'espacoMb' => round(WhatsappMidia::espacoUsadoBytes() / 1048576, 1),
             'usoCota' => WhatsappEnvio::usoCotaMes(),
             'respostas' => Db::todas('SELECT id, atalho, texto, ativo FROM respostas_rapidas ORDER BY atalho'),
@@ -81,6 +84,21 @@ final class WhatsappConfigController
             'templates' => post_bool('templates'), 'cota' => $cota, 'retencao' => $ret, 'versao' => $versao,
         ]);
         Retorno::ok('Configurações do WhatsApp salvas.', $volta);
+    }
+
+    /** Devolve à fila os avisos da Meta que esgotaram as tentativas (o que já entrou não duplica). */
+    public static function reprocessarErros(): void
+    {
+        Acesso::exigirGestor();
+        $n = WhatsappWebhook::reprocessarErros();
+        Auditoria::registrar('whatsapp_reprocessar_erros', 'webhook_log', null, ['registros' => $n]);
+        if ($n === 0) {
+            Retorno::ok('Nenhum aviso com erro para reprocessar.', '/configuracoes?aba=whatsapp');
+        }
+        // Processa já o que der (até 30 s); o resto fica para o cron
+        $r = WhatsappWebhook::processarPendentes(max($n, 100), 30);
+        Retorno::ok("$n aviso(s) devolvido(s) à fila: {$r['webhook_ok']} processado(s) agora"
+            . ($r['webhook_falhas'] ? ", {$r['webhook_falhas']} ainda com erro (o cron tenta de novo)." : '.'), '/configuracoes?aba=whatsapp');
     }
 
     /** Gera um novo verify token (copiar no painel da Meta, em Webhooks). */

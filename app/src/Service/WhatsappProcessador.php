@@ -14,16 +14,56 @@ final class WhatsappProcessador
     /** Mensagens com mídia a baixar e oportunidades criadas: tratadas depois das transações. */
     private static array $baixar = [];
     private static array $criadas = [];
+    /** Itens do payload que falharam (cada item isolado: um erro não impede os outros). */
+    private static array $falhas = [];
+    private static int $ignorados = 0;
+    /** Downloads de mídia feitos no próprio processamento (o resto fica para o cron). */
+    public const DOWNLOADS_POR_PROCESSAMENTO = 1;
 
+    /**
+     * Processa o payload item por item (mensagem, status, eco, thread do histórico, contato do state sync).
+     * Um item com erro é registrado em 'falhas' e não impede os demais; os que entraram ficam gravados e,
+     * numa nova tentativa, são pulados pela idempotência (wamid único, status único por wamid).
+     */
     public static function processar(array $payload): array
     {
         self::$baixar = [];
         self::$criadas = [];
-        $r = ['mensagens' => 0, 'status' => 0, 'ecos' => 0, 'historico' => 0, 'contatos' => 0, 'ignorados' => 0];
+        self::$falhas = [];
+        self::$ignorados = 0;
+        $r = ['mensagens' => 0, 'status' => 0, 'ecos' => 0, 'historico' => 0, 'contatos' => 0, 'ignorados' => 0, 'falhas' => []];
         if (($payload['object'] ?? null) !== 'whatsapp_business_account') {
             $r['ignorados']++;
             return $r;
         }
+        try {
+            self::percorrer($payload, $r);
+        } finally {
+            // Automações das oportunidades criadas e mídia: sempre, mesmo que algum item tenha falhado
+            self::depois();
+        }
+        $r['ignorados'] += self::$ignorados;
+        $r['falhas'] = self::$falhas;
+        self::$falhas = [];
+        return $r;
+    }
+
+    /** Executa um item isolado; em caso de erro registra só ele (sem dado pessoal) e segue. */
+    private static function item(string $rotulo, callable $fn): mixed
+    {
+        try {
+            return $fn();
+        } catch (Throwable $e) {
+            $msg = preg_replace('/\d{8,}/', '***', get_class($e) . ': ' . $e->getMessage()) ?? 'erro';
+            $rotulo = preg_replace('/\d{8,}/', '***', $rotulo) ?? '';
+            self::$falhas[] = mb_substr($rotulo, 0, 120) . ' → ' . mb_substr($msg, 0, 200);
+            Log::erro('WhatsApp: item do webhook com erro', ['item' => mb_substr($rotulo, 0, 120), 'msg' => mb_substr($msg, 0, 200)]);
+            return null;
+        }
+    }
+
+    private static function percorrer(array $payload, array &$r): void
+    {
         $phoneCfg = WhatsappConfig::phoneNumberId();
         foreach (self::lista($payload['entry'] ?? null) as $entry) {
             foreach (self::lista($entry['changes'] ?? null) as $ch) {
@@ -59,8 +99,6 @@ final class WhatsappProcessador
                 }
             }
         }
-        self::depois();
-        return $r;
     }
 
     // ------------------------------------------------------------------ messages
@@ -71,8 +109,8 @@ final class WhatsappProcessador
         foreach (self::lista($v['contacts'] ?? null) as $c) {
             $info = [
                 'nome' => self::str($c['profile']['name'] ?? '', 150),
-                'user_id' => self::str($c['user_id'] ?? '', 100),
-                'wa_id' => self::digitos($c['wa_id'] ?? ''),
+                'user_id' => self::bsuid($c['user_id'] ?? ''),
+                'wa_id' => self::waId($c['wa_id'] ?? ''),
             ];
             if ($info['wa_id'] !== '') {
                 $perfis['w:' . $info['wa_id']] = $info;
@@ -82,12 +120,13 @@ final class WhatsappProcessador
             }
         }
         $msgs = 0;
-        foreach (self::lista($v['messages'] ?? null) as $m) {
-            $msgs += self::mensagemCliente($m, $perfis) ? 1 : 0;
+        // Rótulo do item pela posição e tipo (o wamid não vai para o log: ele codifica o número do cliente)
+        foreach (self::lista($v['messages'] ?? null) as $i => $m) {
+            $msgs += self::item('mensagem #' . ($i + 1) . ' (' . self::str($m['type'] ?? '', 20) . ')', static fn() => self::mensagemCliente($m, $perfis)) ? 1 : 0;
         }
         $st = 0;
-        foreach (self::lista($v['statuses'] ?? null) as $s) {
-            $st += self::status($s) ? 1 : 0;
+        foreach (self::lista($v['statuses'] ?? null) as $i => $s) {
+            $st += self::item('status #' . ($i + 1) . ' (' . self::str($s['status'] ?? '', 20) . ')', static fn() => self::status($s)) ? 1 : 0;
         }
         foreach (self::lista($v['errors'] ?? null) as $e) {
             Log::aviso('WhatsApp: erro informado pela Meta', ['codigo' => (int) ($e['code'] ?? 0), 'titulo' => self::str($e['title'] ?? '', 120)]);
@@ -101,19 +140,24 @@ final class WhatsappProcessador
         if ($wamid === '' || self::existe($wamid)) {
             return false;
         }
-        $wa = self::digitos($m['from'] ?? '');
-        $uid = self::str($m['from_user_id'] ?? '', 100);
+        $wa = self::waId($m['from'] ?? '');
+        $uid = self::bsuid($m['from_user_id'] ?? '');
         $perfil = ($wa !== '' ? ($perfis['w:' . $wa] ?? null) : null) ?? ($uid !== '' ? ($perfis['u:' . $uid] ?? null) : null) ?? [];
         if ($uid === '') {
             $uid = (string) ($perfil['user_id'] ?? '');
         }
         if ($wa === '' && $uid === '') {
-            Log::aviso('WhatsApp: mensagem sem remetente ignorada');
+            Log::aviso('WhatsApp: mensagem sem remetente válido ignorada');
+            self::$ignorados++;
             return false;
         }
         $ts = self::ts($m['timestamp'] ?? null);
         $c = self::conteudo($m);
         $referral = is_array($m['referral'] ?? null) ? $m['referral'] : null;
+        // Referral sem source_id e sem ctwa_clid não identifica anúncio nenhum: tratado como ausente
+        if ($referral !== null && self::str($referral['source_id'] ?? '', 64) === '' && self::str($referral['ctwa_clid'] ?? '', 255) === '') {
+            $referral = null;
+        }
         $nome = (string) ($perfil['nome'] ?? '');
 
         $res = self::comTrava($wa, $uid, static function () use ($wamid, $wa, $uid, $nome, $ts, $c, $referral): ?int {
@@ -227,49 +271,58 @@ final class WhatsappProcessador
     private static function campoEcos(array $v): int
     {
         $n = 0;
-        foreach (self::lista($v['message_echoes'] ?? null) as $m) {
-            $tipo = (string) ($m['type'] ?? '');
-            $ts = self::ts($m['timestamp'] ?? null);
-            if ($tipo === 'revoke') {
-                self::revogar(self::str($m['revoke']['original_message_id'] ?? '', 191), $ts);
-                continue;
-            }
-            if ($tipo === 'edit') {
-                $msg = is_array($m['edit']['message'] ?? null) ? $m['edit']['message'] : [];
-                self::editar(self::str($m['edit']['original_message_id'] ?? '', 191), $msg, $ts);
-                continue;
-            }
-            $wamid = self::str($m['id'] ?? '', 191);
-            if ($wamid === '' || self::existe($wamid)) {
-                continue;
-            }
-            $wa = self::digitos($m['to'] ?? '');
-            $uid = self::str($m['to_user_id'] ?? '', 100);
-            if ($wa === '' && $uid === '') {
-                continue;
-            }
-            $c = self::conteudo($m);
-            $id = self::comTrava($wa, $uid, static function () use ($wamid, $wa, $uid, $ts, $c): ?int {
-                return Db::transacao(static function () use ($wamid, $wa, $uid, $ts, $c): ?int {
-                    if (self::existe($wamid)) {
-                        return null;
-                    }
-                    // Eco para número novo (a loja puxou conversa pelo celular): cria contato e conversa, sem oportunidade
-                    $ctx = self::localizar($wa, $uid, '', false, null, null, $ts);
-                    $id = self::inserirMensagem($ctx['conversa']['id'], $wamid, 'saida', 'celular', 'enviada', $c, $ts, null, 0);
-                    self::registrarSaida((int) $ctx['conversa']['id'], $ctx['oportunidade_id'], $ts, 'celular', null, $c['previa']);
-                    return $id;
-                });
-            });
-            if ($id !== null) {
-                self::sincronizarStatus($wamid);
-                if ($c['midia'] !== null) {
-                    self::$baixar[] = $id;
-                }
-                $n++;
-            }
+        foreach (self::lista($v['message_echoes'] ?? null) as $i => $m) {
+            $n += self::item('eco #' . ($i + 1) . ' (' . self::str($m['type'] ?? '', 20) . ')', static fn() => self::eco($m)) ? 1 : 0;
         }
         return $n;
+    }
+
+    private static function eco(array $m): bool
+    {
+        $tipo = (string) ($m['type'] ?? '');
+        $ts = self::ts($m['timestamp'] ?? null);
+        if ($tipo === 'revoke') {
+            self::revogar(self::str($m['revoke']['original_message_id'] ?? '', 191), $ts);
+            return false;
+        }
+        if ($tipo === 'edit') {
+            $msg = is_array($m['edit']['message'] ?? null) ? $m['edit']['message'] : [];
+            self::editar(self::str($m['edit']['original_message_id'] ?? '', 191), $msg, $ts);
+            return false;
+        }
+        $wamid = self::str($m['id'] ?? '', 191);
+        if ($wamid === '' || self::existe($wamid)) {
+            return false;
+        }
+        $wa = self::waId($m['to'] ?? '');
+        $uid = self::bsuid($m['to_user_id'] ?? '');
+        if ($wa === '' && $uid === '') {
+            Log::aviso('WhatsApp: eco sem destinatário válido ignorado');
+            self::$ignorados++;
+            return false;
+        }
+        $c = self::conteudo($m);
+        $id = self::comTrava($wa, $uid, static function () use ($wamid, $wa, $uid, $ts, $c): ?int {
+            return Db::transacao(static function () use ($wamid, $wa, $uid, $ts, $c): ?int {
+                if (self::existe($wamid)) {
+                    return null;
+                }
+                // Eco para número novo (a loja puxou conversa pelo celular): cria contato e conversa marcada
+                // "iniciada pela loja", sem oportunidade (regra B)
+                $ctx = self::localizar($wa, $uid, '', false, null, null, $ts, 'loja');
+                $id = self::inserirMensagem($ctx['conversa']['id'], $wamid, 'saida', 'celular', 'enviada', $c, $ts, null, 0);
+                self::registrarSaida((int) $ctx['conversa']['id'], $ctx['oportunidade_id'], $ts, 'celular', null, $c['previa']);
+                return $id;
+            });
+        });
+        if ($id === null) {
+            return false;
+        }
+        self::sincronizarStatus($wamid);
+        if ($c['midia'] !== null) {
+            self::$baixar[] = $id;
+        }
+        return true;
     }
 
     /** Mensagem apagada pelo celular: some o texto e o arquivo; fica o aviso na conversa. */
@@ -321,24 +374,36 @@ final class WhatsappProcessador
                 Log::aviso('WhatsApp: histórico com erro', ['codigo' => $prog['erro']]); // 2593109 = empresa recusou o compartilhamento
             }
             ConfiguracaoRepository::set('whatsapp_historico_progresso', json_encode($prog, JSON_UNESCAPED_UNICODE));
+            $ignoradas = 0;
             foreach (self::lista($h['threads'] ?? null) as $t) {
                 $ctx = is_array($t['context'] ?? null) ? $t['context'] : [];
-                $wa = self::digitos($ctx['wa_id'] ?? '');
-                $uid = self::str($ctx['user_id'] ?? '', 100);
+                $wa = self::waId($ctx['wa_id'] ?? '');
+                $uid = self::bsuid($ctx['user_id'] ?? '');
                 if ($wa === '' && $uid === '') {
-                    $wa = self::digitos($t['id'] ?? '');
+                    $wa = self::waId($t['id'] ?? '');
                 }
                 if ($wa === '' && $uid === '') {
+                    self::$ignorados++;
+                    continue;
+                }
+                // Regra A: só importa o histórico de quem já é contato do CRM (os outros são contados e ignorados)
+                if (WhatsappConfig::historicoSoContatos() && !self::acharContato(self::e164($wa), $uid)) {
+                    $ignoradas++;
                     continue;
                 }
                 $msgs = self::lista($t['messages'] ?? null);
-                $n += (int) self::comTrava($wa, $uid, static function () use ($wa, $uid, $msgs): int {
+                $n += (int) self::item('thread do histórico', static fn() => self::comTrava($wa, $uid, static function () use ($wa, $uid, $msgs): int {
                     $k = 0;
                     foreach ($msgs as $m) {
                         $k += self::mensagemHistorico($wa, $uid, $m) ? 1 : 0;
                     }
                     return $k;
-                });
+                }));
+            }
+            if ($ignoradas > 0) {
+                $total = (int) ConfiguracaoRepository::get('whatsapp_historico_ignoradas', '0') + $ignoradas;
+                ConfiguracaoRepository::set('whatsapp_historico_ignoradas', (string) $total);
+                Log::info('WhatsApp: histórico de números que não são contatos ignorado', ['threads' => $ignoradas, 'total' => $total]);
             }
         }
         return $n;
@@ -390,11 +455,14 @@ final class WhatsappProcessador
             if ($nome === '') {
                 continue;
             }
-            $contato = self::acharContato(self::e164(self::digitos($c['phone_number'] ?? '')), self::str($c['user_id'] ?? '', 100));
-            if ($contato && self::nomeProvisorio($contato)) {
-                ContatoRepository::atualizar((int) $contato['id'], ['nome' => $nome]);
-                $n++;
-            }
+            $n += self::item('state sync', static function () use ($c, $nome): bool {
+                $contato = self::acharContato(self::e164(self::waId($c['phone_number'] ?? '')), self::bsuid($c['user_id'] ?? ''));
+                if ($contato && self::nomeProvisorio($contato)) {
+                    ContatoRepository::atualizar((int) $contato['id'], ['nome' => $nome]);
+                    return true;
+                }
+                return false;
+            }) ? 1 : 0;
         }
         return $n;
     }
@@ -405,7 +473,7 @@ final class WhatsappProcessador
      * Acha (ou cria) contato e conversa; com $criarOportunidade, garante uma oportunidade aberta.
      * Roda dentro da trava do número e de uma transação.
      */
-    private static function localizar(string $wa, string $uid, string $nome, bool $criarOportunidade, ?string $texto, ?array $referral, string $ts): array
+    private static function localizar(string $wa, string $uid, string $nome, bool $criarOportunidade, ?string $texto, ?array $referral, string $ts, string $iniciadaPor = 'cliente'): array
     {
         $e164 = self::e164($wa);
         $contato = self::acharContato($e164, $uid);
@@ -414,10 +482,14 @@ final class WhatsappProcessador
         } else {
             $contato = self::criarContato($e164, $uid, $nome);
         }
-        $conversa = self::conversaDoContato((int) $contato['id'], $wa, $uid);
+        $conversa = self::conversaDoContato((int) $contato['id'], $wa, $uid, $iniciadaPor);
         $aberta = OportunidadeRepository::abertaDoContato((int) $contato['id']);
         $opId = $aberta ? (int) $aberta['id'] : null;
         $nova = false;
+        // Regra B: conversa marcada "Não é lead" nunca cria oportunidade automática
+        if ($criarOportunidade && ($conversa['nao_lead_em'] ?? null) !== null) {
+            $criarOportunidade = false;
+        }
         if ($opId === null && $criarOportunidade) {
             $opId = self::criarOportunidade($contato, $ts, (string) $texto, $referral);
             $nova = true;
@@ -500,7 +572,7 @@ final class WhatsappProcessador
     }
 
     /** Conversa do número (um contato mesclado pode ter dois números e duas conversas). */
-    private static function conversaDoContato(int $contatoId, string $wa, string $uid): array
+    private static function conversaDoContato(int $contatoId, string $wa, string $uid, string $iniciadaPor = 'cliente'): array
     {
         $c = null;
         if ($wa !== '') {
@@ -521,8 +593,8 @@ final class WhatsappProcessador
         }
         if (!$c) {
             Db::q(
-                "INSERT INTO conversas (contato_id, wa_id, wa_user_id, status, criado_em, atualizado_em) VALUES (?, ?, ?, 'aberta', ?, ?)",
-                [$contatoId, $wa !== '' ? $wa : null, $uid !== '' ? $uid : null, agora_utc(), agora_utc()]
+                "INSERT INTO conversas (contato_id, wa_id, wa_user_id, status, iniciada_pela_loja, criado_em, atualizado_em) VALUES (?, ?, ?, 'aberta', ?, ?, ?)",
+                [$contatoId, $wa !== '' ? $wa : null, $uid !== '' ? $uid : null, $iniciadaPor === 'loja' ? 1 : 0, agora_utc(), agora_utc()]
             );
             return Db::linha('SELECT * FROM conversas WHERE id = ?', [Db::ultimoId()]);
         }
@@ -737,7 +809,7 @@ final class WhatsappProcessador
                 previa = CASE WHEN ultima_msg_em IS NULL OR ultima_msg_em <= ? THEN ? ELSE previa END,
                 ultima_msg_em = GREATEST(COALESCE(ultima_msg_em, ?), ?),
                 ultima_saida_em = GREATEST(COALESCE(ultima_saida_em, ?), ?),
-                atribuida_a = COALESCE(atribuida_a, ?),
+                atribuida_a = CASE WHEN oportunidade_id IS NULL THEN COALESCE(atribuida_a, ?) ELSE atribuida_a END,
                 atualizado_em = ?
              WHERE id = ?",
             [$ts, $novoFollow, $fep, $fep, agora_utc(), $ts, $ts, $previa, $ts, $ts, $ts, $ts, $usuarioId, agora_utc(), $conversaId]
@@ -876,13 +948,20 @@ final class WhatsappProcessador
     private static function depois(): void
     {
         foreach (self::$criadas as [$opId, $etapaId]) {
-            $op = Db::linha('SELECT * FROM oportunidades WHERE id = ?', [$opId]);
-            $etapa = EtapaRepository::buscar($etapaId);
-            if ($op && $etapa) {
-                Eventos::aoMudarEtapa($op, null, $etapa);
+            try {
+                $op = Db::linha('SELECT * FROM oportunidades WHERE id = ?', [$opId]);
+                $etapa = EtapaRepository::buscar($etapaId);
+                if ($op && $etapa) {
+                    Eventos::aoMudarEtapa($op, null, $etapa);
+                }
+            } catch (Throwable $e) {
+                // A oportunidade já está gravada; o cron completa as automações (são idempotentes)
+                Log::erro('WhatsApp: automações da oportunidade nova falharam', ['oportunidade' => (int) $opId, 'msg' => mb_substr($e->getMessage(), 0, 200)]);
             }
         }
-        foreach (self::$baixar as $id) {
+        // No máximo 1 download por processamento (o webhook não fica preso baixando arquivos);
+        // os demais ficam "pendente" e o cron baixa (WhatsappMidia::cron)
+        foreach (array_slice(self::$baixar, 0, self::DOWNLOADS_POR_PROCESSAMENTO) as $id) {
             try {
                 WhatsappMidia::baixarMensagem((int) $id);
             } catch (Throwable $e) {
@@ -893,26 +972,31 @@ final class WhatsappProcessador
         self::$baixar = [];
     }
 
-    /** Executa com a trava do número (a mesma do cadastro manual) ou do BSUID. */
+    /**
+     * Executa com as travas do contato. Ordem fixa em todos os caminhos (evita contato duplicado e impasse):
+     * 1º a trava do BSUID (quando há user_id), 2º a trava do número (a mesma do cadastro manual).
+     */
     private static function comTrava(string $wa, string $uid, callable $fn): mixed
     {
-        $e164 = self::e164($wa);
-        if ($e164 !== null) {
+        $bsuid = $uid !== '' ? 'crm_bsuid_' . md5($uid) : null;
+        if ($bsuid !== null && (int) Db::valor('SELECT GET_LOCK(?, 10)', [$bsuid]) !== 1) {
+            throw new RuntimeException('Trava do contato ocupada.');
+        }
+        try {
+            $e164 = self::e164($wa);
+            if ($e164 === null) {
+                return $fn();
+            }
             Telefone::travar($e164);
             try {
                 return $fn();
             } finally {
                 Telefone::destravar($e164);
             }
-        }
-        $nome = 'crm_bsuid_' . md5($uid);
-        if ((int) Db::valor('SELECT GET_LOCK(?, 10)', [$nome]) !== 1) {
-            throw new RuntimeException('Trava do contato ocupada.');
-        }
-        try {
-            return $fn();
         } finally {
-            Db::valor('SELECT RELEASE_LOCK(?)', [$nome]);
+            if ($bsuid !== null) {
+                Db::valor('SELECT RELEASE_LOCK(?)', [$bsuid]);
+            }
         }
     }
 
@@ -939,6 +1023,24 @@ final class WhatsappProcessador
     private static function digitos(mixed $v): string
     {
         return is_scalar($v) ? (preg_replace('/\D/', '', (string) $v) ?? '') : '';
+    }
+
+    /** wa_id válido: só dígitos, de 8 a 15 (E.164). Fora disso, vazio (o item é ignorado se também não tiver BSUID). */
+    private static function waId(mixed $v): string
+    {
+        $d = self::digitos($v);
+        if ($d !== '' && (strlen($d) < 8 || strlen($d) > 15)) {
+            Log::aviso('WhatsApp: wa_id fora do formato ignorado', ['digitos' => strlen($d)]);
+            return '';
+        }
+        return $d;
+    }
+
+    /** BSUID (ex.: "BR.xxxx"): letras, números, ponto, hífen e sublinhado, até 100 caracteres. */
+    private static function bsuid(mixed $v): string
+    {
+        $u = self::str($v, 101);
+        return preg_match('/^[A-Za-z0-9._-]{1,100}$/', $u) ? $u : '';
     }
 
     private static function str(mixed $v, int $max): string

@@ -5,6 +5,8 @@ declare(strict_types=1);
 
 final class ConversasController
 {
+    private const MARGEM_CURSOR_S = 5;
+
     public static function index(): void
     {
         $aberta = ctype_digit((string) ($_GET['c'] ?? '')) ? (int) $_GET['c'] : 0;
@@ -17,7 +19,7 @@ final class ConversasController
             'menuAtivo' => 'conversas',
             'aberta' => $aberta,
             // Cursor do polling fixado na hora da página: nada que chegue entre o carregamento e o 1º polling se perde
-            'cursor' => gmdate('Y-m-d H:i:s', (int) strtotime((string) Db::valor('SELECT UTC_TIMESTAMP()') . ' UTC') - 1),
+            'cursor' => gmdate('Y-m-d H:i:s', (int) strtotime((string) Db::valor('SELECT UTC_TIMESTAMP()') . ' UTC') - self::MARGEM_CURSOR_S),
             'respostas' => $respostas,
             'templatesAtivos' => WhatsappConfig::templatesAtivos(),
             'configurado' => WhatsappConfig::prontoParaEnviar(),
@@ -122,12 +124,46 @@ final class ConversasController
         }
     }
 
+    /**
+     * Encerrar não é responder: se o cliente está esperando, o alerta "Lead sem atendimento" e o selo do Kanban
+     * continuam até alguém responder (a tela pede confirmação antes).
+     */
     public static function encerrar(int $id): void
     {
-        self::conversa($id);
+        $cv = self::conversa($id);
         Db::q("UPDATE conversas SET status = 'encerrada', nao_lidas = 0, atualizado_em = ? WHERE id = ?", [agora_utc(), $id]);
-        Auditoria::registrar('conversa_encerrada', 'conversas', $id);
-        Resposta::json(['ok' => true, 'msg' => 'Conversa encerrada. Ela volta sozinha se o cliente escrever.', 'conversa' => self::cabecalho(self::conversa($id))]);
+        Auditoria::registrar('conversa_encerrada', 'conversas', $id, ['aguardando' => $cv['aguardando_desde'] !== null]);
+        $msg = $cv['aguardando_desde'] !== null
+            ? 'Conversa encerrada. O alerta de lead sem resposta continua até alguém responder o cliente.'
+            : 'Conversa encerrada. Ela volta sozinha se o cliente escrever.';
+        Resposta::json(['ok' => true, 'msg' => $msg, 'conversa' => self::cabecalho(self::conversa($id))]);
+    }
+
+    /**
+     * Regra B: "Não é lead" (gestor ou dono da conversa, que são os únicos que a enxergam pelo escopo).
+     * Marcada, a conversa nunca cria oportunidade automática; a oportunidade aberta que já existir não muda.
+     */
+    public static function naoLead(int $id): void
+    {
+        $cv = self::conversa($id);
+        if ($cv['nao_lead_em'] === null) {
+            Db::q('UPDATE conversas SET nao_lead_em = ?, nao_lead_por = ?, atualizado_em = ? WHERE id = ?', [agora_utc(), Auth::id(), agora_utc(), $id]);
+            Auditoria::registrar('conversa_nao_lead', 'conversas', $id, ['oportunidade' => $cv['oportunidade_id']]);
+        }
+        $msg = 'Marcado como "não é lead": novas mensagens desta conversa não criam oportunidade.'
+            . ($cv['oportunidade_id'] ? ' A oportunidade que já existe continua; mova para "Não qualificado" se for o caso.' : '');
+        Resposta::json(['ok' => true, 'msg' => $msg, 'conversa' => self::cabecalho(self::conversa($id))]);
+    }
+
+    /** Desfaz o "Não é lead". */
+    public static function eLead(int $id): void
+    {
+        $cv = self::conversa($id);
+        if ($cv['nao_lead_em'] !== null) {
+            Db::q('UPDATE conversas SET nao_lead_em = NULL, nao_lead_por = NULL, atualizado_em = ? WHERE id = ?', [agora_utc(), $id]);
+            Auditoria::registrar('conversa_nao_lead_desfeito', 'conversas', $id);
+        }
+        Resposta::json(['ok' => true, 'msg' => 'Marcação desfeita: a próxima mensagem do cliente volta a criar oportunidade.', 'conversa' => self::cabecalho(self::conversa($id))]);
     }
 
     public static function reabrir(int $id): void
@@ -162,7 +198,8 @@ final class ConversasController
     public static function novidades(): void
     {
         $agora = (string) Db::valor('SELECT UTC_TIMESTAMP()');
-        $cursor = gmdate('Y-m-d H:i:s', (int) strtotime($agora . ' UTC') - 1);
+        // Margem de 5 s: gravação que começou antes e terminou depois da leitura não se perde (repetir é inofensivo)
+        $cursor = gmdate('Y-m-d H:i:s', (int) strtotime($agora . ' UTC') - self::MARGEM_CURSOR_S);
         $desde = is_string($_GET['desde'] ?? null) && preg_match('/^\d{4}-\d{2}-\d{2} \d{2}:\d{2}:\d{2}$/', $_GET['desde']) ? $_GET['desde'] : null;
         $querAlertas = ($_GET['alertas'] ?? '') === '1';
         if ($desde === null) {
@@ -246,7 +283,10 @@ final class ConversasController
             'gratuita_ate' => WhatsappEnvio::entradaGratuitaAtiva($cv) ? data_br($cv['janela_entrada_expira_em']) : '',
             'custo' => $custo,
             'templates' => WhatsappConfig::templatesAtivos(),
-            'sem_resposta' => $cv['aguardando_desde'] !== null && $cv['status'] !== 'encerrada' ? 'Sem resposta há ' . Tempo::decorrido($cv['aguardando_desde']) : '',
+            'sem_resposta' => $cv['aguardando_desde'] !== null ? 'Sem resposta há ' . Tempo::decorrido($cv['aguardando_desde']) : '',
+            'aguardando' => $cv['aguardando_desde'] !== null,
+            'iniciada_pela_loja' => (int) ($cv['iniciada_pela_loja'] ?? 0) === 1,
+            'nao_lead' => ($cv['nao_lead_em'] ?? null) !== null,
             'oportunidade' => $cv['oportunidade_id'] ? self::painel((int) $cv['oportunidade_id']) : null,
             'contato_link' => url('/contatos/' . (int) $cv['contato_id']),
         ];
