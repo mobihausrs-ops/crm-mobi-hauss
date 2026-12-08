@@ -5,7 +5,8 @@ $selo = static fn(bool $ok, string $sim = 'preenchido', string $nao = 'não pree
 ?>
 <?php if ($alerta && in_array($alerta['tipo'], ['token', 'permissao'], true)): ?>
 <div class="alert alert-danger" role="alert"><strong><?= $alerta['tipo'] === 'permissao' ? 'O token não tem permissão.' : 'O token foi recusado pela Meta.' ?></strong>
-  <?= h($alerta['msg']) ?> (desde <?= h(data_br($alerta['em'])) ?>).</div>
+  <?= h($alerta['msg']) ?> (desde <?= h(data_br($alerta['em'])) ?>).
+  <span class="d-block small mt-1">Depois de trocar o token em app/config.php, este aviso some na próxima execução do cron (até 5 minutos).</span></div>
 <?php endif; ?>
 <?php if ($recusados): ?>
 <div class="alert alert-warning" role="alert">

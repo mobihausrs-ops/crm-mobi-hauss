@@ -1,7 +1,8 @@
 <?php
 $corStatus = [
-    'pendente' => 'text-bg-info', 'enviado' => 'text-bg-success', 'falhou' => 'text-bg-danger', 'sem_ctwa_clid' => 'text-bg-secondary',
+    'pendente' => 'text-bg-info', 'enviando' => 'text-bg-primary', 'enviado' => 'text-bg-success', 'falhou' => 'text-bg-danger', 'sem_ctwa_clid' => 'text-bg-secondary',
     'expirado' => 'text-bg-warning', 'teste' => 'text-bg-light border', 'desfeito' => 'text-bg-light border', 'desligado' => 'text-bg-light border',
+    'anterior' => 'text-bg-light border',
 ];
 $voltar = '/conversoes' . ($qs !== '' ? '?' . $qs : '') . ($pagina > 1 ? ($qs !== '' ? '&' : '?') . 'p=' . (int) $pagina : '');
 $seloStatus = static fn(string $s): string => '<span class="badge ' . ($corStatus[$s] ?? 'text-bg-secondary') . '">' . h(Conversoes::STATUS[$s] ?? $s) . '</span>';
@@ -33,6 +34,7 @@ $botaoReenviar = static function (array $i) use ($voltar): string {
 <div class="alert <?= $alerta['tipo'] === 'limite' ? 'alert-warning' : 'alert-danger' ?>" role="alert">
   <strong><?= h(['token' => 'O token foi recusado pela Meta.', 'permissao' => 'O token não tem permissão para este dataset.', 'config' => 'Configuração incompleta.', 'limite' => 'Limite de uso da Meta.'][$alerta['tipo']] ?? 'Aviso da Meta.') ?></strong>
   <?= h($alerta['msg']) ?> (desde <?= h(data_br($alerta['em'])) ?>).
+  <?php if (in_array($alerta['tipo'], ['token', 'permissao'], true)): ?><span class="d-block small mt-1">Depois de trocar o token em app/config.php, este aviso some na próxima execução do cron (até 5 minutos).</span><?php endif; ?>
 </div>
 <?php elseif ($erroConfig): ?>
 <div class="alert alert-info">Envio ainda não configurado: <?= h($erroConfig) ?> Os eventos ficam na fila sem gastar tentativas.
@@ -84,7 +86,7 @@ $botaoReenviar = static function (array $i) use ($voltar): string {
 <section aria-labelledby="tituloTotais" class="mb-3">
   <h2 class="h6" id="tituloTotais">Totais do período<?= $evento !== '' ? ' — ' . h(Conversoes::EVENTOS[$evento]['rotulo']) : '' ?></h2>
   <dl class="cv-totais mb-1">
-    <?php foreach (['enviado' => 'Enviados', 'falhou' => 'Falhos', 'sem_ctwa_clid' => 'Sem ctwa_clid', 'expirado' => 'Expirados', 'pendente' => 'Na fila', 'teste' => 'Leads de teste'] as $k => $r): ?>
+    <?php foreach (['enviado' => 'Enviados', 'falhou' => 'Falhos', 'sem_ctwa_clid' => 'Sem ctwa_clid', 'expirado' => 'Expirados', 'pendente' => 'Na fila', 'enviando' => 'Enviando agora', 'teste' => 'Leads de teste'] as $k => $r): ?>
     <div><dt><?= h($r) ?></dt><dd><?= (int) $totais[$k] ?></dd></div>
     <?php endforeach; ?>
   </dl>
