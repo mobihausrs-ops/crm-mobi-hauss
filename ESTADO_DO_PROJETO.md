@@ -491,6 +491,8 @@ A interface foi conferida em 390x844, 1366x768 e 1366x625: sem rolagem lateral, 
 - Regressão: `e6/t_minimos.js` 60/60 (com `fetch_retry.js`), `e4/c_caixa.js` 44/44, `e3r/reg.js` 24 PASSOU, sem erros de console. Saídas `correcoes/regressao_*`.
 - Seed carregado para as provas e **apagado** no fim (`correcoes/seed_apagado.txt`: contagem 0). Dados E7Q da 08 mantidos.
 
+- Decisões finais do squad 09 sobre as correções da Etapa 7: (a) aceita a extensão do item 2 (com filtro de funil ou origem, a taxa conversas → leads também mostra "—"); (b) no funil de tráfego, passagem acima de 100% entre etapas da mesma coorte (lead que pulou etapa, ex.: venda presencial sem orçamento) mostra "—" com a nota "nem todo lead passa por todas as etapas" (`PainelTrafego::funil`). O funil do atendimento usa alcance acumulado por etapa e nunca passa de 100%. (c) Campanhas e Conversões passam a mostrar o fuso com `ConfiguracoesController::rotuloFuso` ("Horário de Brasília").
+
 ## Pendências
 - **Etapa 7: decisões da usuária (campos vazios até ela preencher):**
   - Margem % de cada linha (Configurações > Listas); sem margem, "ROAS sobre margem" mostra "—".

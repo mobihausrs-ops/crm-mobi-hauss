@@ -11,6 +11,7 @@
 // - Funil e taxas de passagem: SEMPRE pela coorte do lead (leads criados no período e até onde chegaram), nas duas
 //   leituras; assim uma etapa nunca soma vendas/orçamentos de leads que não estão na etapa anterior. A taxa
 //   conversas (Meta) → leads compara fontes diferentes: acima de 100% (ou com filtro de funil/origem) mostra "—".
+//   Entre etapas da mesma coorte, passagem acima de 100% (lead que pulou etapa) também mostra "—" com nota.
 // - Filtro de funil ou de origem: o investimento (Meta) não tem esse filtro, então custos e ROAS ficam "—"
 //   (cartões, tabela por campanha, por linha e CSV); o investimento continua aparecendo como total sem o filtro.
 declare(strict_types=1);
@@ -277,6 +278,10 @@ final class PainelTrafego
                     $taxa = null;
                     $nota = 'fontes diferentes';
                 }
+            } elseif ($taxa !== null && $taxa > 100) {
+                // Mesma coorte, mas o lead pode pular etapa (ex.: venda presencial sem orçamento): taxa acima de 100% engana
+                $taxa = null;
+                $nota = 'nem todo lead passa por todas as etapas';
             }
             $r[] = ['rotulo' => $rotulo, 'n' => (int) $n, 'taxa' => $taxa, 'nota' => $nota];
         }
