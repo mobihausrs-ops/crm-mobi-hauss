@@ -20,6 +20,10 @@ final class GraphApi
         if ($token === '') {
             return self::falha(0, 0, 'Token do WhatsApp não configurado em app/config.php.');
         }
+        $erroBase = WhatsappConfig::erroGraphBase();
+        if ($erroBase !== null) {
+            return self::falha(0, 0, $erroBase);
+        }
         if (!preg_match('#^/[A-Za-z0-9_./-]{1,200}$#', $caminho) || str_contains($caminho, '..')) {
             return self::falha(0, 0, 'Caminho inválido para a Graph API.');
         }
@@ -210,6 +214,9 @@ final class GraphApi
 
     private static function mesmaOrigem(string $url): bool
     {
+        if (WhatsappConfig::erroGraphBase() !== null) {
+            return false; // endereço base inválido: nunca é tratado como origem confiável
+        }
         $a = parse_url($url);
         $b = parse_url(WhatsappConfig::graphBase());
         return isset($a['host'], $b['host'], $a['scheme'], $b['scheme'])

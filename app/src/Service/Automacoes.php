@@ -299,6 +299,9 @@ final class Automacoes
      *   Cada mensagem sem resposta gera a sua chave de alerta; responder (CRM ou celular) encerra o alerta.
      * - sem conversa: regra da Etapa 3 (sem primeira resposta desde a primeira mensagem ou a criação; anotação ou
      *   mudança de etapa contam como resposta).
+     * Fora do alerta: etapa que não é "aberta" (não qualificado com motivo Spam/engano ou Duplicado, ganho, perdido,
+     * cancelado), conversa marcada "não é lead" e contato excluído. Contato duplicado mesclado já tem as oportunidades
+     * movidas para o principal (ContatoService::mesclar), então o alerta fica só uma vez, no principal.
      * Cada item: id, nome, vendedor_id, inicio, alerta_em, escalar_em.
      */
     public static function listarSemAtendimento(?array $escopo = null, ?string $agora = null): array
@@ -316,7 +319,8 @@ final class Automacoes
                        CASE WHEN cv.id IS NULL THEN COALESCE(o.primeira_mensagem_em, o.criado_em) ELSE cv.aguardando_desde END AS inicio
                 FROM oportunidades o JOIN etapas e ON e.id = o.etapa_id JOIN contatos c ON c.id = o.contato_id
                 LEFT JOIN conversas cv ON cv.id = (SELECT MAX(x.id) FROM conversas x WHERE x.oportunidade_id = o.id)
-                WHERE e.tipo = 'aberta' AND o.excluido_em IS NULL AND $esc
+                WHERE e.tipo = 'aberta' AND o.excluido_em IS NULL AND c.excluido_em IS NULL AND $esc
+                  AND (cv.id IS NULL OR cv.nao_lead_em IS NULL)
                   AND ((cv.id IS NULL AND o.primeira_resposta_em IS NULL)
                        OR (cv.id IS NOT NULL AND cv.aguardando_desde IS NOT NULL))
              ) t WHERE t.inicio >= ? ORDER BY t.inicio LIMIT 500",
