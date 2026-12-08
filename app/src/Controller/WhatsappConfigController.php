@@ -26,6 +26,7 @@ final class WhatsappConfigController
             'tokenOk' => WhatsappConfig::token() !== '',
             'secretOk' => WhatsappConfig::appSecret() !== '',
             'graphTeste' => WhatsappConfig::graphBase() !== 'https://graph.facebook.com',
+            'erroGraphBase' => WhatsappConfig::erroGraphBase(),
             'webhookUrl' => url('/webhooks/whatsapp.php'),
             'ultimoStatus' => is_array($ultimoStatus) ? $ultimoStatus : null,
             'historico' => is_array($historico) ? $historico : null,

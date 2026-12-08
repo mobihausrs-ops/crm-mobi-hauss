@@ -110,6 +110,7 @@ $selo = static fn(bool $ok, string $sim, string $nao): string => $ok
       <ul class="list-unstyled small mb-3">
         <li class="mb-1">Token de acesso (app/config.php): <?= $selo($tokenOk, 'preenchido', 'vazio') ?></li>
         <li class="mb-1">Chave secreta do app (app/config.php): <?= $selo($secretOk, 'preenchida', 'vazia: o webhook recusa tudo') ?></li>
+        <?php if (!empty($erroGraphBase)): ?><li class="mb-1"><span class="badge text-bg-danger">Endereço da Graph API recusado</span> <?= h($erroGraphBase) ?></li><?php endif; ?>
         <?php if ($graphTeste): ?><li class="mb-1"><span class="badge text-bg-info">Modo de teste: Graph API apontando para outro servidor</span></li><?php endif; ?>
         <li class="mb-1">Fila do webhook: <?= (int) $fila['pendentes'] ?> pendente(s), <?= (int) $fila['erros'] ?> com erro.</li>
         <?php if ($fila['ultimo_erro']): ?>

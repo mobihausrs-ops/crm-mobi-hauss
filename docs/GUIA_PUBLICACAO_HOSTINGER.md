@@ -271,6 +271,8 @@ Como aplicar no CRM:
 
 O instalador cria o arquivo com os campos de senha **vazios**. Quem preenche é **você**, abrindo o arquivo no editor do Gerenciador de arquivos.
 
+O modelo de referência, sem nenhum valor secreto, é `app/config.exemplo.php` (vai no Git). O `app/config.php` de verdade nunca vai para o Git.
+
 Cuidados:
 
 - Digite cada valor entre as aspas simples, sem espaço antes nem depois.

@@ -50,6 +50,12 @@ final class WhatsappConfig
         return $b !== '' ? $b : 'https://graph.facebook.com';
     }
 
+    /** Mesma regra de meta_ads.graph_base e conversoes.graph_base (MetaAdsConfig::erroBase). Erro ou null. */
+    public static function erroGraphBase(): ?string
+    {
+        return MetaAdsConfig::erroBase(self::graphBase(), 'whatsapp.graph_base');
+    }
+
     public static function templatesAtivos(): bool
     {
         return ConfiguracaoRepository::get('whatsapp_templates_ativos', '0') === '1';
