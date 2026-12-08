@@ -70,7 +70,7 @@ Resumo:
    - o gestor.
 5. Apague `install.php`.
 6. Preencha os segredos em `app/config.php` (veja "Onde ficam os tokens" abaixo).
-7. Crie os crons.
+7. Crie o cron único do `run.php` (veja "Crons").
 
 Passo a passo completo, com as telas do hPanel e da Meta e as fontes oficiais: [docs/GUIA_PUBLICACAO_HOSTINGER.md](docs/GUIA_PUBLICACAO_HOSTINGER.md).
 
@@ -95,23 +95,24 @@ Passo a passo completo, com as telas do hPanel e da Meta e as fontes oficiais: [
 
 ## Crons
 
-O cron do hPanel segue o horário UTC. Brasília = UTC−3.
+Na Hostinger fica **um único cron**, a cada 5 minutos:
 
-1. **A cada 5 minutos**: `*/5 * * * * /usr/bin/php /home/USUARIO/domains/crm.mobihauss.com.br/app/cron/run.php`
-   - Faz:
-     - fila do webhook do WhatsApp, mídias e mensagens presas em "enviando";
-     - automações, alertas e o resumo diário por e-mail às 7h30;
-     - API de Conversões;
-     - Meta Marketing API: estrutura a cada 6 h, insights a partir das 6h, releitura às 8h, 11h, 14h, 17h e 20h;
-     - painéis;
-     - limpezas: `webhook_log` processado com mais de 30 dias, `mensagem_status` com mais de 90 dias, notificações lidas com mais de 90 dias, logs com mais de 30 dias.
-   - Os horários são decididos dentro do código, no fuso da loja.
-   - Só roda pela linha de comando e tem trava contra execução dupla.
-2. **Backup diário às 3h de Brasília**: `0 6 * * * /usr/bin/php /home/USUARIO/domains/crm.mobihauss.com.br/app/cron/backup.php`
-   - O cron da Hostinger usa UTC: `0 6` UTC = 3h de Brasília.
-3. `app/cron/migrate.php`: não fica agendado. Roda só em atualização.
+`*/5 * * * * /usr/bin/php /home/USUARIO/domains/crm.mobihauss.com.br/app/cron/run.php`
 
-A última execução aparece em Configurações > Automações e em Configurações > Saúde do sistema.
+O agendador em PHP (`app/src/Service/Agendador.php`) decide o que roda, sempre no fuso **America/Sao_Paulo**. O fuso do servidor e do cron (a Hostinger usa UTC) não importa, e nenhum horário é convertido à mão.
+
+1. A cada 5 minutos: fila do webhook do WhatsApp, mídias, mensagens presas em "enviando", automações e alertas, API de Conversões, painéis.
+2. Agenda (horário de Brasília), cada rotina diária uma vez por dia; se o cron estava parado no horário, roda assim que voltar; falha tenta de novo em 1 h:
+   - 3h: backup do banco e dos arquivos (14 dias);
+   - 4h: limpeza diária (`webhook_log` processado > 30 dias, `mensagem_status` > 90 dias, notificações lidas > 90 dias, logs > 30 dias);
+   - 6h: insights da Meta, com releituras às 8h, 11h, 14h, 17h e 20h;
+   - a cada 6 h: estrutura da Meta;
+   - 7h30: resumo por e-mail (horário em Configurações > Automações).
+3. Cada rotina grava a última execução (`agenda_<rotina>_em`) e o dia em que rodou (`agenda_<rotina>_dia`).
+4. Sem agendamento: `app/cron/migrate.php` (só em atualização) e `app/cron/backup.php` (backup na hora, conta como o do dia).
+5. Só rodam pela linha de comando e têm trava contra execução dupla.
+
+A última execução aparece em Configurações > Automações e em Configurações > Saúde do sistema (quadro "Agenda das rotinas").
 
 ## Integrações e onde ficam os tokens
 
@@ -146,7 +147,7 @@ Todo segredo fica **só** em `app/config.php`:
 
 ## Backup e restauração
 
-1. **Backup do CRM**: `app/cron/backup.php`, todo dia pelo cron. Grava em `app/storage/backups/`, fora da pasta pública:
+1. **Backup do CRM**: todo dia às 3h (horário de Brasília), pelo agendador do `run.php`; `app/cron/backup.php` roda o mesmo backup à mão. Grava em `app/storage/backups/`, fora da pasta pública:
    - `crm-banco-AAAA-MM-DD.sql.gz`: o banco, em PHP puro (sem `mysqldump`). Precisa da extensão zlib;
    - `crm-arquivos-AAAA-MM-DD.zip`: as pastas `storage/midia` e `storage/propostas`. Sai como `.tar.gz` se o PHP não tiver a extensão zip.
    - Guarda 14 dias.
@@ -155,7 +156,7 @@ Todo segredo fica **só** em `app/config.php`:
    - primeiro, só conferir: `php app/cron/restaurar.php --arquivo=CAMINHO --conferir`;
    - depois, restaurar: `php app/cron/restaurar.php --arquivo=CAMINHO --confirmo`;
    - `--banco=NOME` restaura em outro banco, por exemplo um de teste.
-   - Restaurar apaga e recria as tabelas do backup. Faça antes um backup do estado atual e pare os crons. Passo a passo no topo de `restaurar.php` e na parte 12 do guia.
+   - Restaurar apaga e recria as tabelas do backup. Faça antes um backup do estado atual e pare o cron do `run.php`. Passo a passo no topo de `restaurar.php` e na parte 12 do guia.
 3. **Hostinger**: mantenha os backups automáticos diários do plano. Ficam em hPanel → Files → Backups.
 
 ## Testes locais

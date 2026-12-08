@@ -372,39 +372,43 @@ Onde criar:
 
 Fonte: https://docs.hostinger.com/websites/cron-jobs e https://www.hostinger.com/support/1583465-how-to-set-up-a-cron-job-at-hostinger/
 
-**Atenção ao fuso:** a Hostinger informa que os crons seguem o horário UTC (UTC+0). Brasília é UTC−3.
+**Um único cron.** Na Hostinger fica só o `run.php`, a cada 5 minutos. Quem decide o que roda e quando é o agendador em PHP do próprio CRM (`app/src/Service/Agendador.php`), sempre no fuso **America/Sao_Paulo** (horário de Brasília).
 
-- Isso não afeta o `run.php`: ele roda a cada 5 minutos e decide os horários internos (6h, 7h30) pelo fuso da loja.
-- Isso afeta o backup: veja o item 2 da lista abaixo.
+- A Hostinger informa que os crons seguem o horário UTC. Com o agendador, isso não importa: nenhum horário é convertido à mão e o fuso do servidor não muda nada.
+- Cada rotina diária roda **uma vez por dia**, na primeira execução do cron a partir do horário. Se o cron estava parado no horário, a rotina roda assim que ele voltar, no mesmo dia. Se falhar, tenta de novo 1 h depois.
+- Cada rotina grava a última execução. Tudo aparece em **Configurações > Saúde do sistema**, no quadro "Agenda das rotinas".
 
-Crons a criar (troque `USUARIO` pelo usuário da conta; no Caso B da parte 1, troque também o caminho de `app/`):
+Cron a criar (troque `USUARIO` pelo usuário da conta; no Caso B da parte 1, troque também o caminho de `app/`):
 
-1. **Cron principal, a cada 5 minutos**
+1. **Cron principal, a cada 5 minutos (o único)**
    - Horário: `*/5 * * * *`
    - Comando: `/usr/bin/php /home/USUARIO/domains/crm.mobihauss.com.br/app/cron/run.php`
-   - Este cron sozinho já faz tudo abaixo (está no código de `app/cron/run.php` e dos serviços):
+   - A cada execução (5 min):
      - fila do webhook do WhatsApp, mídias pendentes e mensagens presas em "enviando";
      - automações: follow-ups, propostas vencendo, oportunidades paradas, alerta de lead sem atendimento e e-mail aos gestores;
-     - **resumo diário por e-mail às 7h30** (horário configurável em Configurações > Automações), enviado uma vez por dia, entre o horário e 2 h depois;
      - **API de Conversões**: envio da fila, com prazo de 60 s por execução;
-     - **Meta Marketing API**:
-       - estrutura (campanhas, conjuntos e anúncios) quando a última leitura tem 6 h ou mais;
-       - **insights diários a partir das 6h** (horário da loja);
-       - releitura de ontem e hoje às 8h, 11h, 14h, 17h e 20h;
-       - prazo de 120 s por execução;
-     - painéis: tempos de resposta e limpeza do cache vencido;
-     - limpeza:
-       - `webhook_log` processado com mais de 30 dias;
-       - `mensagem_status` com mais de 90 dias;
-       - notificações lidas com mais de 90 dias;
-       - os logs `app-AAAA-MM-DD.log` e `emails.log` sem alteração há mais de 30 dias (`app/src/Service/Manutencao.php`). O `php-erros.log` não é apagado.
-   - Por isso **não existem crons separados** para Meta estrutura, insights das 6h ou resumo das 7h30. Os horários do pedido original da etapa são cumpridos dentro deste cron.
-   - O `run.php` só roda pela linha de comando (pela web responde 403) e tem trava contra duas execuções ao mesmo tempo.
-2. **Backup diário**
-   - Comando: `/usr/bin/php /home/USUARIO/domains/crm.mobihauss.com.br/app/cron/backup.php`
-   - Horário: `0 6 * * *`. **O cron da Hostinger usa UTC, então `0 6 * * *` roda às 3h de Brasília**, como pede a etapa. Não use `0 3 * * *`: isso daria meia-noite de Brasília.
-   - Copia o banco (`.sql.gz`) e as pastas de mídias e propostas (`.zip` ou `.tar.gz`) para `app/storage/backups/` e guarda 14 dias. Detalhes na parte 12.
-3. **Migrations (não fica agendado)**: veja a parte 13.
+     - painéis: tempos de resposta e limpeza do cache vencido.
+   - Agenda decidida pelo agendador (horário de Brasília):
+     - **3h: backup** do banco e dos arquivos (mídias e propostas), guardando 14 dias. Detalhes na parte 12;
+     - **4h: limpeza diária**: `webhook_log` processado com mais de 30 dias, `mensagem_status` com mais de 90 dias, notificações lidas com mais de 90 dias e os logs `app-AAAA-MM-DD.log` e `emails.log` sem alteração há mais de 30 dias (o `php-erros.log` não é apagado);
+     - **6h: insights da Meta** (recupera os dias perdidos), com releitura de ontem e hoje às 8h, 11h, 14h, 17h e 20h;
+     - **a cada 6 h: estrutura da Meta** (campanhas, conjuntos e anúncios);
+     - **7h30: resumo por e-mail** (horário configurável em Configurações > Automações), enviado uma vez por dia, entre o horário e 2 h depois.
+   - O `run.php` só roda pela linha de comando (pela web responde 403) e tem trava contra duas execuções ao mesmo tempo. O backup tem trava própria e roda por último, então o WhatsApp nunca espera o backup.
+2. **Migrations (não fica agendado)**: veja a parte 13.
+3. **Backup na hora (não fica agendado)**: `/usr/bin/php /home/USUARIO/domains/crm.mobihauss.com.br/app/cron/backup.php` roda um backup fora do horário. Ele conta como o backup do dia.
+
+**Teste do fuso real do cron (fazer na Fase 1 da migração e anotar o resultado).** Serve para registrar como o servidor se comporta; o CRM não depende disso.
+
+1. Crie um cron temporário do tipo **Custom** com o comando:
+   `date; date -u; /usr/bin/php -r 'echo date_default_timezone_get(), " ", PHP_VERSION, PHP_EOL;'`
+2. Clique em **Run now** e abra **View Output**.
+3. Anote no `ESTADO_DO_PROJETO.md`:
+   - a hora local do servidor (`date`) e a hora UTC (`date -u`), com o horário de Brasília do momento do teste;
+   - o fuso padrão e a versão do PHP da linha de comando.
+4. Apague o cron temporário.
+5. O tipo **Custom** roda qualquer comando, segundo a documentação da Hostinger (https://docs.hostinger.com/websites/cron-jobs). Se o painel recusar o comando: **conferir no painel**.
+6. A documentação da Hostinger diz que os crons seguem o horário UTC+0 (https://www.hostinger.com/support/1583465-how-to-set-up-a-cron-job-at-hostinger/). Este teste confirma isso no servidor real.
 
 Depois de criar:
 
@@ -448,7 +452,7 @@ Fontes:
 
 ### 12.1 O que o backup diário faz
 
-O cron `app/cron/backup.php` (parte 10) faz quatro coisas:
+O backup roda todo dia às 3h (horário de Brasília) pelo agendador do cron principal (parte 10). O código está em `app/src/Service/BackupExecucao.php` e `app/cron/backup.php` roda o mesmo backup à mão. Ele faz quatro coisas:
 
 1. Copia o banco inteiro para `app/storage/backups/crm-banco-AAAA-MM-DD.sql.gz`, em PHP puro, sem `mysqldump`.
 2. Copia as mídias do WhatsApp (`storage/midia`) e os PDFs das propostas (`storage/propostas`) para `crm-arquivos-AAAA-MM-DD.zip`.
@@ -467,8 +471,8 @@ Mais detalhes:
 A restauração usa `app/cron/restaurar.php` e só roda pela linha de comando. As instruções completas estão no topo desse arquivo.
 
 1. Faça antes um backup do estado atual: rode o `backup.php` ou faça um backup manual da Hostinger.
-2. Pare os crons `run.php` e `backup.php` enquanto restaura.
-   - A documentação da Hostinger só mostra **Delete** para tirar um cron. Então apague os dois e crie de novo no fim.
+2. Pare o cron `run.php` enquanto restaura (o backup e todas as rotinas rodam por ele).
+   - A documentação da Hostinger só mostra **Delete** para tirar um cron. Então apague e crie de novo no fim.
    - Se existe uma opção de pausar: **conferir no painel**.
 3. Confira o arquivo sem mudar nada:
    - `/usr/bin/php /home/USUARIO/domains/crm.mobihauss.com.br/app/cron/restaurar.php --arquivo=/home/USUARIO/domains/crm.mobihauss.com.br/app/storage/backups/crm-banco-AAAA-MM-DD.sql.gz --conferir`
@@ -479,7 +483,7 @@ A restauração usa `app/cron/restaurar.php` e só roda pela linha de comando. A
    - restaurar **apaga e recria** cada tabela que está no backup;
    - o que foi gravado depois do backup se perde;
    - um arquivo cortado ou alterado é recusado antes de qualquer mudança.
-6. Recrie os crons.
+6. Recrie o cron do `run.php`.
 7. Precisa das mídias também? Extraia o `crm-arquivos-AAAA-MM-DD.zip` e copie as pastas `midia/` e `propostas/` para `app/storage/`.
 
 ### 12.3 Como rodar os comandos
@@ -573,7 +577,7 @@ Fonte: https://www.hostinger.com/tutorials/shared-hosting-vs-vps-hosting/
 **Cron.**
 
 1. Na compartilhada, o cron é o do painel, em UTC.
-   - O CRM foi feito para isso: um cron de 5 em 5 minutos, com prazos curtos (60 s e 120 s), abaixo do tempo máximo do PHP.
+   - O CRM foi feito para isso: um único cron de 5 em 5 minutos, com prazos curtos (60 s e 120 s) e o agendador em PHP decidindo os horários no fuso de Brasília.
 2. Na VPS, o cron e o PHP são configurados por você.
 3. Limite de quantidade ou de frequência de crons na compartilhada: **conferir no painel**. A documentação aberta não informa.
 
@@ -608,7 +612,7 @@ Enquanto nada disso acontecer, a compartilhada atende. O CRM não usa WebSocket 
 5. [ ] `app/config.php` está com permissão 600 e `app.debug` como `false`.
 6. [ ] O gestor entra com e-mail e senha, e "Esqueci minha senha" envia e-mail (o SMTP real funciona).
 7. [ ] PHP 8.3 está ativo, e o instalador mostrou todas as extensões "OK".
-8. [ ] O cron principal e o cron do backup estão criados. **View Output** do principal começa com `OK em`.
+8. [ ] Só o cron principal (`run.php`, a cada 5 min) está criado. **View Output** começa com `OK em`. O teste do fuso real do cron (parte 10) foi anotado.
 9. [ ] **Configurações > Automações** mostra a última execução do cron com horário recente.
 10. [ ] **Configurações > Saúde do sistema** sem alertas.
 11. [ ] Existe pelo menos 1 arquivo em `app/storage/backups/` depois da primeira noite.

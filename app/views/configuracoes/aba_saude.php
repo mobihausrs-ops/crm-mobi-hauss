@@ -28,7 +28,7 @@ $bytes = static fn($b): string => h(SaudeSistema::bytes((int) $b));
     <section class="card mb-3" aria-labelledby="tituloRotinas">
       <div class="card-body pb-0">
         <h2 class="h6 mb-1" id="tituloRotinas">Rotinas automáticas</h2>
-        <p class="small text-body-secondary mb-2">Quando o sistema avisa: cron parado se passar de <?= (int) SaudeSistema::CRON_MAX_MIN ?> min sem rodar; backup atrasado se passar de <?= (int) SaudeSistema::BACKUP_MAX_HORAS ?> h sem backup completo.</p>
+        <p class="small text-body-secondary mb-2">Quando o sistema avisa: cron parado se passar de <?= (int) SaudeSistema::CRON_MAX_MIN ?> min sem rodar; limpeza atrasada se passar de <?= (int) SaudeSistema::LIMPEZA_MAX_HORAS ?> h; backup atrasado se passar de <?= (int) SaudeSistema::BACKUP_MAX_HORAS ?> h sem backup completo.</p>
       </div>
       <ul class="list-group list-group-flush">
         <?php foreach ($s['rotinas'] as $r): ?>
@@ -43,6 +43,24 @@ $bytes = static fn($b): string => h(SaudeSistema::bytes((int) $b));
           <div class="small mt-1 <?= $r['estado'] === 'erro' ? 'text-danger' : '' ?>"><i class="bi bi-arrow-right-short" aria-hidden="true"></i><?= h($r['acao']) ?>
             <?php if (!empty($r['link'])): ?><a class="link-alvo ms-1" href="<?= h(url($r['link'])) ?>">Abrir</a><?php endif; ?></div>
           <?php endif; ?>
+        </li>
+        <?php endforeach; ?>
+      </ul>
+    </section>
+
+    <section class="card mb-3" aria-labelledby="tituloAgenda">
+      <div class="card-body pb-0">
+        <h2 class="h6 mb-1" id="tituloAgenda">Agenda das rotinas (horário de Brasília)</h2>
+        <p class="small text-body-secondary mb-2">Na Hostinger existe um único cron, a cada 5 min. O próprio CRM decide o que roda, sempre no horário de Brasília (America/Sao_Paulo), e cada rotina diária roda uma vez por dia.</p>
+      </div>
+      <ul class="list-group list-group-flush">
+        <?php foreach ($s['agenda'] as $a): ?>
+        <li class="list-group-item">
+          <div class="d-flex flex-wrap justify-content-between align-items-start gap-2">
+            <span class="fw-semibold"><?= h($a['nome']) ?></span>
+            <span class="small text-body-secondary"><?= h($a['quando']) ?></span>
+          </div>
+          <div class="small">Última execução: <?= $quando($a['ultima']) ?></div>
         </li>
         <?php endforeach; ?>
       </ul>

@@ -49,7 +49,7 @@ final class Backup
     /** Data local (fuso da loja) usada no nome do arquivo: um backup por dia; rodar de novo no mesmo dia substitui. */
     public static function dataHoje(): string
     {
-        return (new DateTimeImmutable('now', fuso_exibicao()))->format('Y-m-d');
+        return Agendador::hoje(); // America/Sao_Paulo, o mesmo dia que o agendador usa
     }
 
     /** Backups existentes (só os que seguem o padrão do nome), do mais novo para o mais antigo. */

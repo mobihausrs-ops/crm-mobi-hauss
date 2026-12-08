@@ -8,6 +8,7 @@ final class SaudeSistema
 {
     public const CRON_MAX_MIN = 15;     // run.php roda a cada 5 min: parado se passou de 15 min
     public const BACKUP_MAX_HORAS = 26; // backup diário às 3h: atrasado se o último bom tem mais de 26 h
+    public const LIMPEZA_MAX_HORAS = 26; // limpeza diária às 4h: atrasada se a última tem mais de 26 h
 
     public static function dados(): array
     {
@@ -26,6 +27,7 @@ final class SaudeSistema
         }
         return [
             'saude' => compact('rotinas', 'webhook', 'conversoes', 'tokens', 'espaco', 'problemas') + [
+                'agenda' => Agendador::situacao(),
                 'fusoRotulo' => ConfiguracoesController::rotuloFuso(fuso_exibicao()->getName()),
                 'geradoEm' => agora_utc(),
             ],
@@ -62,11 +64,11 @@ final class SaudeSistema
         $cron = self::cfg('cron_ultima_execucao');
         $idade = self::idade($cron);
         $r[] = [
-            'nome' => 'Cron principal (run.php, a cada 5 min)',
+            'nome' => 'Cron principal (run.php, a cada 5 min, único cron)',
             'em' => $cron,
             'estado' => $idade === null ? 'erro' : ($idade > self::CRON_MAX_MIN * 60 ? 'erro' : 'ok'),
             'rotulo' => $idade === null ? 'nunca rodou' : ($idade > self::CRON_MAX_MIN * 60 ? 'parado' : 'em dia'),
-            'detalhe' => 'WhatsApp, mídia, automações e alertas. Parado se passar de ' . self::CRON_MAX_MIN . ' min sem rodar.',
+            'detalhe' => 'WhatsApp, mídia, automações e alertas, e o agendador das rotinas diárias (horário de Brasília). Parado se passar de ' . self::CRON_MAX_MIN . ' min sem rodar.',
             'acao' => $idade === null || $idade > self::CRON_MAX_MIN * 60
                 ? 'Confira no hPanel > Avançado > Cron Jobs o comando */5 * * * * do run.php e o caminho do PHP.' : null,
         ];
@@ -75,12 +77,12 @@ final class SaudeSistema
         $idadeMan = self::idade($man);
         $res = self::json('manutencao_ultimo_resultado');
         $r[] = [
-            'nome' => 'Limpeza automática (dentro do run.php)',
+            'nome' => 'Limpeza diária (4h, pelo run.php)',
             'em' => $man,
-            'estado' => $idadeMan === null ? 'neutro' : ($idadeMan > self::CRON_MAX_MIN * 60 ? 'alerta' : 'ok'),
-            'rotulo' => $idadeMan === null ? 'ainda não rodou' : ($idadeMan > self::CRON_MAX_MIN * 60 ? 'atrasada' : 'em dia'),
+            'estado' => $idadeMan === null ? 'neutro' : ($idadeMan > self::LIMPEZA_MAX_HORAS * 3600 ? 'alerta' : 'ok'),
+            'rotulo' => $idadeMan === null ? 'ainda não rodou' : ($idadeMan > self::LIMPEZA_MAX_HORAS * 3600 ? 'atrasada' : 'em dia'),
             'detalhe' => 'Apaga avisos do webhook processados há mais de ' . Manutencao::DIAS_WEBHOOK . ' dias, notificações lidas há mais de '
-                . Manutencao::DIAS_NOTIFICACOES . ' dias e logs com mais de ' . Manutencao::DIAS_LOGS . ' dias.'
+                . Manutencao::DIAS_NOTIFICACOES . ' dias, situação das mensagens com mais de ' . Manutencao::DIAS_STATUS . ' dias e logs com mais de ' . Manutencao::DIAS_LOGS . ' dias.'
                 . ($res ? ' Última que apagou algo: ' . (int) ($res['webhook_apagados'] ?? 0) . ' aviso(s) do webhook, '
                     . (int) ($res['notificacoes_apagadas'] ?? 0) . ' notificação(ões), ' . (int) ($res['logs_apagados'] ?? 0) . ' log(s).' : ''),
             'detalheEm' => $res['em'] ?? null,
@@ -101,14 +103,14 @@ final class SaudeSistema
             $detalhe .= ' Últimos arquivos: ' . self::bytes((int) $bk['arquivos']['bytes']) . ' (' . (int) $bk['arquivos']['quantidade'] . ' arquivos).';
         }
         $r[] = [
-            'nome' => 'Backup diário (backup.php, 3h)',
+            'nome' => 'Backup diário (3h, pelo run.php)',
             'em' => $bkEm,
             'estado' => $bkEm === null ? 'erro' : ($falhou || $atrasado ? 'erro' : 'ok'),
             'rotulo' => $bkEm === null ? 'nunca rodou' : ($falhou ? 'falhou' : ($atrasado ? 'atrasado' : 'em dia')),
             'detalhe' => $detalhe . ($bkOk ? ' Último backup completo: ' . data_br($bkOk) . '.' : ''),
             'acao' => $bkEm === null || $falhou || $atrasado
                 ? ($falhou ? (string) ($bk['erro'] ?? 'Veja o log do servidor.') . ' ' : '')
-                    . 'Confira no hPanel > Avançado > Cron Jobs o comando 0 6 * * * do backup.php (6h UTC = 3h de Brasília) (alerta com mais de ' . self::BACKUP_MAX_HORAS . ' h sem backup completo).'
+                    . 'O backup roda às 3h (horário de Brasília) dentro do cron do run.php: confira se o cron principal está em dia e o log do servidor. Para rodar na hora: /usr/bin/php .../app/cron/backup.php (alerta com mais de ' . self::BACKUP_MAX_HORAS . ' h sem backup completo).'
                 : null,
         ];
 

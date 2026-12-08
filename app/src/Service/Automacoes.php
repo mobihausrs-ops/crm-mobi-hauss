@@ -376,10 +376,11 @@ final class Automacoes
         if (!$cfg['ativo'] && !$forcar) {
             return false;
         }
-        $hoje = Periodo::hojeLocal();
-        $agoraLocal = (new DateTimeImmutable('now', fuso_exibicao()))->format('H:i');
+        // Agendador: horário em America/Sao_Paulo, qualquer que seja o fuso do servidor
+        $hoje = Agendador::hoje();
+        $agoraLocal = Agendador::agora()->format('H:i');
         // Sai uma vez por dia, entre o horário configurado e 2 h depois (o cron parado de manhã não manda o resumo à noite)
-        $limite = (new DateTimeImmutable($hoje . ' ' . $cfg['hora'], fuso_exibicao()))->modify('+2 hours')->format('H:i');
+        $limite = (new DateTimeImmutable($hoje . ' ' . $cfg['hora'], Agendador::fuso()))->modify('+2 hours')->format('H:i');
         if ($limite < (string) $cfg['hora']) {
             $limite = '23:59';
         }
@@ -410,6 +411,7 @@ final class Automacoes
         }
         if ($ok && !$forcar) {
             ConfiguracaoRepository::set('resumo_diario_enviado', $hoje); // se o envio falhar, o próximo cron tenta de novo
+            Agendador::marcar('resumo');
         }
         return $ok;
     }

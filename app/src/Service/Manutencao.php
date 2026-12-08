@@ -1,6 +1,8 @@
 <?php
-// Etapa 8: limpeza periódica (chamada pelo app/cron/run.php a cada 5 minutos). Idempotente e em lotes com LIMIT:
-// cada execução apaga no máximo um lote por tipo; o que sobrar sai nas execuções seguintes.
+// Etapa 8: limpeza diária, às 4h de America/Sao_Paulo, chamada pelo agendador do app/cron/run.php (Agendador).
+// Idempotente e em lotes com LIMIT: repete os lotes de cada tipo até acabar ou até o prazo de 60 s;
+// o que sobrar sai no dia seguinte.
+//   - mensagem_status com mais de 90 dias;
 //   - webhook_log processado (1 = ok, 2 = esgotou as tentativas) com mais de 30 dias, de qualquer origem;
 //   - notificações lidas há mais de 90 dias;
 //   - arquivos app-AAAA-MM-DD.log e emails.log de app/storage/logs sem alteração há mais de 30 dias
@@ -13,19 +15,27 @@ final class Manutencao
     public const DIAS_NOTIFICACOES = 90;
     public const DIAS_LOGS = 30;
     public const LOTE = 5000;
+    public const DIAS_STATUS = 90;
+    public const PRAZO_SEGUNDOS = 60;
     private const PADRAO_LOG = '/^(app-\d{4}-\d{2}-\d{2}\.log|emails\.log)$/';
 
     /** Roda as três limpezas; cada uma isolada (uma falha não impede as outras). Grava a última execução. */
     public static function executar(): array
     {
-        $r = ['webhook_apagados' => 0, 'notificacoes_apagadas' => 0, 'logs_apagados' => 0];
+        $r = ['webhook_apagados' => 0, 'notificacoes_apagadas' => 0, 'status_apagados' => 0, 'logs_apagados' => 0];
+        $inicio = microtime(true);
         foreach ([
             'webhook_apagados' => static fn() => self::limparWebhookLog(),
             'notificacoes_apagadas' => static fn() => NotificacaoRepository::limparAntigas(),
+            'status_apagados' => static fn() => self::limparMensagemStatus(),
             'logs_apagados' => static fn() => self::limparLogs(),
         ] as $k => $fn) {
             try {
-                $r[$k] = $fn();
+                // Repete o lote enquanto vier cheio (a limpeza é diária) e houver prazo
+                do {
+                    $n = $fn();
+                    $r[$k] += $n;
+                } while ($k !== 'logs_apagados' && $n >= self::LOTE && microtime(true) - $inicio < self::PRAZO_SEGUNDOS);
             } catch (Throwable $e) {
                 Log::erro('Falha na limpeza (' . $k . ')', ['tipo' => get_class($e), 'msg' => $e->getMessage()]);
             }
@@ -35,6 +45,13 @@ final class Manutencao
             ConfiguracaoRepository::set('manutencao_ultimo_resultado', json_encode($r + ['em' => agora_utc()]));
         }
         return $r;
+    }
+
+    /** Situação de entrega das mensagens (enviada, entregue, lida) com mais de 90 dias. */
+    public static function limparMensagemStatus(): int
+    {
+        return Db::q('DELETE FROM mensagem_status WHERE criado_em < ? LIMIT ' . self::LOTE,
+            [gmdate('Y-m-d H:i:s', time() - self::DIAS_STATUS * 86400)])->rowCount();
     }
 
     /** Minimização (LGPD): payloads de webhook já processados há mais de 30 dias, de todas as origens. */
