@@ -256,5 +256,5 @@ details[open] > .arvore-resumo::before { transform: rotate(90deg); }
 .metricas dd { margin: 0; font-weight: 600; }
 .arvore-sub { border: 1px solid #dee2e6; border-radius: .375rem; padding: .25rem .75rem .5rem; background: #fbfbfc; }
 .arvore-anuncio { border-top: 1px solid #e9ecef; padding: .5rem 0; display: flex; flex-direction: column; gap: .25rem; }
-.arvore-anuncio .metricas { flex: none; }
+.arvore-anuncio .arvore-titulo, .arvore-anuncio .metricas { flex: none; }
 @media (prefers-reduced-motion: reduce) { .arvore-resumo::before { transition: none; } }

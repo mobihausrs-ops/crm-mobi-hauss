@@ -1,6 +1,6 @@
 # ESTADO DO PROJETO — CRM Mobi Hauss
 
-Atualizado ao fim da **Etapa 4 (WhatsApp Cloud API com Coexistência)**, em 07/12/2026, com as correções da revisão e dos testes em 08/12/2026. Este arquivo é o único contexto que a próxima etapa recebe.
+Atualizado ao fim da **Etapa 5 (Meta Marketing API, só leitura)**, em 08/12/2026. As etapas 1 a 4 seguem descritas abaixo. Este arquivo é o único contexto que a próxima etapa recebe.
 
 ## Stack e regras fixas
 - PHP 8.1+ (testado em 8.3), sem framework e sem Composer; MySQL/MariaDB InnoDB utf8mb4; PDO com prepared statements.
@@ -16,7 +16,7 @@ Atualizado ao fim da **Etapa 4 (WhatsApp Cloud API com Coexistência)**, em 07/1
   - `caminho_app.php`: define onde fica `app/`
   - `.htaccess`
   - `robots.txt`
-  - `assets/css/app.css`, `assets/js/app.js` (geral) e `assets/js/oportunidades.js` (máscara de WhatsApp, ViaCEP, modal Nova oportunidade, Kanban, ficha, formulários por fetch; carregado só na área logada)
+  - `assets/css/app.css`, `assets/js/app.js` (geral), `assets/js/campanhas.js` (Etapa 5: Campanhas e carga inicial) e `assets/js/oportunidades.js` (máscara de WhatsApp, ViaCEP, modal Nova oportunidade, Kanban, ficha, formulários por fetch; carregado só na área logada)
 - `app/`: fora da pasta pública
   - `bootstrap.php`
   - `config.php`: gerado pelo instalador
@@ -132,6 +132,29 @@ Atualizado ao fim da **Etapa 4 (WhatsApp Cloud API com Coexistência)**, em 07/1
   - **Regra B (eco e "Não é lead", confirmada em 08/12/2026; o número é só do comercial, então "Não é lead" é para exceções):** mensagem da loja pelo celular para número novo cria só contato e conversa, marcada `iniciada_pela_loja` (selo "Iniciada pela loja"), sem oportunidade. A 1ª mensagem do cliente nessa conversa cria oportunidade normalmente, a não ser que a conversa esteja marcada "Não é lead" (`nao_lead_em`/`nao_lead_por`). O botão "Não é lead" fica no menu da conversa (gestor e dono da conversa, que são os únicos que a enxergam), com confirmação, "Desfazer" e auditoria (`conversa_nao_lead`, `conversa_nao_lead_desfeito`); a oportunidade que já existir não muda. Para mudar a regra: `WhatsappProcessador::localizar`.
   - **Regra G:** ficha de oportunidade antiga com conversa do contato ligada a outra oportunidade mostra "Ver conversa do contato".
 
+### Criado na Etapa 5 (Meta Marketing API, só leitura)
+- Pesquisa com fontes oficiais abertas em 08/12/2026: `crm-etapa5/pesquisa_meta_marketing.md` (pasta do projeto). Versão v27.0 (lançada em 04/11/2026); endpoints `/act_{id}/campaigns|adsets|ads|insights` e `GET /{id}`; paginação por `paging.next`; erros 190/102 (token), 10/200–299 (permissão), 4, 17, 32, 341, 613 e 80000–80014 (limite); cabeçalhos `X-Business-Use-Case-Usage`, `X-FB-Ads-Insights-Throttle` e `X-Ad-Account-Usage`; action_type `onsite_conversion.messaging_conversation_started_7d` ("Messaging Conversations Started", vigente em `actions`; saiu só de `unique_actions` em 30/10/2024); assíncrono não usado (cota de `min(10, anúncios)` jobs por 24 h desde 2026).
+- **Service:**
+  - MetaAdsConfig: conta (`meta_ads_conta_id`, padrão act_3131376827060493), versão (`meta_ads_graph_versao`, padrão v27.0, separada da do WhatsApp), action_type (`meta_ads_action_conversa`), token e `graph_base` só no `app/config.php` (chave `meta_ads`), aviso de token (`meta_ads_alerta`), pausa por limite (`meta_ads_pausado_ate`), link do Gerenciador de Anúncios.
+  - MetaGraph (+ MetaGraphErro): só GET; `get()` e `todos()` (segue `paging.next` só na mesma origem e tira o `access_token` que a Meta põe na URL; o token vai sempre em `Authorization: Bearer`); timeout de 60 s; até 2 novas tentativas com espera de 2 s e 4 s em 5xx, código 1/2, falha de conexão e limite (respeita `estimated_time_to_regain_access` até 60 s; acima disso devolve o erro e o MetaSync pausa); erros classificados em token, permissão, limite, temporário, dados_demais (100/1487534), parâmetro; mensagens em português; token e `access_token=` apagados de qualquer texto; lê os cabeçalhos de uso.
+  - MetaSync: tudo sob `GET_LOCK('crm_meta_sync')` (cron e botão nunca juntos) e registrado em `meta_sync_execucoes`.
+    - `estrutura()`: campanhas, conjuntos e anúncios (vivos + `effective_status=["ARCHIVED"]`), upsert sem tocar em `linha_id`/`frase_inicial`; pai que não veio é lido pelo ID; marca `visto_em`; grava `meta_ads_estrutura_ok_em`; depois resolve atribuições.
+    - `insights($de, $ate)`: `level=ad`, `time_increment=1`, `time_range`, campos date_start, campaign_id, adset_id, ad_id, spend, impressions, reach, inline_link_clicks, actions, filtro `ad.effective_status` com todos os status do anúncio (inclui pausado, arquivado e excluído), `limit=500`. Upsert por (data, nível, objeto) no nível anúncio; conjunto e campanha somados em SQL (DECIMAL) e gravados com upsert; linhas que a Meta deixou de devolver no período são apagadas (reprocessar não deixa sobra). Período grande demais é dividido ao meio. Objetos citados e ausentes no cadastro: `GET /{id}` (até 20) ou registro mínimo. Conferência: total diário da conta (`level=account`) comparado com a soma dos anúncios (`meta_ads_conferencia`).
+    - `resolverAtribuicoes($limite)`: oportunidades com `anuncio_id` e sem campanha ou conjunto recebem `conjunto_id`, `campanha_id` (COALESCE: não sobrescreve o que existe) e `linha_principal_id` se vazia; anúncio fora do banco → `GET /{ad_id}` na hora (até N por execução; "não existe" espera 24 h em `meta_ads_nao_encontrados`); auditoria `atribuicao_resolvida`.
+    - `cron()`, `sincronizarAgora()`, `testarToken()` (lê nome, status, moeda e `timezone_name` da conta), carga inicial (`iniciarCarga`, `loteCarga`, `cancelarCarga`; estado em `meta_ads_carga`).
+    - Erro de token/permissão grava `meta_ads_alerta` (some na próxima chamada que funcionar); limite grava `meta_ads_pausado_ate` (mínimo 15 min).
+- **Repository:** MetaRepository (`arvore($de, $ate, $filtro)`, `semOrigem()`, `campanhasParaSelecao()`, grupos e rótulos de status).
+- **Controller:** CampanhasController (tela, salvar linha/frase, sincronizar, carga), MetaAdsConfigController (aba "Anúncios Meta"). `OportunidadesController::corrigirAtribuicao` aceita `voltar` (só `/campanhas` ou `/configuracoes`) e busca o anúncio na Meta quando ele não está no banco (sem token, com aviso ou pausado, segue como na Etapa 4).
+- **Telas:**
+  - `/campanhas` (só gestor; item "Campanhas" no menu só para gestor): filtros de período (padrão últimos 30 dias, máximo 400) e status (todos, ativos, pausados, arquivados/excluídos, com investimento); "Sincronizar agora"; cartões de investimento, conversas (Meta), leads no CRM e leads sem origem; árvore Campanha > Conjunto > Anúncio (`<details>`) com status, investimento, conversas, leads, selo "X% das conversas viraram lead" (conferência), link "Abrir no Gerenciador de Anúncios"; linha editável nos três níveis e frase inicial na campanha; soma das campanhas exibidas e total da conta quando há filtro; "Leads sem origem" (sem campanha, inclusive com ID de anúncio não reconhecido) com atribuição manual por campanha ou ID do anúncio, via a mesma ação da Etapa 4 (auditoria `atribuicao_corrigida`).
+  - Configurações > Anúncios Meta: conta, versão, action_type; token preenchido ou não (nunca mostra o valor); Testar token (nome, status, moeda, fuso, aviso se o fuso da conta for diferente do da loja); aviso vermelho de token expirado/sem permissão; sincronização automática (horários, última estrutura, último dia de insights, último cron); últimas 10 sincronizações; último erro, uso informado pela Meta e conferência com o total da conta; carga inicial (1 a 365 dias, padrão 90) em lotes de 7 dias com barra de progresso, "Continuar agora" e "Cancelar carga".
+- **Regras implementadas:**
+  - **Datas:** a data dos insights é a `date_start` da Meta (fuso da conta), gravada como DATE, sem conversão. Os leads (`criado_em` em UTC) são contados pelo intervalo UTC do dia local (`Periodo::intervaloUtc`, fuso da loja = America/Sao_Paulo). Nunca se compara a DATE com UTC.
+  - **Frase inicial:** vazia (remove) ou pelo menos 3 palavras ou 15 caracteres, com letras ou números, e diferente (texto normalizado) da frase de outra campanha. Validada no servidor e avisada no navegador. A atribuição da Etapa 4 (`WhatsappProcessador::atribuicao`) já usa essa frase.
+  - **Valores:** DECIMAL no banco; somas em SQL ou em centavos inteiros no PHP (sem float); a tela mostra a soma das campanhas exibidas.
+  - **Alcance** não soma entre anúncios (pessoas únicas): fica gravado no nível conjunto/campanha como soma dos anúncios, mas a tela não mostra alcance.
+  - **Objeto que sumiu da conta:** fica no banco; aparece como "Fora da última sincronização" (ou "Sem dados da Meta" se nunca veio da Meta, como as campanhas de teste da Etapa 4).
+
 ## Rotas
 - **Públicas:** GET/POST `/login`, GET/POST `/esqueci-senha`, GET/POST `/redefinir-senha?token=`.
 - **Com login:**
@@ -161,8 +184,15 @@ Atualizado ao fim da **Etapa 4 (WhatsApp Cloud API com Coexistência)**, em 07/1
     - GET JSON `/api/novidades?desde=&conversa=&alertas=1` (polling único da aba: 5 s com conversa aberta, 15 s sem, só com a aba visível; 204 quando não há nada; traz os alertas do cabeçalho a cada 30 s e desliga o polling de 30 s do layout nessa página)
     - POST `/oportunidades/{id}/atribuicao` (só gestor)
     - **Webhook (fora do Roteador, sem login e sem CSRF; protegido pela assinatura):** GET/POST `/webhooks/whatsapp.php`. URL a cadastrar no app da Meta: `https://crm.mobihauss.com.br/webhooks/whatsapp.php`. Sem assinatura válida: 403; corpo acima de 3 MB: 413.
+  - **Etapa 5 (só gestor; vendedor recebe 403):**
+    - GET `/campanhas?de=&ate=&status=todos|ativos|pausados|arquivados|com_gasto&p=` (p = página dos leads sem origem)
+    - POST `/campanhas/salvar` (nivel campanha|conjunto|anuncio, id, linha_id, frase_inicial só na campanha, voltar)
+    - POST `/campanhas/sincronizar` (estrutura + insights dos últimos 3 dias e hoje)
+    - POST `/campanhas/carga/iniciar` (dias), POST JSON `/campanhas/carga/lote` (um lote; a tela chama em sequência), POST `/campanhas/carga/cancelar`
+    - POST `/configuracoes/meta/salvar` e `/configuracoes/meta/testar`; GET `/configuracoes?aba=meta`
+    - POST `/oportunidades/{id}/atribuicao` também é usado pela lista "Leads sem origem" (com `voltar`)
 - **Só gestor:**
-  - GET `/configuracoes?aba=funis|listas|horario|empresa|automacoes|whatsapp`
+  - GET `/configuracoes?aba=funis|listas|horario|empresa|automacoes|whatsapp|meta`
   - POST `/configuracoes/whatsapp/salvar`, `/verify-token`, `/status`, `/testar-envio`, `/reprocessar` (Reprocessar erros), `/respostas/salvar`, `/respostas/{id}/apagar`
   - POST `/configuracoes/automacoes/salvar`
   - POST `/configuracoes/funis/salvar` e `/configuracoes/etapas/salvar`
@@ -258,15 +288,30 @@ Todas as tabelas de negócio têm `criado_em` e `atualizado_em`. A exclusão de 
   - Índice `mensagens.idx_msg_status_criado` (status, criado_em) para o cron de "enviando".
   - Configurações `whatsapp_historico_so_contatos` (1) e `whatsapp_historico_ignoradas` (0).
 
+- `007_meta_marketing.sql` (Etapa 5):
+  - `meta_campanhas`: `effective_status` (índice), `atualizado_meta_em`, `visto_em`. `meta_conjuntos` e `meta_anuncios`: `effective_status`, `visto_em`.
+  - `meta_insights_diarios`: `campanha_id`, `conjunto_id` (pais do objeto), índices `idx_minsights_nivel_data (nivel, data, objeto_id)` e `idx_minsights_campanha (nivel, campanha_id, data)`.
+  - `oportunidades`: índice `idx_oport_campanha_criado (campanha_id, criado_em)`.
+  - Tabela `meta_sync_execucoes` (tipo estrutura/insights/carga/atribuicao/teste, origem cron/botão, período, ok, resumo, erro, erro_codigo, usuário, início e fim).
+  - Configurações `meta_ads_conta_id` (act_3131376827060493), `meta_ads_graph_versao` (v27.0), `meta_ads_action_conversa`. Chaves gravadas pelo sistema: `meta_ads_estrutura_ok_em`, `meta_ads_insights_dia`, `meta_ads_*_tentativa_em`, `meta_ads_alerta`, `meta_ads_ultimo_erro`, `meta_ads_pausado_ate`, `meta_ads_uso`, `meta_ads_conferencia`, `meta_ads_status_token`, `meta_ads_carga`, `meta_ads_nao_encontrados`.
+
 ## Crons
 - `app/cron/migrate.php`: aplica migrations pendentes. Uso pela linha de comando: `php .../app/cron/migrate.php`. Não precisa ficar agendado.
 - `app/cron/run.php` (Etapa 3): **agendar no hPanel a cada 5 minutos**: `*/5 * * * * /usr/bin/php /home/USUARIO/domains/DOMINIO/app/cron/run.php` (conferir o caminho do PHP 8.3 no hPanel). Só roda pela linha de comando (403 pela web), tem trava contra duas execuções ao mesmo tempo e grava `cron_ultima_execucao`, mostrada em Configurações > Automações.
 - Na Etapa 4 o mesmo `run.php` também processa o `webhook_log` pendente (quando o servidor não tem `litespeed_finish_request`/`fastcgi_finish_request`, ou quando o processamento falhou), baixa mídias pendentes, expira e aplica a retenção de mídia, avisa o espaço usado e limpa `webhook_log` (processados > 30 dias) e `mensagem_status` (> 90 dias). Cada parte tem try/catch próprio. Desde 08/12/2026 também marca como "falhou" as mensagens presas em "enviando" há mais de 10 min; e é o cron que baixa as mídias além da primeira de cada aviso.
 
+- **Etapa 5:** o mesmo `run.php` chama `MetaSync::cron()` por último (try/catch próprio; não precisa de cron novo no hPanel). Janelas internas, com trava `crm_meta_sync` e marcação de última execução no banco:
+  - atribuição dos leads com anúncio: toda execução (até 10 buscas na Meta; nenhuma quando há aviso de token);
+  - estrutura: quando a última com sucesso tem 6 h ou mais;
+  - insights: uma vez por dia, na primeira execução a partir das 6h locais (America/Sao_Paulo), relendo os últimos 3 dias e hoje (`meta_ads_insights_dia` = dia local processado);
+  - carga inicial: um lote de 7 dias por execução enquanto estiver em andamento;
+  - falha: nova tentativa em 30 min; limite de uso: pausa até `meta_ads_pausado_ate`; erro de token/permissão: aviso em Configurações e na tela Campanhas.
+
 ## Configurações necessárias (`app/config.php`)
 - `app.url`, `app.chave` (gerada), `app.cdn`, `app.debug` (false em produção).
 - `db.*`: host, porta, nome, usuario, senha.
 - `whatsapp.*` (Etapa 4): `token` (token de sistema permanente), `app_secret` (assina o webhook), `graph_base` (`https://graph.facebook.com`). Vêm vazios no exemplo e no instalador; a usuária digita no `app/config.php` pelo Gerenciador de arquivos. Os IDs (phone number, WABA, app) e o verify token ficam em Configurações > WhatsApp.
+- `meta_ads.*` (Etapa 5): `token` (token de usuário do sistema com `ads_read` e acesso à conta de anúncios; pode ser o mesmo usuário do sistema do WhatsApp se tiver a permissão) e `graph_base` (`https://graph.facebook.com`). Vêm vazios no exemplo e no instalador; a usuária digita no `app/config.php`. Conta, versão e action_type ficam em Configurações > Anúncios Meta. **Servidor já instalado:** acrescentar o bloco `'meta_ads' => ['token' => '', 'graph_base' => 'https://graph.facebook.com']` ao `app/config.php` (o instalador só gera em instalação nova).
 - `email.*`: modo smtp, smtp.hostinger.com, porta 465. Conta definida pela usuária: **financeiro@mobihauss.com.br** (smtp_usuario e remetente). A senha (smtp_senha) a usuária digita direto no `app/config.php` pelo Gerenciador de arquivos do hPanel; sem ela a recuperação de senha não envia e-mail.
 
 ## Instalação
@@ -313,7 +358,28 @@ A interface foi conferida em 390x844, 1366x768 e 1366x625: sem rolagem lateral, 
 - Provas novas em `/tmp/pw/e4f/`: `f2_isolamento.js` (14/14: item com erro forçado no banco, itens bons gravados na 1ª tentativa, processado=2 depois de 5, Reprocessar erros com CSRF, 403 para vendedor, sem duplicar), `f5_hosts_midia.php` (21/21: hosts da Meta, IP privado e loopback, sufixo falso, porta, graph_base local, extensão real), `f7_f8_webhook.js` (9/9: profundidade 64 → 400, 50 recusas = 1 linha + resumo), `f_regras.js` (43/43: troca de vendedor, regras A, B e G, referral vazio, custo do lead de anúncio, cota com índice e cache, "enviando" de 10 min, cursor de 5 s, 1 download por processamento), `f_ui.js` (47/47 em 390x844, 1366x768 e 1366x625: lista dentro da largura, hora e não lidas visíveis, axe sem violações, placeholder cabendo, faixa vermelha, ícone de pessoa, "Não é lead", confirmação ao encerrar).
 - Regressão: `b_webhook.js` 43/47 com a regra A ligada (as 4 diferenças são o histórico de número que não é contato, agora ignorado de propósito) e 47/47 com `whatsapp_historico_so_contatos = 0`; `c_caixa.js` 44/44; `d_ficha.js` 13/13; `smoke.js` sem erros de console (só os interruptores de 20 px já aceitos); `u6_layout_a11y.js` (axe) sem violações nas três larguras.
 
+## Testes da Etapa 5 (cópia local, Marketing API simulada em 127.0.0.1:8098)
+- Simulador: `/tmp/pw/e5/sim_meta.php` (formato da documentação: `data`/`paging.next` com `access_token` na URL, `error {message, type, code, error_subcode, fbtrace_id}`, cabeçalhos de uso; modos para 190, 200, 5xx, 80000 curto e longo, 100/1487534 e diferença com o total da conta). Gasto de 29/11 a 06/12/2026: Quartos R$ 150,77, Cozinhas R$ 159,22, Cama R$ 145,64 (inclui anúncio pausado, arquivado e excluído).
+- `/tmp/pw/e5/t_minimos.js`: **52 de 52** (saída em `crm-etapa5/testes/t_minimos_saida.txt`): números por campanha e soma R$ 455,63 na tela e nos três níveis do banco; data como DATE; cron duas vezes e cron + botão ao mesmo tempo sem duplicar; reprocessar o mesmo período sem duplicar; lead com anúncio do banco e lead com anúncio só na Meta (GET /{ad_id}) recebendo conjunto e campanha, com auditoria e contagem na tela; token inválido com aviso em Configurações e em Campanhas; permissão (#200) com aviso próprio; aviso some com o token certo; token nunca no HTML nem no log; 5xx e limite com nova tentativa; dados demais dividindo o período; limite longo pausando o cron; conferência com o total da conta; frase curta, vazia de letras e repetida recusadas; frase salva atribuindo pela regra da Etapa 4; linha nos três níveis; leads sem origem com atribuição manual e auditoria; carga de 20 dias em 3 lotes com barra 100%; CSRF; vendedor 403 em todas as telas e ações novas e sem item no menu; paginação sem token na URL.
+- `/tmp/pw/e5/u_telas.js`: Campanhas e Configurações > Anúncios Meta em 390x844, 1366x768 e 1366x625 sem rolagem lateral, sem alvos menores que 44 px, campos de 16 px, axe sem violações, console limpo. Prints em `crm-etapa5/testes/`.
+- Regressão: `e4/c_caixa.js` 44/44; `e4/d_ficha.js` 13/13 (o item "tarefa mostra Abrir conversa" depende de existir tarefa de hoje para a conversa mais recente do vendedor; foi criada uma tarefa de teste para isso); `e4/smoke.js` sem erros de console, só os interruptores de 20 px já aceitos.
+- Não testado aqui: Meta real (token, permissões, números reais, fuso, link do Gerenciador), LiteSpeed/Hostinger (tempo de execução do botão e da carga).
+
 ## Pendências
+- **Etapa 5: depende do token real (usuária gera o token do usuário do sistema com `ads_read` e digita em `meta_ads.token`):**
+  - Testar token em Configurações > Anúncios Meta: conferir nome da conta, status ativo, moeda BRL e fuso America/Sao_Paulo.
+  - Confirmar que `ads_read` lê `/campaigns`, `/adsets` e `/ads` (a documentação diz que ads_read cobre "reporting"). Se vier erro de permissão, dar ao usuário do sistema acesso à conta de anúncios (tarefa "Analisar") ou `ads_management`.
+  - Conferir os números reais de 29/11 a 06/12/2026 com o Gerenciador de Anúncios (Quartos R$ 150,77, Cozinhas R$ 159,22, Cama R$ 145,64) e a "Conferência do último lote" (soma dos anúncios x total da conta).
+  - Confirmar que o filtro `ad.effective_status` com a lista completa é aceito pela v27.0 e que os campos `campaign_id`/`created_time` do conjunto vêm na leitura.
+  - Conferir o link "Abrir no Gerenciador de Anúncios" (formato da barra de endereço, não documentado).
+  - Rodar a carga inicial de 90 dias e medir o tempo por lote na Hostinger.
+- **Etapa 5: decisões tomadas (a usuária pode querer mudar):**
+  - Insights automáticos só uma vez por dia (6h); durante o dia, o número de hoje só muda com "Sincronizar agora".
+  - Janela de reprocesso: últimos 3 dias completos e hoje (4 dias).
+  - "Leads no CRM" exclui leads de teste (`is_teste`) e conta pela data de criação da oportunidade.
+  - "Leads sem origem" = oportunidades do período sem campanha (inclui as que só têm um ID de anúncio que a Meta não reconheceu).
+  - Frase inicial só na campanha (a regra da Etapa 4 lê só a da campanha); linha nos três níveis (anúncio > conjunto > campanha).
+- **Etapa 5: para a publicação (skill 11):** rodar a migration 007; acrescentar o bloco `meta_ads` ao `app/config.php` do servidor; conferir que o cron de 5 min está ativo (Configurações > Anúncios Meta mostra a última execução); conferir `max_execution_time` (o botão usa até 300 s com `set_time_limit`, a carga até 180 s por lote).
 - **Etapa 4: depende de teste com a Meta real (número de teste ou o número da loja em Coexistência):**
   - Assinatura com o app secret real e o GET de verificação pelo painel da Meta.
   - Formato real de `smb_message_echoes`, `history`, `smb_app_state_sync` e da edição/revogação de mensagem (tratados de forma defensiva; o formato da edição e o `sha256` da mídia estão marcados como não confirmados no código).

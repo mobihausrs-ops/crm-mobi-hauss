@@ -88,6 +88,9 @@ final class CampanhasController
             return null;
         }
         $norm = texto_normalizado($frase);
+        if ($norm === '') {
+            return 'A frase inicial precisa ter letras ou números.';
+        }
         $palavras = $norm === '' ? 0 : count(preg_split('/\s+/u', $norm));
         if ($palavras < 3 && mb_strlen($frase) < 15) {
             return 'A frase inicial precisa ter pelo menos 3 palavras ou 15 caracteres (frases curtas atribuiriam conversas erradas).';

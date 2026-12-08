@@ -271,7 +271,7 @@ final class OportunidadesController
         $conjunto = null;
         if ($anuncio !== '') {
             // Etapa 5: anúncio fora do cadastro → busca na Meta na hora (GET /{ad_id}); sem token ou com erro, segue como antes
-            if (!Db::valor('SELECT 1 FROM meta_anuncios WHERE id = ?', [$anuncio]) && MetaAdsConfig::configurado() && MetaAdsConfig::pausadoAte() === null) {
+            if (!Db::valor('SELECT 1 FROM meta_anuncios WHERE id = ?', [$anuncio]) && MetaAdsConfig::configurado() && MetaAdsConfig::pausadoAte() === null && MetaAdsConfig::alerta() === null) {
                 try {
                     MetaSync::garantir('anuncio', $anuncio);
                 } catch (MetaGraphErro $e) {
