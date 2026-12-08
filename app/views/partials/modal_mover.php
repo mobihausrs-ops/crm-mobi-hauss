@@ -65,3 +65,27 @@
     </form>
   </div>
 </div>
+
+<!-- Etapa 9 (ajuste): aviso antes de desfazer a venda com o pedido Em produção ou Pronto. O servidor só desfaz com a
+     confirmação (responde 409 com a mensagem); o texto vem dele. -->
+<div class="modal fade" id="modalDesfazerVenda" tabindex="-1" aria-labelledby="modalDesfazerTitulo" aria-describedby="modalDesfazerTexto" aria-hidden="true" data-bs-backdrop="static">
+  <div class="modal-dialog">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h2 class="modal-title h5" id="modalDesfazerTitulo">Desfazer a venda?</h2>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Voltar sem desfazer a venda"></button>
+      </div>
+      <div class="modal-body" id="modalDesfazerTexto">
+        <div class="alert alert-warning d-flex gap-2 mb-3">
+          <i class="bi bi-exclamation-triangle-fill" aria-hidden="true"></i>
+          <p class="mb-0" data-desfazer-texto></p>
+        </div>
+        <p class="mb-0 small">Os compromissos que já aconteceram ficam como estão. Se a venda voltar depois, o pedido é reativado, mas os compromissos cancelados não voltam sozinhos: será preciso agendar de novo.</p>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-outline-secondary" data-bs-dismiss="modal" data-desfazer-voltar>Voltar sem desfazer</button>
+        <button type="button" class="btn btn-danger" data-desfazer-confirmar>Sim, desfazer a venda</button>
+      </div>
+    </div>
+  </div>
+</div>

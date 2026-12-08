@@ -44,7 +44,7 @@ Entre em https://crm.mobihauss.com.br com seu e-mail e senha (botão **Entrar**)
    - **Valor da venda (R$)**. Com ambientes cadastrados, o valor é a soma deles.
 3. Venda feita na loja? Marque **Venda feita na loja (presencial)**.
 4. Clique em **Confirmar**. O CRM cancela os follow-ups pendentes e cria o pedido em **Pedidos** (status **Contrato**).
-5. A venda desistiu depois? Mova para **Venda cancelada** e informe a data e o motivo.
+5. A venda desistiu depois? Mova para **Venda cancelada** e informe a data e o motivo. O pedido e os compromissos futuros de entrega, montagem, medição e assistência são cancelados juntos, e sai a tarefa **Avisar cliente e montador do cancelamento**. Se o pedido já estiver Em produção ou Pronto, o sistema pede confirmação antes.
 
 ## 4. Ler os painéis
 
@@ -70,4 +70,4 @@ Entre em https://crm.mobihauss.com.br com seu e-mail e senha (botão **Entrar**)
 3. Ao marcar **Montado**, o CRM cria 3 tarefas: pedir a nota de 0 a 10, pedir a avaliação no Google (use **Copiar link**) e pedir a foto do ambiente. Registre as respostas no pedido e clique em **Salvar pós-montagem**. A recompra conta a partir da montagem.
 4. Problema depois da entrega? No pedido, **Abrir assistência**. Depois **Agendar** a visita e, quando terminar, **Resolver** e **Marcar como resolvida**.
 5. **Painel de pós-venda**: pedidos por status, entregas no prazo, assistências abertas, NPS médio e avaliações pedidas e recebidas.
-6. Só o gestor: trocar o responsável do lead na ficha (**Trocar responsável** e **Trocar**) e cadastrar o link de avaliação em **Configurações** > **Pós-venda**.
+6. Só o gestor: trocar o responsável do lead na ficha (**Trocar responsável** e **Trocar**; passam para o novo as tarefas pendentes e os compromissos futuros do responsável anterior, as dos outros ficam) e cadastrar o link de avaliação em **Configurações** > **Pós-venda**.

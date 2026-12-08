@@ -6,6 +6,10 @@
 // Regras:
 // - Venda fechada (etapa tipo ganho) a partir de posvenda_inicio → cria o pedido (status Contrato, data do contrato =
 //   data da venda). Venda desfeita ou cancelada → pedido marcado cancelado_em (não é apagado); voltou a ser venda → reativa.
+// - Venda desfeita (ajuste da usuária, 08/12/2026): junto com o pedido, os compromissos FUTUROS e ainda agendados ligados
+//   a ele são cancelados (status_motivo), as confirmações deles também, e sai uma tarefa "Avisar cliente e montador do
+//   cancelamento" (uma por cancelamento). Pedido Em produção ou Pronto: a mudança de etapa só passa com confirmação
+//   (OportunidadeService::moverEtapa + avisoAoDesfazer). Venda refeita reativa o pedido; os compromissos não voltam.
 // - Compromisso agendado com lead → tarefa "Confirmar ..." para o vendedor do lead, vencendo às 9h do dia anterior
 //   (ou agora, se já passou). Remarcou → a tarefa antiga é cancelada e sai outra; cancelado/realizado → cancelada.
 // - Pedido com prazo prometido em até 7 dias e ainda antes de Pronto, e pedido atrasado (prazo passou sem Entregue)
@@ -22,6 +26,10 @@ final class PosVenda
         'foto' => ['posmont_foto', 'Pedir foto do ambiente pronto', 'Peça ao cliente uma foto do ambiente montado (pode virar criativo de anúncio) e marque no pedido quando receber.'],
     ];
     private const STATUS_MONTADO = ['montado', 'concluido'];
+    /** Pedido já na fábrica: desfazer a venda pede confirmação (aviso ao gestor ou a quem mover a etapa). */
+    public const STATUS_AVISO_DESFAZER = ['em_producao', 'pronto'];
+    /** Tipos de compromisso da mesma oportunidade que caem junto com a venda (além dos ligados ao pedido e às assistências). */
+    public const TIPOS_CANCELADOS_COM_VENDA = ['entrega', 'montagem', 'medicao', 'assistencia'];
 
     // ------------------------------------------------------------------ pedido criado pela venda
 
@@ -32,7 +40,8 @@ final class PosVenda
     public static function aoAtualizarOportunidade(int $id): int
     {
         $o = Db::linha(
-            'SELECT o.id, o.data_venda, o.fechado_em, o.excluido_em, e.tipo AS etapa_tipo FROM oportunidades o JOIN etapas e ON e.id = o.etapa_id WHERE o.id = ?',
+            'SELECT o.id, o.data_venda, o.fechado_em, o.excluido_em, o.cancelado_em, o.motivo_cancelamento_id, e.tipo AS etapa_tipo, e.nome AS etapa_nome
+             FROM oportunidades o JOIN etapas e ON e.id = o.etapa_id WHERE o.id = ?',
             [$id]
         );
         if (!$o || $o['excluido_em'] !== null) {
@@ -55,11 +64,123 @@ final class PosVenda
             return 0;
         }
         if ($pedido !== null && $pedido['cancelado_em'] === null) {
-            PedidoRepository::atualizar((int) $pedido['id'], ['cancelado_em' => agora_utc()]);
-            self::cancelarTarefasPosMontagem((int) $pedido['id']);
-            Auditoria::registrar('pedido_cancelado', 'pedidos', (int) $pedido['id'], ['oportunidade' => $id, 'etapa_tipo' => $o['etapa_tipo']]);
+            self::cancelarPedidoDaVenda($pedido, $o);
         }
         return 0;
+    }
+
+    /**
+     * Venda desfeita (a oportunidade saiu da etapa ganho para qualquer outra: aberta, perdido, não qualificado ou cancelado):
+     * marca o pedido cancelado, cancela os compromissos futuros ligados a ele e cria a tarefa de aviso. Tudo numa
+     * transação com o pedido travado: duas chamadas ao mesmo tempo (tela e cron) cancelam uma vez só.
+     */
+    private static function cancelarPedidoDaVenda(array $pedido, array $o): void
+    {
+        $pedidoId = (int) $pedido['id'];
+        $opId = (int) $o['id'];
+        $usuario = Auth::id();
+        if ($o['etapa_tipo'] === 'cancelado') {
+            $motivoLista = $o['motivo_cancelamento_id'] !== null ? Db::valor('SELECT valor FROM listas WHERE id = ?', [(int) $o['motivo_cancelamento_id']]) : null;
+            $motivo = 'Venda cancelada' . ($o['cancelado_em'] ? ' em ' . data_br((string) $o['cancelado_em'], 'd/m/Y') : '') . ($motivoLista ? ' (motivo: ' . $motivoLista . ')' : '') . '.';
+        } else {
+            $motivo = 'Venda desfeita: a oportunidade foi para a etapa "' . $o['etapa_nome'] . '".';
+        }
+        $motivo = mb_substr($motivo, 0, 255);
+        $fazer = static function () use ($pedidoId, $opId, $motivo, $usuario): ?array {
+            $p = Db::linha('SELECT id, status, montador, cancelado_em FROM pedidos WHERE id = ? FOR UPDATE', [$pedidoId]);
+            if (!$p || $p['cancelado_em'] !== null) {
+                return null; // outra execução já cancelou
+            }
+            $agora = agora_utc();
+            PedidoRepository::atualizar($pedidoId, ['cancelado_em' => $agora]);
+            $comps = self::compromissosDaVenda($pedidoId, $opId, true);
+            foreach ($comps as $c) {
+                CompromissoRepository::atualizar((int) $c['id'], ['status' => 'cancelado', 'status_em' => $agora, 'status_por' => $usuario, 'status_motivo' => $motivo]);
+            }
+            $tarefa = self::tarefaAvisoCancelamento($pedidoId, $opId, $agora, $comps, $p['montador'] !== null ? (string) $p['montador'] : '', $motivo);
+            return ['status' => $p['status'], 'compromissos' => $comps, 'tarefa' => $tarefa];
+        };
+        $r = Db::pdo()->inTransaction() ? $fazer() : Db::transacao($fazer);
+        if ($r === null) {
+            return;
+        }
+        self::cancelarTarefasPosMontagem($pedidoId);
+        foreach ($r['compromissos'] as $c) {
+            try {
+                self::confirmacaoDoCompromisso((int) $c['id']); // cancela a tarefa de confirmação (status não é mais agendado)
+                self::situacaoAssistencia((int) $c['id']);
+            } catch (Throwable $e) {
+                Log::erro('Falha ao cancelar a confirmação do compromisso', ['compromisso' => (int) $c['id'], 'msg' => $e->getMessage()]);
+            }
+            Auditoria::registrar('compromisso_status', 'compromissos', (int) $c['id'], ['de' => 'agendado', 'para' => 'cancelado', 'motivo' => 'venda_desfeita', 'pedido' => $pedidoId]);
+        }
+        Auditoria::registrar('pedido_cancelado', 'pedidos', $pedidoId, [
+            'oportunidade' => $opId, 'etapa_tipo' => $o['etapa_tipo'], 'status_pedido' => $r['status'],
+            'compromissos_cancelados' => array_map(static fn($c) => (int) $c['id'], $r['compromissos']), 'tarefa_aviso' => $r['tarefa'],
+        ]);
+    }
+
+    /**
+     * Compromissos ligados à venda que ainda vão acontecer e estão agendados: os do pedido, os das assistências do pedido
+     * e, da mesma oportunidade, os de entrega, montagem, medição e assistência. Passados e não agendados ficam de fora.
+     */
+    public static function compromissosDaVenda(int $pedidoId, int $oportunidadeId, bool $travar = false): array
+    {
+        $tipos = implode(',', array_map(static fn($t) => "'" . $t . "'", self::TIPOS_CANCELADOS_COM_VENDA));
+        return Db::todas(
+            "SELECT cp.id, cp.tipo, cp.inicio, cp.assistencia_id FROM compromissos cp
+             WHERE cp.status = 'agendado' AND cp.inicio > ?
+               AND (cp.pedido_id = ? OR cp.assistencia_id IN (SELECT a.id FROM assistencias a WHERE a.pedido_id = ?)
+                    OR (cp.oportunidade_id = ? AND cp.tipo IN ($tipos)))
+             ORDER BY cp.inicio, cp.id" . ($travar ? ' FOR UPDATE' : ''),
+            [agora_utc(), $pedidoId, $pedidoId, $oportunidadeId]
+        );
+    }
+
+    /**
+     * Tarefa "Avisar cliente e montador do cancelamento" (uma por cancelamento: a chave leva o horário do cancelamento,
+     * então desfazer de novo depois de refazer a venda cria outra). Vai para o vendedor do lead, como a confirmação.
+     * Devolve o id da tarefa criada ou null se já existia.
+     */
+    private static function tarefaAvisoCancelamento(int $pedidoId, int $opId, string $canceladoEm, array $comps, string $montador, string $motivo): ?int
+    {
+        $vendedor = Db::valor('SELECT vendedor_id FROM oportunidades WHERE id = ?', [$opId]);
+        $desc = $motivo . ' O pedido foi cancelado.';
+        if ($comps) {
+            $linhas = array_map(static fn($c) => '- ' . (CompromissoRepository::TIPOS[$c['tipo']] ?? $c['tipo']) . ' em ' . data_br((string) $c['inicio'], 'd/m/Y \à\s H:i'), $comps);
+            $desc .= "\nCompromissos cancelados:\n" . implode("\n", $linhas);
+        } else {
+            $desc .= "\nNenhum compromisso futuro estava agendado.";
+        }
+        $desc .= "\n" . ($montador !== '' ? 'Montador do pedido: ' . $montador . '.' : 'Nenhum montador registrado no pedido.');
+        $criou = TarefaRepository::criarAutomatica([
+            'oportunidade_id' => $opId,
+            'usuario_id' => $vendedor !== null ? (int) $vendedor : null,
+            'titulo' => 'Avisar cliente e montador do cancelamento',
+            'descricao' => $desc, 'tipo' => 'pos_venda',
+            // Vence no fim do dia do cancelamento (horário da loja): entra em "Hoje", não nasce atrasada
+            'vence_em' => Automacoes::localParaUtc((new DateTimeImmutable($canceladoEm, new DateTimeZone('UTC')))->setTimezone(fuso_exibicao())->format('Y-m-d'), '23:59'),
+            'automacao' => 'venda_desfeita', 'chave_automacao' => 'venda_desfeita:' . $pedidoId . ':' . str_replace([' ', ':', '-'], '', $canceladoEm),
+        ]);
+        return $criou ? Db::ultimoId() : null;
+    }
+
+    /**
+     * Aviso antes de desfazer a venda: pedido ativo Em produção ou Pronto. Devolve a mensagem (com o status do pedido e
+     * quantos compromissos futuros serão cancelados) ou null quando não precisa confirmar.
+     */
+    public static function avisoAoDesfazer(int $oportunidadeId, bool $travar = false): ?string
+    {
+        $p = Db::linha('SELECT id, status, cancelado_em FROM pedidos WHERE oportunidade_id = ?' . ($travar ? ' FOR UPDATE' : ''), [$oportunidadeId]);
+        if (!$p || $p['cancelado_em'] !== null || !in_array($p['status'], self::STATUS_AVISO_DESFAZER, true)) {
+            return null;
+        }
+        $n = count(self::compromissosDaVenda((int) $p['id'], $oportunidadeId));
+        $msg = 'O pedido desta venda está "' . (PedidoRepository::STATUS[$p['status']] ?? $p['status']) . '". Ao desfazer a venda, o pedido será cancelado';
+        $msg .= $n > 0
+            ? ' e ' . PainelFormato::plural($n, 'compromisso futuro ligado a ele (entrega, montagem, medição ou assistência) será cancelado', 'compromissos futuros ligados a ele (entrega, montagem, medição ou assistência) serão cancelados') . '.'
+            : '. Não há compromissos futuros ligados a ele para cancelar.';
+        return $msg . ' Será criada a tarefa "Avisar cliente e montador do cancelamento".';
     }
 
     /** Cria o pedido da oportunidade (uma vez só: chave única por oportunidade). Devolve true se criou. */
@@ -280,6 +401,23 @@ final class PosVenda
         ]);
     }
 
+    /** Assistência fica "agendada" enquanto houver compromisso agendado para ela; senão volta para "aberta". */
+    public static function situacaoAssistencia(int $compromissoId): void
+    {
+        $c = Db::linha('SELECT assistencia_id FROM compromissos WHERE id = ?', [$compromissoId]);
+        if (!$c || $c['assistencia_id'] === null) {
+            return;
+        }
+        $a = Db::linha('SELECT id, status FROM assistencias WHERE id = ?', [(int) $c['assistencia_id']]);
+        if ($a && $a['status'] !== 'resolvida') {
+            $tem = (bool) Db::valor("SELECT 1 FROM compromissos WHERE assistencia_id = ? AND status = 'agendado' LIMIT 1", [(int) $a['id']]);
+            $novo = $tem ? 'agendada' : 'aberta';
+            if ($novo !== $a['status']) {
+                PedidoRepository::atualizarAssistencia((int) $a['id'], ['status' => $novo]);
+            }
+        }
+    }
+
     private static function cancelarConfirmacoes(string $prefixo, ?string $exceto): int
     {
         $sql = 'UPDATE tarefas SET cancelada_em = ? WHERE chave_automacao LIKE ? AND concluida_em IS NULL AND cancelada_em IS NULL';
@@ -307,6 +445,14 @@ final class PosVenda
             ) as $l) {
                 $r['posvenda_pedidos'] += self::aoAtualizarOportunidade((int) $l['id']);
             }
+        }
+        // Venda desfeita cujo pedido ficou ativo (a automação depois de mover a etapa falhou; com a volta para uma etapa
+        // aberta, fechado_em fica vazio e a varredura de Automacoes não a pega). A mudança de etapa já foi confirmada.
+        foreach (Db::todas(
+            "SELECT p.oportunidade_id FROM pedidos p JOIN oportunidades o ON o.id = p.oportunidade_id JOIN etapas e ON e.id = o.etapa_id
+             WHERE p.cancelado_em IS NULL AND o.excluido_em IS NULL AND (e.tipo <> 'ganho' OR o.data_venda IS NULL) LIMIT 500"
+        ) as $l) {
+            self::aoAtualizarOportunidade((int) $l['oportunidade_id']);
         }
         // Confirmações: compromissos agendados com lead nos próximos 60 dias
         foreach (Db::todas(

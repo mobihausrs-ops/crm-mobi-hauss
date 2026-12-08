@@ -16,7 +16,7 @@ $voltar = '/pedidos/' . $id;
 </div>
 
 <?php if ($cancelado): ?>
-<div class="alert alert-secondary">Pedido cancelado em <?= h(data_br($p['cancelado_em'], 'd/m/Y')) ?>, junto com a venda. Se a oportunidade voltar para venda fechada, ele volta sozinho.</div>
+<div class="alert alert-secondary">Pedido cancelado em <?= h(data_br($p['cancelado_em'], 'd/m/Y')) ?>, junto com a venda. Os compromissos futuros ligados a ele foram cancelados junto. Se a oportunidade voltar para venda fechada, o pedido volta sozinho, mas os compromissos cancelados precisam ser agendados de novo.</div>
 <?php elseif ($p['situacao'] === 'atrasado'): ?>
 <div class="alert alert-danger" role="status"><i class="bi bi-exclamation-triangle-fill" aria-hidden="true"></i> Atrasado: o prazo prometido era <?= h(date('d/m/Y', strtotime($p['prazo_entrega']))) ?> e o pedido ainda não foi entregue.</div>
 <?php elseif ($p['situacao'] === 'prazo_proximo'): ?>

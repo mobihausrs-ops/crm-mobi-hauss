@@ -161,7 +161,8 @@ final class AgendaController
         ];
         if ($atual) {
             if ($status !== $atual['status']) {
-                $d += ['status' => $status, 'status_em' => $status === 'agendado' ? null : agora_utc(), 'status_por' => $status === 'agendado' ? null : (int) Auth::id()];
+                // status_motivo (012) é só do sistema (ex.: venda desfeita); mudança manual limpa
+                $d += ['status' => $status, 'status_em' => $status === 'agendado' ? null : agora_utc(), 'status_por' => $status === 'agendado' ? null : (int) Auth::id(), 'status_motivo' => null];
             }
             CompromissoRepository::atualizar($id, $d);
             Auditoria::registrar('compromisso_editado', 'compromissos', $id, ['status' => $status, 'oportunidade' => $opId]);
@@ -194,7 +195,7 @@ final class AgendaController
         }
         if ($status !== $c['status']) {
             CompromissoRepository::atualizar($id, ['status' => $status, 'status_em' => $status === 'agendado' ? null : agora_utc(),
-                'status_por' => $status === 'agendado' ? null : (int) Auth::id()]);
+                'status_por' => $status === 'agendado' ? null : (int) Auth::id(), 'status_motivo' => null]);
             Auditoria::registrar('compromisso_status', 'compromissos', $id, ['de' => $c['status'], 'para' => $status]);
             self::depoisDeSalvar($id);
         }
@@ -216,18 +217,7 @@ final class AgendaController
         } catch (Throwable $e) {
             Log::erro('Falha na tarefa de confirmação', ['compromisso' => $id, 'msg' => $e->getMessage()]);
         }
-        $c = Db::linha('SELECT assistencia_id, status FROM compromissos WHERE id = ?', [$id]);
-        if ($c && $c['assistencia_id'] !== null) {
-            $a = Db::linha('SELECT id, status FROM assistencias WHERE id = ?', [(int) $c['assistencia_id']]);
-            if ($a && $a['status'] !== 'resolvida') {
-                // Assistência fica "agendada" enquanto houver compromisso agendado para ela
-                $tem = (bool) Db::valor("SELECT 1 FROM compromissos WHERE assistencia_id = ? AND status = 'agendado' LIMIT 1", [(int) $a['id']]);
-                $novo = $tem ? 'agendada' : 'aberta';
-                if ($novo !== $a['status']) {
-                    PedidoRepository::atualizarAssistencia((int) $a['id'], ['status' => $novo]);
-                }
-            }
-        }
+        PosVenda::situacaoAssistencia($id); // assistência "agendada" enquanto houver compromisso agendado para ela
     }
 
     /** datetime-local (fuso da loja) → UTC, recusando datas impossíveis. */

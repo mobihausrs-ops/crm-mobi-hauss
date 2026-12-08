@@ -60,8 +60,13 @@ final class OportunidadesController
         try {
             $extras = is_array($j['extras'] ?? null) ? array_filter($j['extras'], 'is_scalar') : [];
             $etapaId = is_scalar($j['etapa_id'] ?? null) ? (int) $j['etapa_id'] : 0;
-            OportunidadeService::moverEtapa($id, $etapaId, $extras, (int) Auth::id());
+            // Etapa 9 (ajuste): desfazer a venda com o pedido Em produção ou Pronto exige confirmado = 1 (o servidor confere)
+            $confirmado = in_array($j['confirmado'] ?? null, [1, '1', true], true);
+            OportunidadeService::moverEtapa($id, $etapaId, $extras, (int) Auth::id(), $confirmado);
         } catch (ErroValidacao $e) {
+            if ($e->exige === ['confirmado']) {
+                Resposta::json(['ok' => false, 'erro' => $e->getMessage(), 'confirmar' => true], 409);
+            }
             Resposta::json(['ok' => false, 'erro' => $e->getMessage(), 'exige' => $e->exige], 422);
         }
         Resposta::json(['ok' => true, 'cartao' => KanbanController::cartaoJson(OportunidadeRepository::cartao($id))]);
@@ -313,7 +318,8 @@ final class OportunidadesController
     }
 
     /**
-     * POST (só gestor), Etapa 9: troca o responsável (vendedor) do lead. As tarefas pendentes passam para o novo;
+     * POST (só gestor), Etapa 9: troca o responsável (vendedor) do lead. As tarefas pendentes do vendedor anterior passam para o novo
+     * (as do gestor, de outros usuários e sem responsável ficam);
      * concluídas, anotações, histórico e conversas ficam como estão e o novo responsável passa a ver tudo.
      */
     public static function trocarVendedor(int $id): void
@@ -330,7 +336,7 @@ final class OportunidadesController
             Retorno::erro($e->getMessage(), "/oportunidades/$id", 422, ['exige' => $e->exige]);
         }
         $nome = (string) Db::valor('SELECT nome FROM usuarios WHERE id = ?', [$r['para']]);
-        $msg = 'Responsável trocado para ' . $nome . '. ' . PainelFormato::plural($r['tarefas'], 'tarefa pendente passou', 'tarefas pendentes passaram') . ' para o novo responsável';
+        $msg = 'Responsável trocado para ' . $nome . '. ' . PainelFormato::plural($r['tarefas'], 'tarefa pendente do responsável anterior passou', 'tarefas pendentes do responsável anterior passaram') . ' para o novo';
         if ($r['compromissos']) {
             $msg .= ', e ' . PainelFormato::plural($r['compromissos'], 'compromisso agendado', 'compromissos agendados');
         }

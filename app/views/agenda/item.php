@@ -31,6 +31,7 @@ $ajax = !empty($ajax);
         <span class="text-body-secondary"><i class="bi bi-person" aria-hidden="true"></i> <?= h($c['responsavel_nome'] ?? 'Sem responsável') ?></span>
       </div>
       <?php if ($c['endereco']): ?><div class="small text-body-secondary"><i class="bi bi-geo-alt" aria-hidden="true"></i> <?= h($c['endereco']) ?></div><?php endif; ?>
+      <?php if ($c['status'] === 'cancelado' && !empty($c['status_motivo'])): ?><div class="small"><i class="bi bi-info-circle" aria-hidden="true"></i> <?= h($c['status_motivo']) ?></div><?php endif; ?>
       <?php if ($c['observacao']): ?><div class="small texto-anotacao"><?= nl2br(h($c['observacao'])) ?></div><?php endif; ?>
     </div>
     <div class="d-flex flex-wrap gap-1 acoes-compromisso">

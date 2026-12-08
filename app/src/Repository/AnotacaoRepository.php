@@ -40,7 +40,7 @@ final class AnotacaoRepository
              LEFT JOIN etapas ed ON ed.id = h.etapa_de JOIN etapas ep ON ep.id = h.etapa_para
              WHERE h.oportunidade_id = ?
              UNION ALL
-             SELECT 'responsavel' AS item, r.id, r.criado_em, NULL, NULL, NULL, u.nome, ud.nome, up.nome
+             SELECT 'responsavel' AS item, r.id, r.criado_em, CONCAT(r.tarefas_movidas, ':', r.compromissos_movidos), NULL, NULL, u.nome, ud.nome, up.nome
              FROM historico_responsavel r LEFT JOIN usuarios u ON u.id = r.usuario_id
              LEFT JOIN usuarios ud ON ud.id = r.vendedor_de LEFT JOIN usuarios up ON up.id = r.vendedor_para
              WHERE r.oportunidade_id = ?

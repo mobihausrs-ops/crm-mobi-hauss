@@ -113,7 +113,7 @@ final class CompromissoRepository
 
     public static function atualizar(int $id, array $d): void
     {
-        $permitidos = ['tipo', 'inicio', 'fim', 'responsavel', 'endereco', 'status', 'status_em', 'status_por', 'observacao'];
+        $permitidos = ['tipo', 'inicio', 'fim', 'responsavel', 'endereco', 'status', 'status_em', 'status_por', 'status_motivo', 'observacao'];
         $d = array_intersect_key($d, array_flip($permitidos));
         if (!$d) {
             return;

@@ -11,16 +11,19 @@ Nenhum item Crítico ficou aberto. As ressalvas da Etapa 8 continuam em `docs/RE
 - Melhoria (08): o painel de pós-venda contava pedidos cancelados no tempo de resolução, no NPS e nas avaliações. Corrigido.
 - Melhoria (08): "antes era 0 · antes 0" repetido nos cartões. Corrigido.
 
+- Ajustes da usuária (08/12/2026), revisão 02: a edição de etapa em Configurações > Funis podia desfazer vendas em lote sem confirmação (agora bloqueia trocar o tipo de ou para "ganho" com oportunidades na etapa); o cron não terminava uma venda desfeita para etapa aberta (agora termina). Os dois eram Importantes.
+- Ajustes da usuária, teste 08: a tarefa "Avisar cliente e montador do cancelamento" nascia atrasada (vencia na hora do cancelamento). Agora vence às 23h59 do dia, no horário da loja (testado: cancelamento às 11h10, vence 23h59 do mesmo dia).
+
 ## Conferir na Hostinger durante a migração (bloqueiam até serem conferidos)
-1. Rodar a migration 011. Antes, conferir que `pedidos` não tem duas linhas da mesma oportunidade (a chave única nova falharia).
+1. Rodar as migrations 011 e 012. Antes da 011, conferir que `pedidos` não tem duas linhas da mesma oportunidade (a chave única nova falharia).
    - Gravidade: Importante. Bloqueia: sim. Quem: 11.
 2. SRI: abrir as telas no ar e ver o console sem erro de integridade. Aqui os hashes foram conferidos contra os pacotes oficiais do npm, porque o jsDelivr está bloqueado nesta cópia.
    - Gravidade: Importante. Bloqueia: sim. Quem: 11 publica, 08 confere no ar.
 
 ## Decisões que a usuária pode querer rever (não bloqueiam)
-3. Na troca de vendedor, passam todas as tarefas pendentes do lead, inclusive uma que o gestor tinha atribuído a si mesmo (leitura literal de "as tarefas PENDENTES passam"). Quem: usuária confirma; 10 ajusta se mudar.
+3. (Resolvido, decisão da usuária em 08/12/2026) Na troca de vendedor passam para o novo só as tarefas pendentes que estavam atribuídas ao vendedor anterior; as do gestor, de outros usuários e sem responsável continuam com quem estavam. Compromissos futuros do vendedor anterior continuam passando. Histórico, auditoria e linha do tempo com as contagens. Evidência: `crm-etapa9/testes/ajustes/t1_troca.txt`.
 4. A tarefa de confirmação vai para o vendedor do lead, às 9h do dia anterior (não existe perfil "atendente"). Quem: usuária.
-5. Venda desfeita cancela o pedido, mas os compromissos de entrega e montagem continuam agendados (podem ser remarcados se a venda voltar). Quem: usuária decide se devem ser cancelados junto; 10 faz.
+5. (Resolvido, decisão da usuária em 08/12/2026) Venda desfeita (a oportunidade sai da etapa ganho para aberta, perdido, não qualificado ou cancelado) cancela o pedido e os compromissos futuros ainda agendados ligados a ele (do pedido, das assistências do pedido e, da mesma oportunidade, entrega, montagem, medição e assistência), com o motivo (`status_motivo`, migration 012), e as confirmações deles; cria a tarefa "Avisar cliente e montador do cancelamento" para o vendedor do lead (uma por cancelamento). Pedido Em produção ou Pronto: aviso com confirmação na tela, e o servidor só desfaz com `confirmado` (sem ele, 409). Venda refeita reativa o pedido; os compromissos cancelados não voltam sozinhos. Evidências: `crm-etapa9/testes/ajustes/`.
 6. Conflito de agenda é aviso, não bloqueio ("Agendar mesmo assim"). Quem: usuária.
 7. Pedido automático só para vendas fechadas depois da migration 011; vendas antigas têm o botão "Criar pedido". Quem: usuária.
 
@@ -31,7 +34,12 @@ Nenhum item Crítico ficou aberto. As ressalvas da Etapa 8 continuam em `docs/RE
 11. O servidor aceita trocar o tipo de um compromisso de assistência na edição (a tela trava). Quem: 10.
 12. Reabrir a tarefa "Pedir avaliação" não desmarca o pedido. Quem: 10.
 13. A limpeza das confirmações não usa índice (hoje é leve) e o índice `idx_pedidos_oport` ficou redundante. Quem: 10.
-14. O 409 do aviso de conflito aparece no console como "Failed to load resource" (resposta esperada, igual ao WhatsApp duplicado da Etapa 2). Quem: nenhum.
+14. O 409 do aviso de conflito aparece no console como "Failed to load resource" (resposta esperada, igual ao WhatsApp duplicado da Etapa 2). O 409 do aviso de venda desfeita (pedido Em produção ou Pronto) aparece do mesmo jeito. Quem: nenhum.
 
 ## Dados de teste (só na cópia local, não vão para a Hostinger)
-15. Registros E9, E9R e E9P (compromisso 40 e a tarefa de confirmação dele) no `crm_teste`, além dos E8S da Etapa 8. Apagar só com o ok da usuária.
+15. Registros E9, E9R e E9P (compromisso 40 e a tarefa de confirmação dele) no `crm_teste`, além dos E8S da Etapa 8. Apagar só com o ok da usuária. Os dados E9A dos ajustes de 08/12/2026 foram apagados no fim dos testes (ficaram só linhas de auditoria e o histórico de logins).
+
+## Ajustes da usuária (08/12/2026): pontos para ela saber ou decidir (não bloqueiam)
+16. Tarefa atribuída a outro **vendedor** num lead que não é dele continua com ele na troca, mas ele não a enxerga (regra de escopo da Etapa 8: o vendedor vê as tarefas sem lead dele e todas as dos leads que são dele). Gestor vê tudo, então tarefas do gestor não têm o problema. Gravidade: Importante (a tarefa fica sem ninguém que a veja além do gestor). Quem: usuária decide se o vendedor deve ver as tarefas atribuídas a ele em leads de outros; 10 faz.
+17. A tarefa "Avisar cliente e montador do cancelamento" é criada em todo cancelamento, mesmo sem compromisso futuro (a descrição diz "Nenhum compromisso futuro estava agendado"), e continua pendente se a venda for refeita antes de alguém avisar. Quem: usuária decide se quer outro comportamento; 10 faz.
+18. Visita ao showroom e apresentação de projeto da mesma oportunidade não são canceladas com a venda (só entrega, montagem, medição e assistência, como pedido). Quem: usuária.

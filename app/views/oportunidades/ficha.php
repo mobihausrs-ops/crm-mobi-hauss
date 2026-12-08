@@ -73,7 +73,7 @@ $proximosOp = count(array_filter($compromissosOp ?? [], static fn($c) => $c['sta
         <?php if (Acesso::ehGestor()): ?>
         <details>
           <summary class="link-alvo">Trocar responsável</summary>
-          <form method="post" action="<?= h($base . '/vendedor') ?>" data-ajax data-confirmar="Trocar o responsável deste lead? As tarefas pendentes passam para o novo responsável e o anterior deixa de ver o lead." class="row g-2 align-items-end mt-1">
+          <form method="post" action="<?= h($base . '/vendedor') ?>" data-ajax data-confirmar="Trocar o responsável deste lead? As tarefas pendentes do responsável atual passam para o novo e o anterior deixa de ver o lead." class="row g-2 align-items-end mt-1">
             <?= Csrf::campo() ?>
             <div class="col-12 col-sm-8">
               <label class="form-label" for="novoResp<?= $suf ?>">Novo responsável</label>
@@ -85,7 +85,7 @@ $proximosOp = count(array_filter($compromissosOp ?? [], static fn($c) => $c['sta
               </select>
             </div>
             <div class="col-12 col-sm-4"><button class="btn btn-outline-primary w-100" type="submit">Trocar</button></div>
-            <p class="col-12 small text-body-secondary mb-0">As tarefas pendentes e os compromissos agendados do responsável atual passam para o novo. Tarefas concluídas, anotações, histórico e conversas continuam como estão e ficam visíveis para o novo responsável. A troca fica na linha do tempo e na auditoria.</p>
+            <p class="col-12 small text-body-secondary mb-0">As tarefas pendentes e os compromissos agendados futuros do responsável atual passam para o novo. Tarefas de outras pessoas (como o gestor) ou sem responsável continuam com quem estavam. Tarefas concluídas, anotações, histórico e conversas continuam como estão e ficam visíveis para o novo responsável. A troca fica na linha do tempo e na auditoria.</p>
           </form>
         </details>
         <?php endif; ?>
@@ -299,6 +299,8 @@ $proximosOp = count(array_filter($compromissosOp ?? [], static fn($c) => $c['sta
           <?php if ($t['item'] === 'responsavel'): ?>
           <div class="small"><i class="bi bi-person-gear text-primary" aria-hidden="true"></i>
             Responsável trocado de <strong><?= h($t['etapa_de'] ?? 'ninguém') ?></strong> para <strong><?= h($t['etapa_para'] ?? '—') ?></strong>
+            <?php [$qT, $qC] = array_map('intval', explode(':', (string) $t['texto']) + [0, 0]); ?>
+            <span class="text-body-secondary">(<?= h(PainelFormato::plural($qT, 'tarefa pendente passou', 'tarefas pendentes passaram') . ' e ' . PainelFormato::plural($qC, 'compromisso agendado', 'compromissos agendados')) ?>)</span>
           </div>
           <?php elseif ($t['item'] === 'etapa'): ?>
           <div class="small"><i class="bi bi-arrow-right-circle text-primary" aria-hidden="true"></i>
