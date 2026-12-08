@@ -134,6 +134,6 @@ $notificacoes = NotificacaoRepository::ultimas((int) Auth::id(), 10);
 
 <?php View::partial('nova_oportunidade'); ?>
 <?php View::partial('tarefas_modais'); ?>
-<?php View::partial('scripts', ['usaSortable' => $usaSortable ?? false, 'areaLogada' => true, 'scriptsExtras' => $scriptsExtras ?? []]); ?>
+<?php View::partial('scripts', ['usaSortable' => $usaSortable ?? false, 'usaChart' => $usaChart ?? false, 'areaLogada' => true, 'scriptsExtras' => $scriptsExtras ?? []]); ?>
 </body>
 </html>

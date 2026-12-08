@@ -90,7 +90,7 @@ $botaoReenviar = static function (array $i) use ($voltar): string {
     <div><dt><?= h($r) ?></dt><dd><?= (int) $totais[$k] ?></dd></div>
     <?php endforeach; ?>
   </dl>
-  <p class="small text-body-secondary mb-0">Período pela data do evento (fuso <?= h(fuso_exibicao()->getName()) ?>).
+  <p class="small text-body-secondary mb-0">Período pela data do evento (<?= h(ConfiguracoesController::rotuloFuso(fuso_exibicao()->getName())) ?>).
     <?= $ultimoEnvio ? 'Último envio: ' . h(data_br($ultimoEnvio)) . '.' : 'Nenhum envio feito ainda.' ?>
     <?= $cronUltimo ? 'Última execução do cron: ' . h(data_br($cronUltimo)) . '.' : '<strong>O cron ainda não rodou.</strong>' ?></p>
 </section>

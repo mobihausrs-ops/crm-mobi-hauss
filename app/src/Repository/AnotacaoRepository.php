@@ -21,6 +21,7 @@ final class AnotacaoRepository
                  WHERE o.id = ? AND NOT EXISTS (SELECT 1 FROM conversas cv WHERE cv.oportunidade_id = o.id)",
                 [agora_utc(), $oportunidadeId]
             );
+            PainelAtendimento::completarUm($oportunidadeId); // Etapa 7: minutos de expediente até a 1ª resposta
         }
         return $id;
     }

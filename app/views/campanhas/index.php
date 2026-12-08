@@ -77,7 +77,7 @@ $tf = $arvore['totalFiltrado'];
     Última sincronização: <?= h(data_br($ultimaSync['iniciado_em'])) ?> (<?= (int) $ultimaSync['ok'] ? 'ok' : 'com erro' ?>).
     <?php else: ?>Ainda não sincronizado.<?php endif; ?>
     <?php if ($insightsAte): ?>Dados da Meta até <?= h(date('d/m/Y', strtotime((string) $insightsAte))) ?>.<?php endif; ?>
-    Datas no fuso da conta de anúncios (<?= h(fuso_exibicao()->getName()) ?>).
+    Datas no fuso da conta de anúncios (<?= h(ConfiguracoesController::rotuloFuso(fuso_exibicao()->getName())) ?>).
   </p>
   <form method="post" action="<?= h(url('/campanhas/sincronizar')) ?>" data-sincronizar>
     <?= Csrf::campo() ?>

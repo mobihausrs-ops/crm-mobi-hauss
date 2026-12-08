@@ -1,6 +1,6 @@
 # ESTADO DO PROJETO — CRM Mobi Hauss
 
-Atualizado ao fim da **Etapa 6 (API de Conversões, Business Messaging do WhatsApp)**, com as correções da revisão (02) e dos testes (08), em 08/12/2026 (branch `etapa-6-conversoes`, feita a partir da `etapa-5-meta-marketing`). As etapas 1 a 5 seguem descritas abaixo. Este arquivo é o único contexto que a próxima etapa recebe.
+Atualizado ao fim da **Etapa 7 (painéis de tráfego e atendimento, Início com metas)**, com as **correções da Etapa 7 pedidas pelo squad 09**, em 08/12/2026 (branch `etapa-7-paineis`, feita a partir da `etapa-6-conversoes`). As etapas 1 a 6 seguem descritas abaixo. Este arquivo é o único contexto que a próxima etapa recebe.
 
 ## Stack e regras fixas
 - PHP 8.1+ (testado em 8.3), sem framework e sem Composer; MySQL/MariaDB InnoDB utf8mb4; PDO com prepared statements.
@@ -16,7 +16,7 @@ Atualizado ao fim da **Etapa 6 (API de Conversões, Business Messaging do WhatsA
   - `caminho_app.php`: define onde fica `app/`
   - `.htaccess`
   - `robots.txt`
-  - `assets/css/app.css`, `assets/js/app.js` (geral), `assets/js/campanhas.js` (Etapa 5: Campanhas e carga inicial) e `assets/js/oportunidades.js` (máscara de WhatsApp, ViaCEP, modal Nova oportunidade, Kanban, ficha, formulários por fetch; carregado só na área logada)
+  - `assets/css/app.css`, `assets/js/app.js` (geral), `assets/js/campanhas.js` (Etapa 5: Campanhas e carga inicial), `assets/js/painel.js` (Etapa 7: gráficos, filtros, ordenar/expandir e barras de meta; só nas páginas com `usaChart` e no Início) e `assets/js/oportunidades.js` (máscara de WhatsApp, ViaCEP, modal Nova oportunidade, Kanban, ficha, formulários por fetch; carregado só na área logada)
 - `app/`: fora da pasta pública
   - `bootstrap.php`
   - `config.php`: gerado pelo instalador
@@ -26,6 +26,7 @@ Atualizado ao fim da **Etapa 6 (API de Conversões, Business Messaging do WhatsA
   - `cron/`
   - `migrations/`
   - `storage/`: logs, sessões, cache, `instalado.lock`
+- `ferramentas/` (Etapa 7): `seed_paineis.php`, só para a cópia local. **Nunca publicar na Hostinger.**
 - O autoload procura a classe em `src/Core`, `src/Repository`, `src/Service` e `src/Controller`, por esta ordem. Não há namespaces.
 
 ## Classes criadas
@@ -179,13 +180,45 @@ Atualizado ao fim da **Etapa 6 (API de Conversões, Business Messaging do WhatsA
   - Dados pessoais: só `ctwa_clid` e o ID da WABA (de Configurações > WhatsApp). Telefone, nome, e-mail e endereço nunca são enviados, nem com hash.
   - Nunca duas vezes: event_id único + reserva `enviando`; mover para trás e para frente reaproveita a mesma linha. Risco conhecido: resposta perdida (tempo esgotado ou queda) depois de a Meta receber leva a nova tentativa e pode duplicar (a Meta não deduplica Business Messaging); o `event_id` é enviado mesmo assim.
 
+### Criado na Etapa 7 (painéis e metas)
+- **Service:**
+  - PainelFiltro: lê os filtros da URL (`periodo` hoje|7|30|90|mes|mes_anterior|personalizado, `de`, `ate`, `funil`, `linha`, `origem`, `campanha`, `coorte` lead|venda) e calcula o período anterior (hoje → ontem; 7/30/90/personalizado → os N dias logo antes; mês atual → mês anterior do dia 1 ao mesmo dia; mês anterior → o mês antes dele inteiro). Personalizado com no máximo 400 dias (`MAX_DIAS`); data inválida ou invertida volta para 30 dias com aviso. `where()` sempre aplica `excluido_em IS NULL`, `is_teste = 0` e `Acesso::escopoLeads('o')`. O filtro de linha usa `linha_principal_id`. O dia local nas consultas usa `DATE_ADD(col, INTERVAL off MINUTE)` com o deslocamento do fuso calculado uma vez por período (`minutosFuso`).
+  - PainelCache: cache de 5 min (300 s) na tabela `painel_cache`, chave = SHA-256 de painel + versão (`v2`) + escopo dos leads (`gestor` ou `vendedor:ID`) + `Acesso::podeVerFinanceiro()` (`fin:1`/`fin:0`) + filtros. Apaga o cache (`limpar()`): Metas, meta de ROAS, preço por mensagem e, desde as correções, salvar/ordenar Listas (margem, nome e ativo das linhas/origens/motivos), salvar Funis e Etapas e ordenar etapas, salvar Horário comercial (fuso e prazo do alerta), salvar linha de campanha/conjunto/anúncio (Campanhas) e salvar Usuário (bloco por vendedor). Sem a tabela (migration não rodada) calcula sem cache. A tela mostra "Números calculados às HH:MM (atualizam a cada 5 min)".
+  - PainelTrafego: indicadores com comparação ao período anterior, funil (anúncio → conversas → leads → qualificados → orçamentos → vendas), árvore campanha > conjunto > anúncio (com "Sem campanha" e "Sem conjunto identificado"), diário, por linha (rateio e margem) e qualidade da origem (% de leads sem campanha).
+  - PainelAtendimento: tempo de 1ª resposta (média, mediana, % no prazo), sem resposta agora, alertas "Lead sem atendimento" do período, follow-ups atrasados agora, conversão, tempo até fechar (geral e por funil), faixas de tempo de resposta × taxa de fechamento, mapa de calor (dia × hora local das mensagens recebidas), motivos de perda e de não qualificação, etapas (alcance e tempo médio por `LEAD()` no histórico) e bloco por vendedor. `completarTemposResposta()` preenche `primeira_resposta_min` (minutos de expediente) que faltam, sem mexer em `atualizado_em`.
+  - PainelInicio: vendas do mês (pela data da venda) contra a meta, conversas sem resposta e ROAS do mês (só gestor).
+  - PainelFormato: formato brasileiro (moeda com espaço fixo depois de "R$", %, ROAS "2,35x" na tela, minutos, "1,0 dia"/"2,5 dias"), `plural()` ("1 venda", "2 vendas", "1.164 leads"), "—" para valor ausente/divisão por zero, variação com seta + texto + leitura (bom/ruim), CSV (número puro com vírgula decimal, sem "R$" e sem "x"; vazio quando não há valor).
+- **Controller:** PaineisController (`trafego`, `atendimento`, `csvTrafego`, `csvAtendimento`, `dadosAba`, `salvarMeta`, `apagarMeta`, `salvarConfig`). ConfiguracoesController ganhou a aba `metas` ("Metas e painéis"). PaginaController::inicio usa PainelInicio com cache.
+- **Ganchos:** `Eventos` e `AnotacaoRepository` chamam `PainelAtendimento::completarUm($id)` logo depois de marcar a 1ª resposta; o cron completa o que faltar.
+- **Telas:**
+  - `/painel/trafego` (gestor e vendedor): filtros em uma linha acima (período, coorte, funil, linha, origem, campanha); aviso de leads sem origem de anúncio; cartões com variação; funil (lista em texto + gráfico de barras horizontais); tabela de campanhas com expandir conjunto/anúncio e ordenar; diário em dois gráficos (investimento em barras; qualificados e vendas em linhas) com o mesmo eixo de dias e tabela em `<details>`; tabela por linha. Cada tabela tem "Exportar CSV".
+  - `/painel/atendimento` (gestor e vendedor): cartões, faixas (gráfico + tabela), mapa de calor (tabela com número escrito e cor sequencial), motivos (gráfico + tabela), etapas e "Como cada vendedor atende?" (só gestor e só com mais de 1 usuário ativo).
+  - Início: "Resultado de <mês>" com barras de meta (quantidade e valor), ROAS do mês com destaque pela meta (gestor) e conversas sem resposta.
+  - Configurações > Metas e painéis (só gestor): meta da loja por mês (quantidade e valor; vazio = sem meta), lista com Editar/Apagar (com confirmação), meta de ROAS (destaque verde/vermelho), preço por mensagem do WhatsApp (estimativa de custo) e margens por linha (editadas em Configurações > Listas).
+- **Perfis:** o vendedor vê só os próprios leads (escopo da Etapa 2) e nunca vê investimento, custo por lead/qualificado/orçamento/venda, ROAS, ROAS sobre margem, conversas da Meta nem o bloco por vendedor (o servidor nem calcula; o CSV também não tem). Meta da loja só para o gestor; o vendedor vê só a meta individual dele (`metas.usuario_id`), que ainda não tem tela de cadastro.
+- **Gráficos:** Chart.js **4.6.3** (`chart.umd.min.js`) pelo jsDelivr com SRI `sha384-15+MaZPOQzB6LgzespevqKOM2SRE6r5627BhWsFOtm0OQQS0adbw35Gsmt3mxPVE`, carregado só quando a view pede `usaChart`. Fontes: https://registry.npmjs.org/chart.js e https://www.jsdelivr.com/package/npm/chart.js. Dados no `<script type="application/json" id="dadosPainel">` (sem script inline; CSP sem mudança). Cores: série 1 #2f5f94, série 2 #c77f00 (validadas para daltonismo e contraste), sequencial do mapa de calor em 6 tons de azul (#dbe6f3 → #1f3a5f); nunca dois eixos; legenda só com 2+ séries; todo gráfico tem `role="img"` + tabela com os números; respeita `prefers-reduced-motion`.
+- **Regras implementadas:**
+  - Venda = etapa tipo `ganho` + `data_venda` preenchida + `cancelado_em` vazio. Leads de teste e vendas canceladas nunca entram.
+  - Coorte "por data do lead" (padrão): tudo pelo `criado_em`. "Por data da venda": vendas pela `data_venda` e orçamentos pelo `orcamento_enviado_em`; leads e qualificados continuam pelo `criado_em`. Isso vale para os cartões (vendas, faturamento, ticket, custos, ROAS), a tabela por campanha, o diário e a tabela por linha.
+  - (Correção) Funil (leads → qualificados → orçamentos → vendas) e taxas de passagem, e o cartão "Conversão lead → venda" do atendimento: **sempre pela coorte do lead** (leads criados no período e até onde chegaram), nas duas leituras; na leitura "por data da venda" a tela diz "Funil e taxas sempre pela data do lead" e o cartão "(sempre pela data do lead)". O CSV do funil ganhou a coluna "Observação".
+  - (Correção) "Conversas (Meta)" é outra fonte: a taxa conversas → leads mostra "—" com "(fontes diferentes)" quando passa de 100%, e "—" com "(conversas sem o filtro de funil ou origem)" quando esse filtro está ativo.
+  - (Correção) Filtro de funil ou de origem ativo (`PainelTrafego::filtroSemInvestimento`): custo por lead qualificado, custo por orçamento, custo por venda, ROAS e ROAS sobre margem ficam "—" nos cartões, na tabela por campanha (todos os níveis e total, sem destaque de meta), na tabela por linha e vazios nos CSV (indicadores com o motivo na observação; campanhas e linhas com uma linha "Observação: ..." no fim). Aviso amarelo explica por quê. Investimento e conversas continuam aparecendo, com a nota "total da Meta, sem o filtro de funil ou origem". O filtro de linha não tira os custos (o investimento acompanha a linha).
+  - De anúncio = `oportunidades.campanha_id` preenchido. Custos e ROAS usam só o que é de anúncio: investimento ÷ (qualificados, orçamentos ou vendas de anúncio); ROAS = faturamento de anúncio ÷ investimento. Investimento = soma do nível `anuncio` de `meta_insights_diarios`; a linha do investimento = linha do anúncio, senão do conjunto, senão da campanha.
+  - Rateio por linha: venda com ambientes é dividida pela proporção do valor de cada ambiente; venda sem ambiente vai inteira para a linha principal. Margem % vem de `listas.margem_percentual`; ROAS sobre margem = ROAS × margem ÷ 100; margem vazia mostra "—".
+  - Tempo de resposta em minutos de horário comercial (Configurações > Horário), via `Expediente::minutosEntre`. Faixas: até 10, até 30, até 120 e mais de 120 min. "% no prazo" = respondidos em até 10 min ÷ respondidos.
+  - "—" sempre que o divisor é zero ou falta dado; variação "Aumento: antes era 0" quando o período anterior é 0.
+  - (Correção) Valores dos cartões nunca quebram no meio (`white-space: nowrap`); valor com mais de 12 caracteres (moeda de 7 ou 8 dígitos) ganha `cartao-valor-longo`, que reduz a fonte pela largura do cartão (`container-type: inline-size` + `min(1.5rem, 10.5cqi)`; 1,2rem no celular). Vale para os cartões dos painéis e do Início.
+  - (Correção) Notas no plural certo ("1 venda de 6 leads", "2 vendas", "1 lead respondido") e números com separador de milhar.
+  - (Correção) A linha de horário dos filtros mostra o nome amigável do fuso (`ConfiguracoesController::rotuloFuso`: "Horário de Brasília", "Horário de Manaus", "Horário de Fernando de Noronha"...; fora da lista, "Horário da loja"), nunca o identificador técnico.
+  - CSV: `;`, UTF-8 com BOM, proteção contra fórmula (`LeadsController::celula`), mesmos filtros e perfil da tela; registra `painel_exportado` na auditoria.
+  - Consultas agregadas no SQL (GROUP BY, mediana com ORDER BY + LIMIT/OFFSET, `LEAD()` para o tempo nas etapas), sem laço PHP por lead.
+
 ## Rotas
 - **Públicas:** GET/POST `/login`, GET/POST `/esqueci-senha`, GET/POST `/redefinir-senha?token=`.
 - **Com login:**
   - POST `/sair`
-  - GET `/`: Início, com cartões zerados
+  - GET `/`: Início (Etapa 7: resultado do mês contra a meta, ROAS do mês para o gestor, conversas sem resposta)
   - GET/POST `/conta/senha`
-  - **"Em breve":** `/painel/trafego`, `/painel/atendimento`
   - **Etapa 2:**
     - GET `/contatos`, `/contatos/novo`, `/contatos/{id}`, `/contatos/buscar?q=` (JSON); POST `/contatos/salvar`
     - POST `/contatos/mesclar` e `/contatos/{id}/excluir-lgpd` (só gestor; LGPD exige digitar EXCLUIR)
@@ -219,8 +252,12 @@ Atualizado ao fim da **Etapa 6 (API de Conversões, Business Messaging do WhatsA
     - GET `/conversoes?de=&ate=&evento=lead|qualificado|orcamento|venda|cancelamento&status=&p=`
     - POST `/conversoes/teste` (`test_event_code`; vazio = produção), POST `/conversoes/{id}/reenviar` (só `falhou`; não chama a Meta)
     - POST `/configuracoes/conversoes/salvar` (ativo_*/nome_* por evento, versao, prazo_dias); GET `/configuracoes?aba=conversoes`
+  - **Etapa 7:**
+    - GET `/painel/trafego?periodo=&de=&ate=&coorte=&funil=&linha=&origem=&campanha=` e GET `/painel/trafego/csv?tabela=indicadores|funil|campanhas|diario|linhas` (+ os mesmos filtros)
+    - GET `/painel/atendimento?...` e GET `/painel/atendimento/csv?tabela=indicadores|faixas|calor|perda|nao_qualificado|etapas|vendedores`
+    - Só gestor: POST `/configuracoes/metas/salvar` (mes, qtd, valor), POST `/configuracoes/metas/apagar` (mes no corpo), POST `/configuracoes/paineis/salvar` (meta de ROAS, preço por mensagem); GET `/configuracoes?aba=metas`
 - **Só gestor:**
-  - GET `/configuracoes?aba=funis|listas|horario|empresa|automacoes|whatsapp|meta|conversoes`
+  - GET `/configuracoes?aba=funis|listas|horario|empresa|automacoes|whatsapp|meta|conversoes|metas`
   - POST `/configuracoes/whatsapp/salvar`, `/verify-token`, `/status`, `/testar-envio`, `/reprocessar` (Reprocessar erros), `/respostas/salvar`, `/respostas/{id}/apagar`
   - POST `/configuracoes/automacoes/salvar`
   - POST `/configuracoes/funis/salvar` e `/configuracoes/etapas/salvar`
@@ -326,6 +363,8 @@ Todas as tabelas de negócio têm `criado_em` e `atualizado_em`. A exclusão de 
 
 - `009_conversoes.sql` (Etapa 6): `eventos_conversao.status` vira VARCHAR(20) (pendente, enviando, enviado, falhou, sem_ctwa_clid, expirado, teste, desfeito, desligado; e `anterior`, das correções, sem migration nova); colunas novas `chave`, `event_time` (UTC), `motivo`, `proxima_tentativa_em`, `ultima_tentativa_em`, `test_event_code`; índices `idx_eventos_fila (status, proxima_tentativa_em)`, `idx_eventos_criado`, `idx_eventos_chave (chave, status)`. Configurações `conversoes_eventos` (JSON do mapa), `conversoes_graph_versao` (v27.0), `conversoes_prazo_dias` (7), `conversoes_test_event_code` (vazio), `conversoes_inicio` (UTC da migration; a varredura nunca olha antes). Chaves gravadas pelo sistema: `conversoes_varredura_em`, `conversoes_varredura_id` (correções; vazio fora do cursor), `conversoes_alerta`, `conversoes_pausado_ate`, `conversoes_ultimo_envio`.
 
+- `010_paineis.sql` (Etapa 7): tabela `painel_cache` (chave CHAR(64), valor MEDIUMTEXT, expira_em UTC, índice `idx_painel_cache_expira`); índices `oportunidades.idx_oport_painel_orcamento (orcamento_enviado_em, is_teste, excluido_em)`, `mensagens.idx_msg_dir_enviada (direcao, enviada_em)` e `notificacoes.idx_notif_tipo_criado (tipo, criado_em)`; configurações `painel_meta_roas` e `painel_whatsapp_preco_msg`, vazias (decisões da usuária). Leads e vendas usam os índices da 001 (`idx_oport_criado`, `idx_oport_data_venda`), escolhidos pelo EXPLAIN. Testada numa base vazia (001 a 010 aplicadas, segunda execução sem pendências).
+
 ## Crons
 - `app/cron/migrate.php`: aplica migrations pendentes. Uso pela linha de comando: `php .../app/cron/migrate.php`. Não precisa ficar agendado.
 - `app/cron/run.php` (Etapa 3): **agendar no hPanel a cada 5 minutos**: `*/5 * * * * /usr/bin/php /home/USUARIO/domains/DOMINIO/app/cron/run.php` (conferir o caminho do PHP 8.3 no hPanel). Só roda pela linha de comando (403 pela web), tem trava contra duas execuções ao mesmo tempo e grava `cron_ultima_execucao`, mostrada em Configurações > Automações.
@@ -341,6 +380,8 @@ Todas as tabelas de negócio têm `criado_em` e `atualizado_em`. A exclusão de 
   - Dias sem insights (sem cobertura em `meta_insights_dias`) entre o início da carga e hoje aparecem num aviso em Campanhas e em Configurações; os mais antigos que 30 dias só voltam pela Carga inicial.
 
 - **Etapa 6:** o mesmo `run.php` chama `Conversoes::cron()` **depois de soltar a trava do WhatsApp e antes do `MetaSync::cron()`**, com trava própria (`GET_LOCK('crm_conversoes')`) e prazo de 60 s (a execução inteira fica abaixo de 3 min mesmo com a Meta lenta). Resumo do cron: `conversoes_enviados`, `conversoes_falhas`, `conversoes_expirados`, `conversoes_avaliadas`, `conversoes_presos` e, quando for o caso, `conversoes_ocupado`, `conversoes_pausado`, `conversoes_sem_config`.
+
+- **Etapa 7:** o mesmo `run.php` tem a parte `paineis`: `tempos_resposta` (preenche até 500 `primeira_resposta_min` que faltam) e `cache_painel_apagado` (apaga o cache vencido, até 5.000 por vez). Sem cron novo no hPanel.
 
 ## Configurações necessárias (`app/config.php`)
 - `app.url`, `app.chave` (gerada), `app.cdn`, `app.debug` (false em produção).
@@ -430,7 +471,48 @@ A interface foi conferida em 390x844, 1366x768 e 1366x625: sem rolagem lateral, 
 - Provas (saídas em `crm-etapa6/testes/correcoes/`, scripts em `correcoes/scripts/`): `prova_varredura.php` (itens 1 e 2, antes e depois), `prova_itens.php` 16/16 (itens 5, 6 e 8), `e1_religar.js` 2/2, `e7_enviando.js` 1/1 (prints 390 e 1366), `e8_aviso.js` 2/2. Testes do desenvolvedor `e6/t_minimos.js` 60/60; prova da 08 `t_fluxo.js` 67/67, `t_borda2.js` 9/9 (com o E1), `t_telas.js` 85/85. Regressão: `e5f/t_minimos_f.js` 52/53 (a única falha, "Cron 1ª vez roda estrutura e insights", é de horário: os insights só rodam a partir das 6h locais e a execução foi às 00h19; na execução da 08 às 23h passou), `e4/c_caixa.js` 44/44, `e3r/reg.js` 24 PASSOU, sem erros de console.
 - Ajustes só nos testes (cópias com outro nome; os originais não mudaram): saída redirecionada para `correcoes/`; pré-carga `fetch_retry.js` repete uma vez o `fetch` quando o Apache já fechou a conexão keep-alive (o `execSync` do cron trava o laço do Node; o mesmo erro "other side closed" acontece no código antigo b3f5f5d, saída guardada).
 
+## Testes da Etapa 7 (cópia local, 08/12/2026)
+- Seed de carga `ferramentas/seed_paineis.php`: só pela linha de comando, exige `--confirmo-copia-local` e `app.url` em localhost/127.0.0.1. Marca tudo: `contatos.observacoes = 'SEED_ETAPA7'`, `oportunidades.titulo = 'SEED_ETAPA7'`, WhatsApp +5599970..., IDs da Meta começando com 9707 (4 campanhas, 8 conjuntos, 16 anúncios, 120 dias de insights). Gera 5.000 leads com histórico, ambientes, conversas e mensagens (semente fixa 7). Contar: `sudo -u www-data php /var/www/crm/ferramentas/seed_paineis.php --confirmo-copia-local --contar`. **Apagar:** `... --confirmo-copia-local --apagar` (apaga só o que tem as marcas, em lotes, e limpa `painel_cache`). Estado atual: **apagado** (contagem 0 em `crm-etapa7/testes/seed_apagado.txt`).
+- `/tmp/pw/e7/t_minimos.js`: **54 de 54** (`crm-etapa7/testes/t_minimos_saida.txt`): conferência com planilha gerada direto do banco (SEED7 Campanha 1, 01 a 30/11/2026: investimento R$ 2.782,14; por data do lead 15 vendas, R$ 652.197,00, ROAS 234,42x; por data da venda 16 vendas, R$ 729.527,00, ROAS 262,22x; igual na tela e no CSV); troca de coorte; período sem dados com "—"; tempo de resposta descontando a noite (quinta 17:55 → sexta 08:05 = 10 min; sexta 17:30 → segunda 08:20 = 50 min); cache de 5 min por perfil; vendedor sem investimento/ROAS na tela e no CSV e sem dados de outro vendedor; CSRF e 403 nos POST de metas; proteção contra fórmula e XSS; carga sem cache com 5.000 leads entre 94 e 262 ms até os gráficos (servidor entre 44 e 166 ms; meta < 2 s).
+- `/tmp/pw/e7/t_telas.js`: **195 de 195** (`crm-etapa7/testes/t_telas_saida.txt`): tráfego (duas coortes), atendimento, Início e Configurações > Metas, gestor e vendedor, em 390x844, 1366x768 e 1366x625: sem rolagem lateral, alvos de 44 px, campos de 16 px, axe sem violações, console e rede limpos. Prints `<pagina>_<perfil>_<largura>.png`.
+- Migration 010 aplicada numa base vazia temporária (`crm-etapa7/testes/migration_base_limpa.txt`), depois apagada.
+- Regressão: `e6/t_minimos.js` 60/60 (com `fetch_retry.js`); `e5f/t_minimos_f.js` 52/53, a única falha é "Cron 1ª vez roda estrutura e insights", porque os insights só rodam a partir das 6h locais e o teste rodou à 01h07 (comportamento esperado, `MetaSync::HORA_INSIGHTS = 6`); `e4/c_caixa.js` 44/44; `e3r/reg.js` todos PASSOU, sem erros de console/rede. Saídas `crm-etapa7/testes/regressao_*.txt`.
+- Não testado aqui: dados reais da Meta, LiteSpeed/Hostinger, versão do MySQL da Hostinger.
+
+### Correções da Etapa 7 (squad 09, 08/12/2026, cópia local)
+- Itens aplicados: 1 (funil e conversão pela coorte do lead; conversas → leads "—" com "fontes diferentes"), 2 (filtro de funil/origem tira custos e ROAS, com aviso; investimento como total sem o filtro), 3 (chave do cache com `podeVerFinanceiro()`), 4 (valores de 7 e 8 dígitos sem quebra), 5 (ROAS "2,35x" na tela; CSV com número puro e vírgula decimal, como já estava), 6 (plural), 7 ("Horário de Brasília"), 8 (Listas, Funis/Etapas, Horário, Campanhas e Usuários limpam o cache). Item 9: o corte do título em 390 px vem de antes (Melhoria, não mexido).
+- Provas em `crm-etapa7/testes/correcoes/` (scripts em `/tmp/pw/e7c/`):
+  - `antes_prova_itens.txt` (código 4193700: 31 de 37 reprovados) e `depois_prova_itens.txt` (**37 de 37**): funil 01/11/2026 por data da venda tinha Orçamentos 155,6% (orçamentos de outra coorte), agora igual ao da coorte do lead; 13/10/2026 (37 leads de anúncio × 32 conversas) passava 115,6%, agora "—" (fontes diferentes) na tela e no CSV; atendimento 10,8% → 8,8% (mesmo nas duas leituras); filtros `funil=1` e `origem=38` com custos/ROAS "—" em cartões, campanha/conjunto/anúncio/total, linhas e CSV; ROAS com "x"; "1 vendas de 8 leads" → "1 venda de 11 leads"; "Horário de America/Sao_Paulo" → "Horário de Brasília"; salvar margem da Cozinha: cache 12 → 0 e ROAS sobre margem "—" → "44,84x" na hora (antes ficava "—" por até 5 min); margem devolvida ao valor original (vazia).
+  - `prova_php_saida.txt` (14 de 14): chave do cache = SHA-256(painel|v2|escopo|fin:1/0|filtros), gestor ≠ vendedor; plural; ROAS; nome dos 8 fusos.
+  - `item4_cartoes_saida.txt` (13 de 13) e prints `item4_*`: "R$ 4.546.037,00" e "R$ 45.531.428,03" no tráfego e "R$ 29.250.645,03" no Início (venda temporária marcada SEED_ETAPA7, apagada no fim) em 1 linha, sem vazar do cartão, em 390x844, 1366x768 e 1366x625. Antes: 2 linhas (`antes_sonda.json`).
+  - `item9_cabecalho.txt`: o título cortado em 390 px acontece também em Kanban, Leads e Tarefas e o cabeçalho não mudou na Etapa 7.
+- Testes do desenvolvedor (cópias `t_minimos_c.js` e `t_telas_c.js`; os originais não mudaram): `t_minimos` **54 de 54** (ajuste legítimo: o ROAS esperado da tabela ganhou o "x"); `t_telas` **279 de 279** (acrescentadas as páginas tráfego com filtro de funil + leitura por data da venda e atendimento por data da venda): axe 0, sem rolagem lateral, alvos 44 px, campos 16 px, console e rede limpos, vendedor sem investimento/custo/ROAS no HTML. Saídas `correcoes/t_minimos_saida.txt` e `correcoes/telas_t_telas_saida.txt`.
+- Prova da 08 (cópias em `/tmp/pw/e7c/q/`, saídas `correcoes/e7q_*.out`; rodadas também no código 4193700, `correcoes/e7q_HEAD_*.out`): perfis 19/19, interação 7/7 (2ª execução), ROAS×meta 2/2, faixas 2/2, metas 2/2, atendimento 21/22, conferência 8/21 e filtros 6/11. As reprovações de conferência, filtros e a de faixas do atendimento acontecem **igual no código antigo**: os dados E7Q L11, L12 e L13 foram criados pelos próprios scripts da 08 (t_cache, t_cache2, t_perfis) depois da planilha. Única mudança de resultado por causa das correções: t_filtros procurava o texto antigo "não muda com os filtros de funil e origem" (o aviso agora diz "o investimento mostrado é o total sem esse filtro"). As falhas de "console e rede" que aparecem e somem entre execuções são `net::ERR_ABORTED` de navegação cortada pelo próprio script.
+- Regressão: `e6/t_minimos.js` 60/60 (com `fetch_retry.js`), `e4/c_caixa.js` 44/44, `e3r/reg.js` 24 PASSOU, sem erros de console. Saídas `correcoes/regressao_*`.
+- Seed carregado para as provas e **apagado** no fim (`correcoes/seed_apagado.txt`: contagem 0). Dados E7Q da 08 mantidos.
+
+- Decisões finais do squad 09 sobre as correções da Etapa 7: (a) aceita a extensão do item 2 (com filtro de funil ou origem, a taxa conversas → leads também mostra "—"); (b) no funil de tráfego, passagem acima de 100% entre etapas da mesma coorte (lead que pulou etapa, ex.: venda presencial sem orçamento) mostra "—" com a nota "nem todo lead passa por todas as etapas" (`PainelTrafego::funil`). O funil do atendimento usa alcance acumulado por etapa e nunca passa de 100%. (c) Campanhas e Conversões passam a mostrar o fuso com `ConfiguracoesController::rotuloFuso` ("Horário de Brasília").
+
 ## Pendências
+- **Etapa 7: decisões da usuária (campos vazios até ela preencher):**
+  - Margem % de cada linha (Configurações > Listas); sem margem, "ROAS sobre margem" mostra "—".
+  - Meta de ROAS (Configurações > Metas e painéis); sem meta, as campanhas não ganham destaque verde/vermelho.
+  - Metas do mês (quantidade e valor de vendas); sem meta, o Início mostra só o realizado.
+  - Preço por mensagem do WhatsApp; sem preço, o cartão mostra só a quantidade de mensagens cobradas.
+- **Etapa 7: para a publicação (skill 11):** rodar a migration 010; conferir o SRI do Chart.js 4.6.3 byte a byte contra o arquivo do jsDelivr (o proxy da cópia local bloqueou o download); confirmar MySQL 8+ ou MariaDB 10.2+ na Hostinger (funções de janela `LEAD()`); **não publicar `ferramentas/`**.
+- **Etapa 7: limites conhecidos:**
+  - O deslocamento do fuso é calculado uma vez por período (um período que atravesse mudança de horário de verão teria 1 h de diferença nas bordas; o Brasil não tem horário de verão hoje).
+  - O Início fica em cache de 5 min (vendas novas aparecem em até 5 min).
+  - Meta individual do vendedor existe no banco, sem tela de cadastro.
+  - O filtro de linha usa a linha principal do lead (o rateio por ambiente aparece só na tabela por linha).
+  - Investimento não filtra por funil nem por origem (a Meta não sabe disso); filtra por campanha e por linha. Com filtro de funil ou origem, custos e ROAS ficam "—" (correção do squad 09).
+  - Funil e tabela por campanha sem comparação com o período anterior (decisão do squad 09: fica como limite; os cartões têm comparação).
+  - Mesmo na coorte do lead, uma passagem pode passar de 100% quando o lead pula etapa: venda sem orçamento enviado (ex.: venda presencial) ou orçamento de lead sem "qualificado" marcado à mão na ficha. No fluxo normal, mover para a etapa de orçamento já marca qualificado (`OportunidadeService::etapaQualifica`). O seed de carga cria 220 orçamentos sem qualificado (perdidos com qualificado aleatório), por isso alguns dias isolados do seed mostram Qualificados → Orçamentos acima de 100%. A tela mostra o número como está (decisão pendente com o squad 09: "—" também nesses casos ou não).
+  - O diário segue em dois gráficos (investimento em barras; qualificados e vendas em linhas), desvio justificado: valores em reais e quantidades não dividem o mesmo eixo.
+  - Qualificados sempre pela data do lead, nas duas coortes.
+  - "% no prazo" é sobre os leads respondidos; os sem resposta aparecem em cartão próprio.
+  - Cartões de situação atual (sem resposta agora, follow-ups atrasados) não têm comparação com o período anterior.
+  - Os tempos de 1ª resposta antigos vêm da migration 004 (aproximação pela 1ª anotação/mudança de etapa).
 - **Etapa 6: depende do dataset e do token reais (a usuária cria/acha o dataset do WhatsApp no Gerenciador de Eventos e gera o token do usuário do sistema com `whatsapp_business_management` e `whatsapp_business_manage_events`; o app precisa do Marketing API Access Tier "Full Access"):**
   - Preencher `conversoes.dataset_id` e `conversoes.token` no `app/config.php`; conferir em Configurações > Conversões "preenchido" e o ID da WABA.
   - Preencher o código do Testar eventos na tela Conversões, mover um lead real de anúncio (ou de teste) e conferir no Gerenciador de Eventos: evento recebido, `action_source` business_messaging, `messaging_channel` whatsapp. Apagar o código depois.
@@ -494,6 +576,8 @@ A interface foi conferida em 390x844, 1366x768 e 1366x625: sem rolagem lateral, 
   - Conferir os hashes SRI contra o jsDelivr real.
   - Testar o SMTP real.
 - **Melhorias aceitas, de baixo impacto:**
+  - (Etapa 7, correções) Em 390 px o título no cabeçalho fica cortado ("Pa…", "Iní…", "Ka…") em todas as páginas: vem das etapas anteriores (cabeçalho sem mudança na Etapa 7; mesma Melhoria já aceita na Etapa 4). Não mexido.
+  - (Etapa 7, correções) Campanhas ("Datas no fuso da conta de anúncios (America/Sao_Paulo)") e Conversões ("fuso America/Sao_Paulo") ainda mostram o identificador técnico; dá para trocar por `ConfiguracoesController::rotuloFuso` quando essas telas forem mexidas.
   - Interruptores com 20 px de altura; o rótulo clicável e a linha têm 44 px.
   - O foco do X do menu do celular aparece cinza, não laranja.
   - Tab "morto" no modal, que é o comportamento padrão do Bootstrap.

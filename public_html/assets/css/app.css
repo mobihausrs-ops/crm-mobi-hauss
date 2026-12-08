@@ -267,3 +267,91 @@ details[open] > .arvore-resumo::before { transform: rotate(90deg); }
 .cv-resposta > summary { display: flex; align-items: center; min-height: 44px; cursor: pointer; color: var(--cor-marca); }
 .cv-resposta pre { white-space: pre-wrap; overflow-wrap: anywhere; font-size: .8rem; margin: 0; max-width: 34rem; background: #f8f9fa; padding: .5rem; border-radius: .25rem; }
 .cv-motivo { overflow-wrap: anywhere; }
+
+/* ---------------------------------------------------------------- Etapa 7: painéis
+   Paleta dos gráficos (validada com o validador do método dataviz, modo claro, superfície #fff):
+   série 1 = azul da marca clareado #2f5f94 (a cor da marca #1f3a5f fica abaixo da faixa de luminosidade),
+   série 2 = âmbar da marca escurecido #c77f00 (o #f0a202 tem contraste 2,1:1). Escala do mapa de calor: um só tom (azul da marca). */
+:root {
+  --painel-serie-1: #2f5f94;
+  --painel-serie-2: #c77f00;
+  --painel-grade: #e7e7e7;
+  --painel-eixo: #c2c2c2;
+  --painel-texto-2: #666666;
+}
+.cartoes-painel .card, .cartao-indicador { border-color: #e3e6ea; }
+.cartao-rotulo { font-size: .875rem; font-weight: 600; color: #495057; margin-bottom: .25rem; }
+/* Valor do cartão nunca quebra no meio ("R$ 4.889.897,03" numa linha só). Valores longos (moeda com 7 ou 8 dígitos)
+   diminuem a fonte pela largura do próprio cartão (unidade cqi do contêiner), entre 1,5rem e o que couber. */
+.cartoes-painel .card-body, .cartoes-inicio .card-body { container-type: inline-size; }
+.cartao-valor { font-size: 1.5rem; font-weight: 600; line-height: 1.2; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.cartao-valor-longo { font-size: min(1.5rem, 10.5cqi); }
+.cartao-delta { font-size: .8125rem; }
+.cartao-nota { font-size: .75rem; color: #5c636a; }
+.delta-bom { color: #006c10; font-weight: 600; }
+.delta-ruim { color: #b02a37; font-weight: 600; }
+.delta-neutro { color: #495057; }
+@media (max-width: 575.98px) {
+  .cartao-valor { font-size: 1.2rem; }
+  .cartao-valor-longo { font-size: min(1.2rem, 10.5cqi); }
+  .cartoes-painel .card-body { padding: .75rem; }
+}
+
+/* Funil em lista (alternativa em texto do gráfico) */
+.funil-passos { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: .5rem; }
+.funil-passos li { background: #f4f6f9; border-radius: 6px; padding: .5rem .75rem; display: flex; flex-direction: column; }
+.funil-rotulo { font-size: .8125rem; color: #495057; }
+.funil-n { font-size: 1.25rem; font-weight: 600; }
+.funil-taxa { font-size: .75rem; color: #495057; }
+
+/* Gráficos: altura fixa do contêiner incluindo os eixos (sem rolagem interna) */
+.grafico { position: relative; width: 100%; }
+.grafico-funil { height: 220px; }
+.grafico-diario { height: 240px; }
+.grafico-faixas { height: 220px; margin-bottom: 1rem; }
+.grafico-motivos { height: 220px; margin-bottom: 1rem; }
+.grafico canvas { max-width: 100%; }
+
+/* Tabelas dos painéis: rolagem interna para os lados, foco visível na região */
+.tabela-rolavel { max-width: 100%; overflow-x: auto; }
+.tabela-rolavel:focus-visible { outline: 3px solid #f0a202; outline-offset: 2px; }
+.tabela-alta { max-height: 420px; overflow-y: auto; }
+.tabela-painel { font-variant-numeric: tabular-nums; }
+.tabela-painel th, .tabela-painel td { white-space: nowrap; }
+.tabela-painel thead th { vertical-align: bottom; font-size: .8125rem; }
+.tabela-painel .nome-celula { white-space: normal; min-width: 220px; max-width: 360px; font-weight: 400; }
+.tabela-painel .nivel-campanha .nome-celula { font-weight: 600; }
+.tabela-painel .nivel-conjunto .nome-celula { padding-left: 1.5rem; }
+.tabela-painel .nivel-anuncio .nome-celula { padding-left: 2.75rem; }
+.tabela-painel .nivel-conjunto > *, .tabela-painel .nivel-anuncio > * { background: #fafbfc; }
+.tabela-painel .linha-total > * { font-weight: 700; border-top: 2px solid #adb5bd; }
+.btn-ordenar { background: none; border: 0; padding: 0 .25rem; min-height: 44px; font-weight: 600; color: inherit; text-align: inherit; white-space: normal; }
+.btn-ordenar::after { content: "\2195"; color: #6c757d; margin-left: .25rem; font-weight: 400; }
+th[aria-sort="ascending"] .btn-ordenar::after { content: "\2191"; color: #212529; }
+th[aria-sort="descending"] .btn-ordenar::after { content: "\2193"; color: #212529; }
+.btn-ordenar:focus-visible, .btn-expandir:focus-visible { outline: 3px solid #f0a202; outline-offset: 2px; }
+.btn-expandir { background: none; border: 0; padding: 0; min-height: 44px; display: inline-flex; align-items: center; gap: .35rem; text-align: left; color: inherit; font-weight: inherit; }
+.btn-expandir .bi { transition: transform .15s; flex-shrink: 0; }
+.btn-expandir[aria-expanded="true"] .bi { transform: rotate(90deg); }
+.nome-sem-botao { display: inline-flex; align-items: center; min-height: 44px; }
+.roas-acima { color: #006c10; font-weight: 600; white-space: nowrap; }
+.roas-abaixo { color: #b02a37; font-weight: 600; white-space: nowrap; }
+@media (prefers-reduced-motion: reduce) { .btn-expandir .bi { transition: none; } }
+
+/* Mapa de calor: escala de um tom; o número fica escrito na célula (a cor nunca é o único meio) */
+.mapa-calor { font-variant-numeric: tabular-nums; font-size: .8125rem; }
+.mapa-calor th, .mapa-calor td { white-space: nowrap; }
+.mapa-calor td { text-align: center; min-width: 2.25rem; border: 2px solid #fff; }
+/* O Bootstrap pinta as células da tabela por variável: a cor vai em --bs-table-bg/--bs-table-color */
+.calor-0 { --bs-table-bg: #fff; background: #fff; }
+.calor-1 { --bs-table-bg: #dbe6f3; --bs-table-color: #191919; background: #dbe6f3; color: #191919; }
+.calor-2 { --bs-table-bg: #b5cbe6; --bs-table-color: #191919; background: #b5cbe6; color: #191919; }
+.calor-3 { --bs-table-bg: #8cadd5; --bs-table-color: #191919; background: #8cadd5; color: #191919; }
+.calor-4 { --bs-table-bg: #6290c3; --bs-table-color: #191919; background: #6290c3; color: #191919; }
+.calor-5 { --bs-table-bg: #3f6fa6; --bs-table-color: #fff; background: #3f6fa6; color: #fff; }
+.calor-6 { --bs-table-bg: #1f3a5f; --bs-table-color: #fff; background: #1f3a5f; color: #fff; }
+.legenda-calor span { display: inline-block; width: 1.25rem; height: .75rem; vertical-align: middle; margin: 0 1px; }
+
+/* Início: barra de progresso da meta (largura aplicada pelo painel.js a partir de data-largura, sem style inline) */
+.progresso-meta { height: .75rem; }
+.progresso-meta .progress-bar { background-color: var(--painel-serie-1); width: 0; }

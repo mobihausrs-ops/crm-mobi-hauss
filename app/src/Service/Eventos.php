@@ -22,6 +22,8 @@ final class Eventos
                  WHERE o.id = ? AND NOT EXISTS (SELECT 1 FROM conversas cv WHERE cv.oportunidade_id = o.id)",
                 [agora_utc(), (int) $oportunidade['id']]
             );
+            // Etapa 7: minutos de expediente até a 1ª resposta (painel de atendimento)
+            PainelAtendimento::completarUm((int) $oportunidade['id']);
         }
         // Etapa 3: tarefas automáticas (follow-ups do orçamento, cancelamento ao fechar, recompra)
         try {
