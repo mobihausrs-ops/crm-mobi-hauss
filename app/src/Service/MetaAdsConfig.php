@@ -23,6 +23,28 @@ final class MetaAdsConfig
         return $b !== '' ? $b : 'https://graph.facebook.com';
     }
 
+    /**
+     * Confere meta_ads.graph_base: https em qualquer host; http só em 127.0.0.1/localhost (simulador local).
+     * Sem usuário/senha, sem caminho, consulta ou fragmento. Devolve a mensagem de erro ou null.
+     */
+    public static function erroGraphBase(): ?string
+    {
+        $u = parse_url(self::graphBase());
+        if (!is_array($u) || !isset($u['scheme'], $u['host']) || isset($u['user']) || isset($u['pass']) || isset($u['query']) || isset($u['fragment'])
+            || (isset($u['path']) && $u['path'] !== '')) {
+            return 'meta_ads.graph_base inválido em app/config.php (use https://graph.facebook.com).';
+        }
+        $esquema = strtolower($u['scheme']);
+        $host = strtolower($u['host']);
+        if ($esquema === 'https') {
+            return null;
+        }
+        if ($esquema === 'http' && in_array($host, ['127.0.0.1', 'localhost'], true)) {
+            return null;
+        }
+        return 'meta_ads.graph_base precisa usar https (http só é aceito para 127.0.0.1 ou localhost). Use https://graph.facebook.com.';
+    }
+
     public static function emTeste(): bool
     {
         return self::graphBase() !== 'https://graph.facebook.com';

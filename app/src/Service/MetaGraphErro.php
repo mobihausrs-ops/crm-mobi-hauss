@@ -4,13 +4,15 @@ declare(strict_types=1);
 
 final class MetaGraphErro extends RuntimeException
 {
-    /** token | permissao | limite | temporario | dados_demais | parametro | conexao | config | outro */
+    /** token | permissao | limite | temporario | dados_demais | parametro | conexao | prazo | config | outro */
     public string $tipo;
     public int $codigoMeta;
     public int $subcodigo;
     public int $status;
     /** Segundos sugeridos antes de tentar de novo (limite de uso). */
     public int $esperarSeg;
+    /** Conexão: a chamada esgotou o tempo (não é repetida). */
+    public bool $tempoEsgotado = false;
 
     public function __construct(string $tipo, string $mensagem, int $codigoMeta = 0, int $subcodigo = 0, int $status = 0, int $esperarSeg = 0)
     {
