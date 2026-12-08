@@ -39,8 +39,11 @@ try {
         'whatsapp' => static fn() => WhatsappWebhook::processarPendentes(),
         'whatsapp_enviando' => static fn() => ['enviando_expiradas' => WhatsappEnvio::expirarEnviando()],
         'midia' => static fn() => WhatsappMidia::cron(),
-        'limpeza_whatsapp' => static fn() => ['webhook_apagados' => WhatsappWebhook::limparAntigos(),
+        'limpeza_whatsapp' => static fn() => [
             'status_apagados' => Db::q('DELETE FROM mensagem_status WHERE criado_em < ? LIMIT 5000', [gmdate('Y-m-d H:i:s', time() - 90 * 86400)])->rowCount()],
+        // Etapa 8: limpeza em lotes (webhook_log processado > 30 dias de todas as origens, notificações lidas > 90 dias,
+        // app-AAAA-MM-DD.log e emails.log > 30 dias). Grava manutencao_ultima_execucao (Configurações > Saúde do sistema).
+        'manutencao' => static fn() => Manutencao::executar(),
         // Etapa 7: minutos de expediente da 1ª resposta dos leads antigos (em lotes) e limpeza do cache vencido dos painéis
         'paineis' => static fn() => ['tempos_resposta' => PainelAtendimento::completarTemposResposta(500),
             'cache_painel_apagado' => Db::q('DELETE FROM painel_cache WHERE expira_em < ? LIMIT 5000', [agora_utc()])->rowCount()],

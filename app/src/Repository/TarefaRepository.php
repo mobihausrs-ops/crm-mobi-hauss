@@ -39,10 +39,19 @@ final class TarefaRepository
         };
     }
 
-    /** Escopo da tela: tarefas do usuário (vendedor) e nunca de oportunidade excluída. */
+    /**
+     * Escopo da tela: tarefas do usuário (vendedor) e nunca de oportunidade excluída.
+     * Etapa 8 (segurança): o vendedor também precisa enxergar a oportunidade da tarefa. Se o lead passar para outro
+     * vendedor, a tarefa antiga some para o anterior (mesma regra das conversas); o gestor continua vendo tudo.
+     */
     private static function escopo(): array
     {
         [$esc, $p] = Acesso::escopoTarefas('t');
+        if (!Acesso::ehGestor()) {
+            [$escO, $pO] = Acesso::escopoLeads('o');
+            $esc = "$esc AND (t.oportunidade_id IS NULL OR $escO)";
+            $p = array_merge($p, $pO);
+        }
         return ["($esc) AND (t.oportunidade_id IS NULL OR o.excluido_em IS NULL)", $p];
     }
 

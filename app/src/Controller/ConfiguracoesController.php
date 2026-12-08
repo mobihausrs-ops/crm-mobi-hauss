@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 final class ConfiguracoesController
 {
-    public const ABAS = ['funis' => 'Funis e etapas', 'listas' => 'Listas', 'horario' => 'Horário comercial', 'empresa' => 'Dados da empresa', 'automacoes' => 'Automações', 'whatsapp' => 'WhatsApp', 'meta' => 'Anúncios Meta', 'conversoes' => 'Conversões', 'metas' => 'Metas e painéis'];
+    public const ABAS = ['funis' => 'Funis e etapas', 'listas' => 'Listas', 'horario' => 'Horário comercial', 'empresa' => 'Dados da empresa', 'automacoes' => 'Automações', 'whatsapp' => 'WhatsApp', 'meta' => 'Anúncios Meta', 'conversoes' => 'Conversões', 'metas' => 'Metas e painéis', 'saude' => 'Saúde do sistema'];
     public const DIAS = ['seg' => 'Segunda', 'ter' => 'Terça', 'qua' => 'Quarta', 'qui' => 'Quinta', 'sex' => 'Sexta', 'sab' => 'Sábado', 'dom' => 'Domingo'];
     public const FUSOS = [
         'America/Sao_Paulo' => 'Brasília (America/Sao_Paulo)',
@@ -77,6 +77,9 @@ final class ConfiguracoesController
             $dados += ConversoesController::dadosAba();
         } elseif ($aba === 'metas') {
             $dados += PaineisController::dadosAba();
+        } elseif ($aba === 'saude') {
+            // Etapa 8: rotinas, webhook, conversões com falha, tokens (nunca o valor) e espaço usado. Só leitura.
+            $dados += SaudeSistema::dados();
         } elseif ($aba === 'meta') {
             $dados += MetaAdsConfigController::dadosAba() + ['scriptsExtras' => ['js/campanhas.js']];
         } else {

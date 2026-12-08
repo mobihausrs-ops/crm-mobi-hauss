@@ -18,6 +18,20 @@
     }
   }
   try { aplicarRecolhido(localStorage.getItem('crmMenuRecolhido') === '1'); } catch (e) { /* sem localStorage */ }
+
+  // Abas que rolam de lado (Configurações): mostra a aba ativa quando ela fica fora da faixa visível (ex.: Saúde do sistema
+  // em 1366 px). Mexe só na rolagem da faixa de abas, nunca na da página.
+  Array.prototype.forEach.call(document.querySelectorAll('.abas-rolaveis'), function (faixa) {
+    var ativa = faixa.querySelector('.nav-link.active');
+    if (!ativa || faixa.scrollWidth <= faixa.clientWidth) { return; }
+    var rf = faixa.getBoundingClientRect();
+    var ri = (ativa.parentElement || ativa).getBoundingClientRect();
+    if (ri.right > rf.right) {
+      faixa.scrollLeft += ri.right - rf.right + 16;
+    } else if (ri.left < rf.left) {
+      faixa.scrollLeft -= rf.left - ri.left + 16;
+    }
+  });
   if (botaoRecolher) {
     botaoRecolher.addEventListener('click', function () {
       var novo = !document.body.classList.contains('menu-recolhido');

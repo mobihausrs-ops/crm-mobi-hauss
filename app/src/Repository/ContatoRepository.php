@@ -74,9 +74,12 @@ final class ContatoRepository
         return [$linhas, $total];
     }
 
+    /** Cidades do filtro. Etapa 8 (segurança): o vendedor vê só as cidades dos contatos com oportunidade dele. */
     public static function cidades(): array
     {
-        return Db::todas("SELECT DISTINCT cidade FROM contatos WHERE excluido_em IS NULL AND cidade IS NOT NULL AND cidade <> '' ORDER BY cidade LIMIT 500");
+        [$esc, $p] = Acesso::escopoLeads('o');
+        $doVendedor = $esc === '1=1' ? '' : " AND EXISTS (SELECT 1 FROM oportunidades o WHERE o.contato_id = c.id AND o.excluido_em IS NULL AND $esc)";
+        return Db::todas("SELECT DISTINCT c.cidade FROM contatos c WHERE c.excluido_em IS NULL AND c.cidade IS NOT NULL AND c.cidade <> ''$doVendedor ORDER BY c.cidade LIMIT 500", $p);
     }
 
     public static function criar(array $d): int

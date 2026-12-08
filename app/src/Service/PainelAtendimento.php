@@ -123,6 +123,12 @@ final class PainelAtendimento
     private static function followupsAtrasados(array $f): int
     {
         [$escT, $pt] = Acesso::escopoTarefas('t');
+        if (!Acesso::ehGestor()) {
+            // Mesma regra da tela de Tarefas (TarefaRepository::escopo): tarefa de lead que passou para outro vendedor não conta
+            [$escO, $pO] = Acesso::escopoLeads('o');
+            $escT = "($escT AND (t.oportunidade_id IS NULL OR $escO))";
+            $pt = array_merge($pt, $pO);
+        }
         [$w, $p] = PainelFiltro::where($f);
         $filtrosLead = $f['funil'] !== null || $f['linha'] !== null || $f['origem'] !== null || $f['campanha'] !== null;
         // O escopo de leads já está em $w; sem filtro de lead, vale só o escopo das tarefas

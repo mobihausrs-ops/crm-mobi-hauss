@@ -26,7 +26,8 @@ if (is_file($arquivoLock)) {
 $requisitos = [
     ['PHP 8.1 ou mais novo (atual: ' . PHP_VERSION . ')', version_compare(PHP_VERSION, '8.1.0', '>=')],
 ];
-foreach (['pdo_mysql', 'curl', 'mbstring', 'fileinfo', 'openssl'] as $ext) {
+// zlib: o backup diário (app/cron/backup.php) grava e lê o banco compactado com gzopen (Etapa 8)
+foreach (['pdo_mysql', 'curl', 'mbstring', 'fileinfo', 'openssl', 'zlib'] as $ext) {
     $requisitos[] = ["Extensão $ext", extension_loaded($ext)];
 }
 $requisitos[] = ['Pasta app/ com permissão de escrita (para criar config.php)', is_writable(APP_DIR)];

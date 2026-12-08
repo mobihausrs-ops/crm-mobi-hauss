@@ -172,10 +172,12 @@ final class WhatsappWebhook
         return ['webhook_ok' => $ok, 'webhook_falhas' => $falhas];
     }
 
-    /** Minimização (LGPD): apaga do log os payloads já processados há mais de 30 dias. */
+    /**
+     * Minimização (LGPD): apaga do log os payloads já processados há mais de 30 dias.
+     * Desde a Etapa 8 a regra vale para todas as origens e fica em Manutencao::limparWebhookLog (chamada pelo cron).
+     */
     public static function limparAntigos(): int
     {
-        return Db::q("DELETE FROM webhook_log WHERE origem = 'whatsapp' AND processado IN (1, 2) AND criado_em < ? LIMIT 5000",
-            [gmdate('Y-m-d H:i:s', time() - 30 * 86400)])->rowCount();
+        return Manutencao::limparWebhookLog();
     }
 }

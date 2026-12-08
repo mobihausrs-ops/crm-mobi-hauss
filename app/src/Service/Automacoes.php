@@ -62,7 +62,7 @@ final class Automacoes
         $r['parada'] = self::paradas();
         [$r['sem_atendimento'], $r['escalonados']] = self::semAtendimento();
         $r['resumo_diario'] = self::resumoDiario() ? 1 : 0;
-        NotificacaoRepository::limparAntigas();
+        // A limpeza das notificações lidas há 90 dias passou para Manutencao::executar (Etapa 8), também no cron.
         return $r;
     }
 
