@@ -390,6 +390,62 @@ final class OportunidadeService
         return $id === null ? null : (int) $id;
     }
 
+    /**
+     * Etapa 9 (decisão da usuária): troca o responsável (vendedor) do lead. Só o gestor chama (o controller confere).
+     * - As tarefas PENDENTES do lead passam para o novo vendedor (todas as do lead, de qualquer responsável).
+     * - Os compromissos ainda agendados do lead que eram do vendedor anterior passam para o novo (o anterior perde o acesso ao lead).
+     * - Tarefas concluídas, anotações, histórico e conversas ficam como estão; o novo responsável enxerga tudo pelo
+     *   escopo do lead (Acesso::escopoTarefas, escopoConversas, escopoCompromissos, escopoPedidos).
+     * - A conversa do WhatsApp acompanha (OportunidadeRepository::aoTrocarVendedor, Etapa 4).
+     * - Grava historico_responsavel (linha do tempo) e auditoria vendedor_trocado (de quem, para quem, quem fez).
+     * Devolve ['tarefas' => n, 'compromissos' => n, 'de' => id|null, 'para' => id].
+     */
+    public static function trocarVendedor(int $oportunidadeId, int $novo, int $usuarioId): array
+    {
+        $u = Db::linha("SELECT id, nome FROM usuarios WHERE id = ? AND ativo = 1 AND perfil IN ('gestor','vendedor')", [$novo]);
+        if (!$u) {
+            throw new ErroValidacao('Escolha um usuário ativo.', ['vendedor_id']);
+        }
+        $r = Db::transacao(static function () use ($oportunidadeId, $novo, $usuarioId): array {
+            $op = Db::linha('SELECT id, vendedor_id FROM oportunidades WHERE id = ? AND excluido_em IS NULL FOR UPDATE', [$oportunidadeId]);
+            if (!$op) {
+                throw new ErroValidacao('Oportunidade não encontrada.');
+            }
+            $antes = $op['vendedor_id'] !== null ? (int) $op['vendedor_id'] : null;
+            if ($antes === $novo) {
+                throw new ErroValidacao('Este usuário já é o responsável pelo lead.', ['vendedor_id']);
+            }
+            OportunidadeRepository::atualizar($oportunidadeId, ['vendedor_id' => $novo]);
+            $tarefas = Db::q(
+                'UPDATE tarefas SET usuario_id = ?, atualizado_em = ? WHERE oportunidade_id = ? AND concluida_em IS NULL AND cancelada_em IS NULL
+                 AND (usuario_id IS NULL OR usuario_id <> ?)',
+                [$novo, agora_utc(), $oportunidadeId, $novo]
+            )->rowCount();
+            $compromissos = 0;
+            if ($antes !== null) {
+                $compromissos = Db::q(
+                    "UPDATE compromissos SET responsavel = ?, atualizado_em = ? WHERE oportunidade_id = ? AND status = 'agendado' AND inicio >= ? AND responsavel = ?",
+                    [$novo, agora_utc(), $oportunidadeId, agora_utc(), $antes]
+                )->rowCount();
+            }
+            // Avisos (sino) do vendedor anterior sobre este lead mostram nome do cliente: saem junto com o acesso.
+            // Gestor continua vendo tudo, então os avisos dele ficam.
+            if ($antes !== null && Db::valor("SELECT 1 FROM usuarios WHERE id = ? AND perfil = 'vendedor'", [$antes])) {
+                Db::q('DELETE FROM notificacoes WHERE usuario_id = ? AND oportunidade_id = ?', [$antes, $oportunidadeId]);
+            }
+            Db::q(
+                'INSERT INTO historico_responsavel (oportunidade_id, vendedor_de, vendedor_para, usuario_id, tarefas_movidas, compromissos_movidos, criado_em) VALUES (?, ?, ?, ?, ?, ?, ?)',
+                [$oportunidadeId, $antes, $novo, $usuarioId, $tarefas, $compromissos, agora_utc()]
+            );
+            return ['tarefas' => $tarefas, 'compromissos' => $compromissos, 'de' => $antes, 'para' => $novo];
+        });
+        Auditoria::registrar('vendedor_trocado', 'oportunidades', $oportunidadeId, [
+            'vendedor_antes' => $r['de'], 'vendedor_depois' => $r['para'], 'tarefas_movidas' => $r['tarefas'], 'compromissos_movidos' => $r['compromissos'],
+        ], $usuarioId);
+        PainelCache::limpar(); // os painéis do vendedor anterior e do novo mudam na hora
+        return $r;
+    }
+
     /** Auditoria guarda só valores, nunca nome/telefone. */
     private static function semDadosPessoais(array $a): array
     {

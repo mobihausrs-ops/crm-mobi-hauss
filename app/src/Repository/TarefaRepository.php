@@ -7,6 +7,8 @@ final class TarefaRepository
     public const TIPOS = [
         'follow_up' => 'Follow-up', 'ligacao' => 'Ligação', 'visita' => 'Visita',
         'medicao' => 'Medição', 'envio_projeto' => 'Envio de projeto', 'outro' => 'Outro',
+        // Etapa 9 (tarefas.tipo é VARCHAR(40): sem migration)
+        'confirmacao' => 'Confirmar compromisso', 'pos_venda' => 'Pós-venda',
     ];
     public const ABAS = ['atrasadas' => 'Atrasadas', 'hoje' => 'Hoje', 'semana' => 'Próximos 7 dias', 'concluidas' => 'Concluídas'];
 
@@ -40,18 +42,14 @@ final class TarefaRepository
     }
 
     /**
-     * Escopo da tela: tarefas do usuário (vendedor) e nunca de oportunidade excluída.
-     * Etapa 8 (segurança): o vendedor também precisa enxergar a oportunidade da tarefa. Se o lead passar para outro
-     * vendedor, a tarefa antiga some para o anterior (mesma regra das conversas); o gestor continua vendo tudo.
+     * Escopo da tela: nunca de oportunidade excluída.
+     * Etapa 8 (segurança): o vendedor só enxerga tarefa de lead que é dele hoje. Etapa 9 (troca de vendedor):
+     * a regra está toda em Acesso::escopoTarefas: tarefa de lead segue o lead (o novo responsável vê também as
+     * concluídas pelo anterior; o anterior deixa de ver todas); tarefa sem lead, só a do próprio usuário.
      */
     private static function escopo(): array
     {
         [$esc, $p] = Acesso::escopoTarefas('t');
-        if (!Acesso::ehGestor()) {
-            [$escO, $pO] = Acesso::escopoLeads('o');
-            $esc = "$esc AND (t.oportunidade_id IS NULL OR $escO)";
-            $p = array_merge($p, $pO);
-        }
         return ["($esc) AND (t.oportunidade_id IS NULL OR o.excluido_em IS NULL)", $p];
     }
 
@@ -119,6 +117,19 @@ final class TarefaRepository
         $marc = implode(', ', array_fill(0, count($d), '?'));
         $st = Db::q("INSERT INTO tarefas ($cols, criado_em, atualizado_em) VALUES ($marc, ?, ?) ON DUPLICATE KEY UPDATE id = id", array_merge(array_values($d), [agora_utc(), agora_utc()]));
         return $st->rowCount() === 1;
+    }
+
+    /**
+     * Volta a abrir uma automática cancelada pelo sistema (ex.: pedido voltou de Montado e foi montado de novo).
+     * Só mexe na tarefa daquela chave que está cancelada e não foi concluída. Devolve 1 se reabriu.
+     */
+    public static function reativarAutomatica(string $chave, ?int $usuarioId, string $venceEm): int
+    {
+        return Db::q(
+            'UPDATE tarefas SET cancelada_em = NULL, usuario_id = ?, vence_em = ?, atualizado_em = ?
+             WHERE chave_automacao = ? AND cancelada_em IS NOT NULL AND concluida_em IS NULL',
+            [$usuarioId, $venceEm, agora_utc(), $chave]
+        )->rowCount();
     }
 
     public static function atualizar(int $id, array $d): void

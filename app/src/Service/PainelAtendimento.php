@@ -34,6 +34,10 @@ final class PainelAtendimento
         $add('followups', 'Follow-ups atrasados', self::followupsAtrasados($f), null, 'int', false, 'agora (sem comparação com período)');
         $add('conversao', 'Conversão lead → venda', PainelTrafego::div($ta['vendas'], $ta['leads'], 100), PainelTrafego::div($tb['vendas'], $tb['leads'], 100), 'pct', true, $pl($ta['vendas'], 'venda', 'vendas') . ' de ' . $pl($ta['leads'], 'lead', 'leads') . ($f['coorte'] === 'venda' ? ' (sempre pela data do lead)' : ''));
         $add('fechar', 'Tempo médio até fechar', $fa['geral'], $fb['geral'], 'dias', false, self::notaFunis($fa['funis']));
+        // Etapa 9: não comparecimento aos compromissos da agenda (com lead), pelo horário do compromisso
+        [$nsa, $nsaNao, $nsaTotal] = PainelPosVenda::naoComparecimento($f, $f['de'], $f['ate']);
+        [$nsb] = PainelPosVenda::naoComparecimento($f, $f['ant_de'], $f['ant_ate']);
+        $add('nao_compareceu', 'Não comparecimento (agenda)', $nsa, $nsb, 'pct', false, PainelFormato::num($nsaNao) . ' de ' . $pl($nsaTotal, 'compromisso marcado', 'compromissos marcados') . ' (realizado ou não compareceu)');
         return [
             'cartoes' => $c,
             'prazo' => $prazo,
@@ -122,13 +126,9 @@ final class PainelAtendimento
 
     private static function followupsAtrasados(array $f): int
     {
+        // Mesma regra da tela de Tarefas (Acesso::escopoTarefas, Etapa 9): tarefa de lead segue o lead; a de lead que
+        // passou para outro vendedor não conta para o anterior e conta para o novo
         [$escT, $pt] = Acesso::escopoTarefas('t');
-        if (!Acesso::ehGestor()) {
-            // Mesma regra da tela de Tarefas (TarefaRepository::escopo): tarefa de lead que passou para outro vendedor não conta
-            [$escO, $pO] = Acesso::escopoLeads('o');
-            $escT = "($escT AND (t.oportunidade_id IS NULL OR $escO))";
-            $pt = array_merge($pt, $pO);
-        }
         [$w, $p] = PainelFiltro::where($f);
         $filtrosLead = $f['funil'] !== null || $f['linha'] !== null || $f['origem'] !== null || $f['campanha'] !== null;
         // O escopo de leads já está em $w; sem filtro de lead, vale só o escopo das tarefas

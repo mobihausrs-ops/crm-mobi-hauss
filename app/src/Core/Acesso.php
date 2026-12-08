@@ -48,14 +48,49 @@ final class Acesso
         ];
     }
 
-    /** Tarefas: o vendedor vê só as dele. */
+    /**
+     * Tarefas (Etapa 9, troca de vendedor): tarefa de lead segue o lead. O vendedor vê todas as tarefas dos leads
+     * que são dele hoje (pendentes e concluídas, inclusive as que o vendedor anterior concluiu) e as próprias sem lead.
+     * Lead que passou para outro vendedor some para o anterior (mesma regra das conversas).
+     */
     public static function escopoTarefas(string $alias = 't'): array
     {
         self::validarAlias($alias);
         if (self::ehGestor()) {
             return ['1=1', []];
         }
-        return ["$alias.usuario_id = ?", [(int) Auth::id()]];
+        $id = (int) Auth::id();
+        return [
+            "(($alias.oportunidade_id IS NULL AND $alias.usuario_id = ?) OR $alias.oportunidade_id IN (SELECT id FROM oportunidades WHERE vendedor_id = ?))",
+            [$id, $id],
+        ];
+    }
+
+    /**
+     * Agenda (Etapa 9): compromisso com lead segue o vendedor do lead; sem lead, vale o responsável.
+     * O gestor vê tudo.
+     */
+    public static function escopoCompromissos(string $alias = 'cp'): array
+    {
+        self::validarAlias($alias);
+        if (self::ehGestor()) {
+            return ['1=1', []];
+        }
+        $id = (int) Auth::id();
+        return [
+            "(($alias.oportunidade_id IS NULL AND $alias.responsavel = ?) OR $alias.oportunidade_id IN (SELECT id FROM oportunidades WHERE vendedor_id = ?))",
+            [$id, $id],
+        ];
+    }
+
+    /** Pedidos e assistências (Etapa 9): só dos leads do vendedor. */
+    public static function escopoPedidos(string $alias = 'p'): array
+    {
+        self::validarAlias($alias);
+        if (self::ehGestor()) {
+            return ['1=1', []];
+        }
+        return ["$alias.oportunidade_id IN (SELECT id FROM oportunidades WHERE vendedor_id = ?)", [(int) Auth::id()]];
     }
 
     /** Bloqueia a rota para quem não é gestor. */

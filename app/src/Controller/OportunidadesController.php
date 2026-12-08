@@ -312,6 +312,31 @@ final class OportunidadesController
         Retorno::ok('Atribuição corrigida.', $volta);
     }
 
+    /**
+     * POST (só gestor), Etapa 9: troca o responsável (vendedor) do lead. As tarefas pendentes passam para o novo;
+     * concluídas, anotações, histórico e conversas ficam como estão e o novo responsável passa a ver tudo.
+     */
+    public static function trocarVendedor(int $id): void
+    {
+        Acesso::exigirGestor();
+        self::oportunidade($id);
+        $novo = post_int('vendedor_id');
+        try {
+            if ($novo === null) {
+                throw new ErroValidacao('Escolha o novo responsável.', ['vendedor_id']);
+            }
+            $r = OportunidadeService::trocarVendedor($id, $novo, (int) Auth::id());
+        } catch (ErroValidacao $e) {
+            Retorno::erro($e->getMessage(), "/oportunidades/$id", 422, ['exige' => $e->exige]);
+        }
+        $nome = (string) Db::valor('SELECT nome FROM usuarios WHERE id = ?', [$r['para']]);
+        $msg = 'Responsável trocado para ' . $nome . '. ' . PainelFormato::plural($r['tarefas'], 'tarefa pendente passou', 'tarefas pendentes passaram') . ' para o novo responsável';
+        if ($r['compromissos']) {
+            $msg .= ', e ' . PainelFormato::plural($r['compromissos'], 'compromisso agendado', 'compromissos agendados');
+        }
+        Retorno::ok($msg . '.', "/oportunidades/$id", $r);
+    }
+
     public static function dadosFicha(array $op): array
     {
         $id = (int) $op['id'];
@@ -352,6 +377,11 @@ final class OportunidadesController
             'conversa' => $conversa,
             'conversaContato' => $conversaContato,
             'ultimasMsgs' => $ultimas,
+            // Etapa 9: responsável, agenda e pedido
+            'vendedorNome' => $op['vendedor_id'] !== null ? (string) Db::valor('SELECT nome FROM usuarios WHERE id = ?', [(int) $op['vendedor_id']]) : null,
+            'usuariosAtivos' => Acesso::ehGestor() ? Db::todas("SELECT id, nome, perfil FROM usuarios WHERE ativo = 1 AND perfil IN ('gestor','vendedor') ORDER BY nome") : [],
+            'compromissosOp' => CompromissoRepository::daOportunidade($id),
+            'pedidoOp' => PedidoRepository::daOportunidade($id),
         ];
     }
 }

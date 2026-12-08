@@ -94,6 +94,9 @@ final class Automacoes
         $cfg = self::config();
         $criadas = 0;
         $tipo = $o['etapa_tipo'];
+        // Etapa 9: venda cria o pedido; venda desfeita/cancelada marca o pedido como cancelado (antes da recompra,
+        // que passa a contar da montagem quando existe pedido)
+        PosVenda::aoAtualizarOportunidade($id);
 
         if (in_array($tipo, self::TIPOS_FECHADOS, true)) {
             // Saiu do funil: cancela os follow-ups e lembretes pendentes (automáticos, da anotação e
@@ -130,15 +133,33 @@ final class Automacoes
             }
         }
 
-        // Venda fechada → oferecer outro ambiente em +180 dias (recompra)
+        // Venda fechada → oferecer outro ambiente em +180 dias (recompra).
+        // Etapa 9: com pedido, a recompra conta da data de montagem (e só existe depois de Montado); sem pedido
+        // (vendas anteriores à Etapa 9), continua contando da data da venda, como na Etapa 3.
         if ($tipo === 'ganho' && $o['data_venda'] !== null && $cfg['recompra']['ativo']) {
             $dias = max(1, (int) $cfg['recompra']['dias']);
-            $vence = self::localParaUtc((new DateTimeImmutable($o['data_venda']))->modify("+$dias days")->format('Y-m-d'), '09:00');
-            $criadas += (int) TarefaRepository::criarAutomatica([
-                'oportunidade_id' => $id, 'usuario_id' => self::responsavel($o),
-                'titulo' => 'Oferecer outro ambiente (recompra)', 'tipo' => 'ligacao', 'vence_em' => $vence,
-                'automacao' => 'recompra', 'chave_automacao' => 'recompra:' . $id . ':' . $o['data_venda'],
-            ]);
+            $pedido = PedidoRepository::daOportunidadeSistema($id);
+            $base = null;
+            $chave = null;
+            if ($pedido === null) {
+                $base = (string) $o['data_venda'];
+                $chave = 'recompra:' . $id . ':' . $o['data_venda'];
+            } elseif (in_array($pedido['status'], ['montado', 'concluido'], true) && $pedido['data_montagem'] !== null) {
+                $base = (string) $pedido['data_montagem'];
+                $chave = 'recompra:' . $id . ':m' . $pedido['data_montagem'];
+            }
+            // A recompra pendente de outra base (data da venda, ou montagem com data corrigida) perde o sentido
+            TarefaRepository::cancelarAutomaticas($id, ['recompra'], $chave ?? 'recompra:-');
+            if ($base !== null) {
+                $vence = self::localParaUtc((new DateTimeImmutable($base))->modify("+$dias days")->format('Y-m-d'), '09:00');
+                // Venda desfeita e refeita, ou pedido que voltou de Montado: reabre a recompra que o sistema cancelou
+                $criadas += TarefaRepository::reativarAutomatica($chave, self::responsavel($o), $vence);
+                $criadas += (int) TarefaRepository::criarAutomatica([
+                    'oportunidade_id' => $id, 'usuario_id' => self::responsavel($o),
+                    'titulo' => 'Oferecer outro ambiente (recompra)', 'tipo' => 'ligacao', 'vence_em' => $vence,
+                    'automacao' => 'recompra', 'chave_automacao' => $chave,
+                ]);
+            }
         }
         return $criadas;
     }

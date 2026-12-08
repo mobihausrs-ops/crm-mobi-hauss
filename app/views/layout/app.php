@@ -7,8 +7,11 @@ $menu = [
     ['kanban', '/kanban', 'bi-kanban', 'Kanban'],
     ['leads', '/leads', 'bi-people', 'Leads'],
     ['tarefas', '/tarefas', 'bi-check2-square', 'Tarefas'],
+    ['agenda', '/agenda', 'bi-calendar3', 'Agenda'],
+    ['pedidos', '/pedidos', 'bi-box-seam', 'Pedidos'],
     ['trafego', '/painel/trafego', 'bi-graph-up-arrow', 'Painel de tráfego'],
     ['atendimento', '/painel/atendimento', 'bi-headset', 'Painel de atendimento'],
+    ['posvenda', '/painel/posvenda', 'bi-clipboard-check', 'Painel de pós-venda'],
 ];
 if (Acesso::ehGestor()) {
     $menu[] = ['campanhas', '/campanhas', 'bi-megaphone', 'Campanhas'];
@@ -134,6 +137,7 @@ $notificacoes = NotificacaoRepository::ultimas((int) Auth::id(), 10);
 
 <?php View::partial('nova_oportunidade'); ?>
 <?php View::partial('tarefas_modais'); ?>
+<?php View::partial('compromisso_modal'); ?>
 <?php View::partial('scripts', ['usaSortable' => $usaSortable ?? false, 'usaChart' => $usaChart ?? false, 'areaLogada' => true, 'scriptsExtras' => $scriptsExtras ?? []]); ?>
 </body>
 </html>

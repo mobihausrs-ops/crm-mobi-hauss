@@ -17,6 +17,7 @@ final class PainelFormato
             'min' => self::minutos($v),
             'dias' => self::num($v, 1) . ($v >= 0.95 && $v < 1.05 ? ' dia' : ' dias'),
             'msgs' => self::num($v, 0) . ((int) round($v) === 1 ? ' mensagem' : ' mensagens'),
+            'nps' => self::num($v, 1), // Etapa 9: média das notas de 0 a 10
             default => self::num($v, 0),
         };
     }

@@ -28,6 +28,7 @@ $s = static fn($v): ?string => $v === null ? null : (string) $v;
       <label class="form-label" for="fAte">Até</label>
       <input type="date" class="form-control" id="fAte" name="ate" value="<?= h($f['ate']) ?>">
     </div>
+    <?php if (empty($semCoorte)): ?>
     <div class="col-12 col-sm-6 col-lg-3 col-xxl-2">
       <label class="form-label" for="fCoorte">Leitura das vendas</label>
       <select class="form-select" id="fCoorte" name="coorte" aria-describedby="fCoorteAjuda">
@@ -36,6 +37,7 @@ $s = static fn($v): ?string => $v === null ? null : (string) $v;
         <?php endforeach; ?>
       </select>
     </div>
+    <?php endif; ?>
     <div class="col-12 col-sm-6 col-lg-3 col-xxl-2">
       <label class="form-label" for="fFunil">Funil</label>
       <select class="form-select" id="fFunil" name="funil"><?= $opcoes($funis, $s($f['funil']), 'Todos os funis') ?></select>
@@ -58,11 +60,13 @@ $s = static fn($v): ?string => $v === null ? null : (string) $v;
       <button class="btn btn-primary w-100" type="submit"><i class="bi bi-funnel" aria-hidden="true"></i>Aplicar filtros</button>
     </div>
   </div>
+  <?php if (empty($semCoorte)): ?>
   <p class="small text-body-secondary mb-0 mt-2" id="fCoorteAjuda">
     <strong>Por data do lead</strong>: leads criados no período e as vendas que eles geraram, em qualquer data.
     <strong>Por data da venda</strong>: vendas fechadas no período (e orçamentos enviados no período), venham de leads de quando forem.
     Leads de teste e vendas canceladas ficam sempre fora.
   </p>
+  <?php endif; ?>
 </form>
 <?php if (!empty($f['aviso'])): ?><div class="alert alert-warning"><?= h($f['aviso']) ?></div><?php endif; ?>
 <p class="small text-body-secondary mb-3">

@@ -389,6 +389,8 @@
         }
         var nt = li.querySelector('[data-nova-tarefa]');
         if (nt) { nt.setAttribute('data-oportunidade', c.id); nt.setAttribute('data-nome', c.nome); nt.setAttribute('aria-label', 'Nova tarefa para ' + c.nome); }
+        var nc = li.querySelector('[data-novo-compromisso]'); // Etapa 9
+        if (nc) { nc.setAttribute('data-oportunidade', c.id); nc.setAttribute('data-nome', c.nome); nc.setAttribute('aria-label', 'Novo compromisso com ' + c.nome); }
         var ir = li.querySelector('[data-mover-ir]');
         if (ir) { ir.setAttribute('aria-label', 'Mover ' + c.nome); }
       }
@@ -632,6 +634,7 @@
     ev.preventDefault();
     var raiz = form.closest('#painelFichaCorpo, #fichaPagina');
     var dados = new FormData(form);
+    if (botao && botao.name) { dados.append(botao.name, botao.value); } // botão com valor (ex.: situação do compromisso)
     var acao = botao && botao.hasAttribute('formaction') ? botao.formAction : form.action;
     var botoes = form.querySelectorAll('button[type=submit]');
     botoes.forEach(function (b) { b.disabled = true; });
@@ -760,6 +763,11 @@
     }
     return Promise.resolve();
   }
+  // Etapa 9: o modal de compromisso (agenda.js) pede para recarregar a ficha/tarefas depois de salvar
+  document.addEventListener('crm:recarregar-contexto', function (ev) {
+    if (ev.detail && ev.detail.msg) { avisar(ev.detail.msg); }
+    recarregarContexto();
+  });
   (function () {
     var msg = null;
     try { msg = sessionStorage.getItem('crmAvisoRecarga'); sessionStorage.removeItem('crmAvisoRecarga'); } catch (e) { msg = null; }

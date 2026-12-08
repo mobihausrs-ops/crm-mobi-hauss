@@ -355,3 +355,51 @@ th[aria-sort="descending"] .btn-ordenar::after { content: "\2193"; color: #21252
 /* Início: barra de progresso da meta (largura aplicada pelo painel.js a partir de data-largura, sem style inline) */
 .progresso-meta { height: .75rem; }
 .progresso-meta .progress-bar { background-color: var(--painel-serie-1); width: 0; }
+
+/* Etapa 9: agenda. Cor por tipo na borda e no selo, sempre com o nome escrito (a cor nunca é o único sinal).
+   Todas as cores com texto branco passam AA (contraste >= 4,5:1). */
+.selo-tipo { color: #fff; font-weight: 500; }
+.tipo-visita { --cor-tipo: #2f5f94; }
+.tipo-medicao { --cor-tipo: #8a5a00; }
+.tipo-apresentacao { --cor-tipo: #6f42c1; }
+.tipo-entrega { --cor-tipo: #1f7a4d; }
+.tipo-montagem { --cor-tipo: #b02a37; }
+.tipo-assistencia { --cor-tipo: #495057; }
+.selo-tipo[class*="tipo-"] { background-color: var(--cor-tipo); }
+.legenda-agenda .list-inline-item { margin-bottom: .25rem; }
+.agenda-semana { display: grid; grid-template-columns: 1fr; gap: .75rem; }
+@media (min-width: 1200px) { .agenda-semana { grid-template-columns: repeat(7, minmax(0, 1fr)); gap: .5rem; } }
+.agenda-dia { background: #f8f9fa; border: 1px solid #dee2e6; border-radius: 8px; padding: .5rem; min-width: 0; }
+.agenda-hoje { border-color: var(--cor-marca); box-shadow: inset 0 3px 0 var(--cor-marca); }
+.agenda-dia-titulo { margin-bottom: .5rem; }
+.lista-compromissos .compromisso { background: #fff; border: 1px solid #dee2e6; border-left: 5px solid var(--cor-tipo, #6c757d); border-radius: 6px; padding: .5rem; margin-bottom: .5rem; }
+.compromisso-cancelado .fw-semibold, .compromisso-cancelado .text-nowrap { text-decoration: line-through; }
+/* Sem opacidade (derrubava o contraste abaixo de 4,5:1): o estado vem do selo escrito, do riscado e do fundo cinza */
+.compromisso-cancelado, .compromisso-nao_compareceu { background-color: #f1f3f5 !important; }
+@media (min-width: 1200px) {
+  /* 7 colunas: ações empilham abaixo do texto e mostram só o ícone */
+  .agenda-semana .compromisso > div { flex-direction: column; }
+  .agenda-semana .acoes-compromisso .d-sm-inline { display: none !important; }
+  /* Selos longos ("Apresentação de projeto", "Não compareceu") quebram linha em vez de vazar da coluna */
+  .agenda-semana .compromisso .badge { white-space: normal; text-align: left; max-width: 100%; }
+}
+.agenda-mes { grid-template-columns: 1fr; border: 1px solid #dee2e6; border-radius: 8px; overflow: hidden; }
+.agenda-mes-cabeca, .agenda-mes-linha { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); }
+.agenda-mes-cabeca div { padding: .4rem .5rem; font-weight: 600; font-size: .85rem; background: #f8f9fa; border-bottom: 1px solid #dee2e6; }
+.agenda-mes-celula { min-height: 7rem; padding: .25rem; border-right: 1px solid #dee2e6; border-bottom: 1px solid #dee2e6; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.agenda-mes-linha .agenda-mes-celula:last-child { border-right: 0; }
+.fora-do-mes { background: #f8f9fa; }
+.fora-do-mes .agenda-mes-num { color: #565e64; } /* contraste >= 4,5:1 sobre #f8f9fa */
+.agenda-mes-num { display: inline-flex; align-items: center; justify-content: center; min-width: 44px; min-height: 44px; font-weight: 600; color: #212529; text-decoration: none; border-radius: 6px; align-self: flex-start; }
+.agenda-mes-num:hover { background: #e9ecef; }
+.agenda-mes-celula.agenda-hoje .agenda-mes-num { background: var(--cor-marca); color: #fff; }
+.agenda-mes-item { display: block; width: 100%; min-height: 44px; text-align: left; font-size: .8125rem; line-height: 1.2; padding: .25rem .4rem; border: 1px solid #dee2e6; border-left: 4px solid var(--cor-tipo, #6c757d); border-radius: 4px; background: #fff; color: #212529; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.agenda-mes-item:hover { background: #f1f3f5; }
+.agenda-mes-mais { min-height: 44px; display: inline-flex; align-items: center; }
+/* Pedidos: andamento e busca */
+.etapas-pedido .badge { font-weight: 500; font-size: .85rem; padding: .45em .6em; }
+.campo-busca-pedido { max-width: 28rem; }
+.linha-check { min-height: 44px; display: flex; align-items: center; gap: .5rem; }
+.linha-check .form-check-input { width: 1.25rem; height: 1.25rem; margin-top: 0; }
+.linha-check { padding-left: 0; }
+.linha-check .form-check-input { float: none; margin-left: 0; }
