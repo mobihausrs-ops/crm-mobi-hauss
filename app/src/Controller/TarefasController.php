@@ -79,6 +79,7 @@ final class TarefasController
         if ($t['concluida_em'] === null) {
             TarefaRepository::atualizar($id, ['concluida_em' => agora_utc()]);
             Auditoria::registrar('tarefa_concluida', 'tarefas', $id);
+            PosVenda::aoConcluirTarefa($id); // Etapa 9: "Pedir avaliação" e "Pedir foto" marcam o pedido
         }
         Retorno::ok('Tarefa concluída.', '/tarefas', [
             'follow_up' => $t['tipo'] === 'follow_up' && $t['oportunidade_id'] !== null,

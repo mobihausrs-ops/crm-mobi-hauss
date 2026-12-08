@@ -299,6 +299,47 @@
   }
 
   /**
+   * Etapa 9 (ajuste): aviso antes de desfazer a venda com o pedido Em produção ou Pronto (o servidor respondeu 409).
+   * Resolve se a pessoa confirmar; rejeita com { cancelado: true } se voltar.
+   */
+  var modalDesfazerEl = document.getElementById('modalDesfazerVenda');
+  function confirmarDesfazer(texto) {
+    return (fechandoMover || Promise.resolve()).then(function () {
+      return new Promise(function (resolve, reject) {
+        if (!modalDesfazerEl || typeof bootstrap === 'undefined') {
+          // Sem o modal (não deve acontecer): confirmação nativa, que também é acessível
+          if (window.confirm(texto + ' Deseja desfazer a venda?')) { resolve(); } else { reject({ cancelado: true }); }
+          return;
+        }
+        var modal = bootstrap.Modal.getOrCreateInstance(modalDesfazerEl);
+        var confirmou = false;
+        var origemFoco = document.activeElement && document.activeElement !== document.body ? document.activeElement : null;
+        var btnSim = modalDesfazerEl.querySelector('[data-desfazer-confirmar]');
+        modalDesfazerEl.querySelector('[data-desfazer-texto]').textContent = texto;
+        function aoConfirmar() {
+          confirmou = true;
+          fechandoMover = new Promise(function (ok) {
+            modalDesfazerEl.addEventListener('hidden.bs.modal', function () { fechandoMover = null; ok(); }, { once: true });
+          });
+          modal.hide();
+        }
+        function aoFechar() {
+          btnSim.removeEventListener('click', aoConfirmar);
+          if (origemFoco && origemFoco.isConnected && !origemFoco.disabled) { origemFoco.focus(); }
+          if (confirmou) { resolve(); } else { reject({ cancelado: true }); }
+        }
+        btnSim.addEventListener('click', aoConfirmar);
+        modalDesfazerEl.addEventListener('hidden.bs.modal', aoFechar, { once: true });
+        modalDesfazerEl.addEventListener('shown.bs.modal', function () {
+          // Foco na opção que não muda nada (ação destrutiva pede escolha consciente)
+          modalDesfazerEl.querySelector('[data-desfazer-voltar]').focus();
+        }, { once: true });
+        modal.show();
+      });
+    });
+  }
+
+  /**
    * Move a oportunidade de etapa: abre o modal quando a etapa tem regras e repete
    * quando o servidor pede mais dados. Resolve com { ok, cartao } ou rejeita.
    */
@@ -308,13 +349,18 @@
       return Promise.reject(new Error('Só uma venda fechada pode ir para cancelada.'));
     }
     var campos = camposDaEtapa(etapa);
-    function tentar(extras) {
-      return postJson(BASE + '/oportunidades/' + id + '/mover', { etapa_id: etapa.id, extras: extras }).then(function (r) {
+    function tentar(extras, confirmado) {
+      var corpo = { etapa_id: etapa.id, extras: extras };
+      if (confirmado) { corpo.confirmado = 1; }
+      return postJson(BASE + '/oportunidades/' + id + '/mover', corpo).then(function (r) {
         if (r.ok) { return r; }
+        if (r.status === 409 && r.confirmar && !confirmado) {
+          return confirmarDesfazer(r.erro || 'O pedido desta venda já está na fábrica.').then(function () { return tentar(extras, true); });
+        }
         if (r.status === 422 && r.exige && r.exige.length) {
           var todos = campos.slice();
           r.exige.forEach(function (c) { if (todos.indexOf(c) === -1) { todos.push(c); } });
-          return pedirExtras(etapa, todos, { nome: ctx.nome, orcamento: ctx.orcamento, exige: r.exige }, r.erro, extras).then(tentar);
+          return pedirExtras(etapa, todos, { nome: ctx.nome, orcamento: ctx.orcamento, exige: r.exige }, r.erro, extras).then(function (x) { return tentar(x, confirmado); });
         }
         throw new Error(r.erro || 'Não foi possível mudar a etapa.');
       }, function (e) {
@@ -322,8 +368,8 @@
         throw new Error(ERRO_REDE);
       });
     }
-    if (!campos.length) { return tentar({}); }
-    return pedirExtras(etapa, campos, ctx, '', null).then(tentar);
+    if (!campos.length) { return tentar({}, false); }
+    return pedirExtras(etapa, campos, ctx, '', null).then(function (x) { return tentar(x, false); });
   }
 
   // ---------------------------------------------------------------- Kanban
@@ -389,6 +435,8 @@
         }
         var nt = li.querySelector('[data-nova-tarefa]');
         if (nt) { nt.setAttribute('data-oportunidade', c.id); nt.setAttribute('data-nome', c.nome); nt.setAttribute('aria-label', 'Nova tarefa para ' + c.nome); }
+        var nc = li.querySelector('[data-novo-compromisso]'); // Etapa 9
+        if (nc) { nc.setAttribute('data-oportunidade', c.id); nc.setAttribute('data-nome', c.nome); nc.setAttribute('aria-label', 'Novo compromisso com ' + c.nome); }
         var ir = li.querySelector('[data-mover-ir]');
         if (ir) { ir.setAttribute('aria-label', 'Mover ' + c.nome); }
       }
@@ -632,6 +680,7 @@
     ev.preventDefault();
     var raiz = form.closest('#painelFichaCorpo, #fichaPagina');
     var dados = new FormData(form);
+    if (botao && botao.name) { dados.append(botao.name, botao.value); } // botão com valor (ex.: situação do compromisso)
     var acao = botao && botao.hasAttribute('formaction') ? botao.formAction : form.action;
     var botoes = form.querySelectorAll('button[type=submit]');
     botoes.forEach(function (b) { b.disabled = true; });
@@ -760,6 +809,11 @@
     }
     return Promise.resolve();
   }
+  // Etapa 9: o modal de compromisso (agenda.js) pede para recarregar a ficha/tarefas depois de salvar
+  document.addEventListener('crm:recarregar-contexto', function (ev) {
+    if (ev.detail && ev.detail.msg) { avisar(ev.detail.msg); }
+    recarregarContexto();
+  });
   (function () {
     var msg = null;
     try { msg = sessionStorage.getItem('crmAvisoRecarga'); sessionStorage.removeItem('crmAvisoRecarga'); } catch (e) { msg = null; }

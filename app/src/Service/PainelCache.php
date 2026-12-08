@@ -8,7 +8,7 @@ declare(strict_types=1);
 final class PainelCache
 {
     public const SEGUNDOS = 300;
-    private const VERSAO = 'v2'; // v2: funil pela coorte do lead, sem_custo, ROAS com "x"
+    private const VERSAO = 'v4'; // v2: funil pela coorte do lead, sem_custo, ROAS com "x"; v3 (Etapa 9): não comparecimento e pós-venda; v4: pós-venda sem pedidos cancelados
 
     /** Devolve [dados, gerado_em UTC]: do cache, se ainda válido, ou calculando agora. */
     public static function obter(string $painel, array $consulta, callable $calcular): array

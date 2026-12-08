@@ -12,6 +12,8 @@ $somaAmb = AmbienteRepository::soma($id);
 $tarefasOp = TarefaRepository::daOportunidade($id);
 $pendentesOp = count(array_filter($tarefasOp, static fn($t) => $t['concluida_em'] === null));
 $suf = 'f' . $id; // sufixo para IDs únicos na página
+// Etapa 9: compromissos agendados que ainda vão acontecer (selo da aba)
+$proximosOp = count(array_filter($compromissosOp ?? [], static fn($c) => $c['status'] === 'agendado' && $c['inicio'] >= agora_utc()));
 ?>
 <div class="ficha" data-ficha="<?= $id ?>" data-titulo="<?= h($contato['nome']) ?>">
   <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
@@ -57,12 +59,37 @@ $suf = 'f' . $id; // sufixo para IDs únicos na página
     <li class="nav-item" role="presentation"><button class="nav-link active" id="tDados<?= $suf ?>" data-bs-toggle="tab" data-bs-target="#pDados<?= $suf ?>" type="button" role="tab" aria-controls="pDados<?= $suf ?>" aria-selected="true">Dados</button></li>
     <li class="nav-item" role="presentation"><button class="nav-link" id="tTempo<?= $suf ?>" data-bs-toggle="tab" data-bs-target="#pTempo<?= $suf ?>" type="button" role="tab" aria-controls="pTempo<?= $suf ?>" aria-selected="false">Linha do tempo</button></li>
     <li class="nav-item" role="presentation"><button class="nav-link" id="tTarefas<?= $suf ?>" data-bs-toggle="tab" data-bs-target="#pTarefas<?= $suf ?>" type="button" role="tab" aria-controls="pTarefas<?= $suf ?>" aria-selected="false">Tarefas<?= $pendentesOp ? ' <span class="badge rounded-pill text-bg-primary">' . $pendentesOp . '</span>' : '' ?></button></li>
+    <li class="nav-item" role="presentation"><button class="nav-link" id="tAgenda<?= $suf ?>" data-bs-toggle="tab" data-bs-target="#pAgenda<?= $suf ?>" type="button" role="tab" aria-controls="pAgenda<?= $suf ?>" aria-selected="false">Agenda e pedido<?= $proximosOp ? ' <span class="badge rounded-pill text-bg-primary">' . $proximosOp . '</span>' : '' ?></button></li>
     <li class="nav-item" role="presentation"><button class="nav-link" id="tConversa<?= $suf ?>" data-bs-toggle="tab" data-bs-target="#pConversa<?= $suf ?>" type="button" role="tab" aria-controls="pConversa<?= $suf ?>" aria-selected="false">Conversa</button></li>
   </ul>
 
   <div class="tab-content pt-3">
     <!-- DADOS -->
     <div class="tab-pane fade show active" id="pDados<?= $suf ?>" role="tabpanel" aria-labelledby="tDados<?= $suf ?>" tabindex="0">
+      <!-- Etapa 9: responsável (vendedor) do lead; só o gestor troca -->
+      <section class="mb-3 bloco-responsavel" aria-labelledby="resp<?= $suf ?>">
+        <h3 class="h6 mb-1" id="resp<?= $suf ?>">Responsável</h3>
+        <p class="mb-2"><i class="bi bi-person-badge" aria-hidden="true"></i> <?= $vendedorNome !== null ? h($vendedorNome) : '<span class="text-body-secondary">Sem responsável</span>' ?></p>
+        <?php if (Acesso::ehGestor()): ?>
+        <details>
+          <summary class="link-alvo">Trocar responsável</summary>
+          <form method="post" action="<?= h($base . '/vendedor') ?>" data-ajax data-confirmar="Trocar o responsável deste lead? As tarefas pendentes do responsável atual passam para o novo e o anterior deixa de ver o lead." class="row g-2 align-items-end mt-1">
+            <?= Csrf::campo() ?>
+            <div class="col-12 col-sm-8">
+              <label class="form-label" for="novoResp<?= $suf ?>">Novo responsável</label>
+              <select class="form-select" id="novoResp<?= $suf ?>" name="vendedor_id" required>
+                <option value="">Escolha</option>
+                <?php foreach ($usuariosAtivos as $u): if ($op['vendedor_id'] !== null && (int) $u['id'] === (int) $op['vendedor_id']) { continue; } ?>
+                <option value="<?= (int) $u['id'] ?>"><?= h($u['nome']) ?> (<?= h($u['perfil'] === 'gestor' ? 'gestor' : 'vendedor') ?>)</option>
+                <?php endforeach; ?>
+              </select>
+            </div>
+            <div class="col-12 col-sm-4"><button class="btn btn-outline-primary w-100" type="submit">Trocar</button></div>
+            <p class="col-12 small text-body-secondary mb-0">As tarefas pendentes e os compromissos agendados futuros do responsável atual passam para o novo. Tarefas de outras pessoas (como o gestor) ou sem responsável continuam com quem estavam. Tarefas concluídas, anotações, histórico e conversas continuam como estão e ficam visíveis para o novo responsável. A troca fica na linha do tempo e na auditoria.</p>
+          </form>
+        </details>
+        <?php endif; ?>
+      </section>
       <form method="post" action="<?= h($base . '/dados') ?>" data-ajax class="mb-4">
         <?= Csrf::campo() ?>
         <input type="hidden" name="_marcadores" value="1">
@@ -269,7 +296,13 @@ $suf = 'f' . $id; // sufixo para IDs únicos na página
       <ol class="list-unstyled linha-tempo">
         <?php foreach ($linhaDoTempo as $t): ?>
         <li class="mb-3">
-          <?php if ($t['item'] === 'etapa'): ?>
+          <?php if ($t['item'] === 'responsavel'): ?>
+          <div class="small"><i class="bi bi-person-gear text-primary" aria-hidden="true"></i>
+            Responsável trocado de <strong><?= h($t['etapa_de'] ?? 'ninguém') ?></strong> para <strong><?= h($t['etapa_para'] ?? '—') ?></strong>
+            <?php [$qT, $qC] = array_map('intval', explode(':', (string) $t['texto']) + [0, 0]); ?>
+            <span class="text-body-secondary">(<?= h(PainelFormato::plural($qT, 'tarefa pendente passou', 'tarefas pendentes passaram') . ' e ' . PainelFormato::plural($qC, 'compromisso agendado', 'compromissos agendados')) ?>)</span>
+          </div>
+          <?php elseif ($t['item'] === 'etapa'): ?>
           <div class="small"><i class="bi bi-arrow-right-circle text-primary" aria-hidden="true"></i>
             <?= $t['etapa_de'] ? 'De <strong>' . h($t['etapa_de']) . '</strong> para ' : 'Entrou em ' ?><strong><?= h($t['etapa_para']) ?></strong>
           </div>
@@ -313,6 +346,36 @@ $suf = 'f' . $id; // sufixo para IDs únicos na página
       <ul class="list-group lista-tarefas">
         <?php foreach ($tarefasOp as $t): echo View::capturar('tarefas/item', ['t' => $t, 'semOportunidade' => true]); endforeach; ?>
       </ul>
+      <?php endif; ?>
+    </div>
+    <div class="tab-pane fade" id="pAgenda<?= $suf ?>" role="tabpanel" aria-labelledby="tAgenda<?= $suf ?>" tabindex="0">
+      <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
+        <h3 class="h6 mb-0 flex-grow-1">Compromissos</h3>
+        <button class="btn btn-primary" type="button" data-novo-compromisso data-oportunidade="<?= $id ?>" data-nome="<?= h($contato['nome']) ?>"><i class="bi bi-calendar-plus" aria-hidden="true"></i> Novo compromisso</button>
+      </div>
+      <?php if (empty($compromissosOp)): ?>
+      <p class="text-body-secondary">Nenhum compromisso com este cliente.</p>
+      <?php else: ?>
+      <ul class="list-unstyled lista-compromissos">
+        <?php foreach ($compromissosOp as $c): echo View::capturar('agenda/item', ['c' => $c, 'voltar' => '/oportunidades/' . $id, 'semCliente' => true, 'comData' => true, 'ajax' => true]); endforeach; ?>
+      </ul>
+      <?php endif; ?>
+      <h3 class="h6 mt-3">Pedido</h3>
+      <?php if (!empty($pedidoOp)): ?>
+      <div class="d-flex flex-wrap align-items-center gap-2">
+        <span><?= $pedidoOp['numero'] ? 'Pedido nº ' . h($pedidoOp['numero']) : 'Pedido #' . (int) $pedidoOp['id'] ?></span>
+        <span class="badge <?= $pedidoOp['cancelado_em'] !== null ? 'text-bg-secondary' : 'text-bg-primary' ?>"><?= $pedidoOp['cancelado_em'] !== null ? 'Cancelado' : h(PedidoRepository::STATUS[$pedidoOp['status']] ?? $pedidoOp['status']) ?></span>
+        <?php if ($pedidoOp['prazo_entrega']): ?><span class="small text-body-secondary">prazo <?= h(date('d/m/Y', strtotime($pedidoOp['prazo_entrega']))) ?></span><?php endif; ?>
+        <a class="btn btn-outline-primary ms-auto" href="<?= h(url('/pedidos/' . (int) $pedidoOp['id'])) ?>">Abrir pedido</a>
+      </div>
+      <?php elseif ($op['etapa_tipo'] === 'ganho'): ?>
+      <p class="small text-body-secondary">Venda fechada antes da Etapa 9, sem pedido. Crie o pedido para acompanhar entrega, montagem e assistência (a recompra passa a contar da montagem).</p>
+      <form method="post" action="<?= h($base . '/pedido') ?>">
+        <?= Csrf::campo() ?>
+        <button class="btn btn-outline-primary" type="submit">Criar pedido</button>
+      </form>
+      <?php else: ?>
+      <p class="small text-body-secondary mb-0">O pedido é criado sozinho quando a oportunidade vira venda fechada.</p>
       <?php endif; ?>
     </div>
     <div class="tab-pane fade" id="pConversa<?= $suf ?>" role="tabpanel" aria-labelledby="tConversa<?= $suf ?>" tabindex="0">

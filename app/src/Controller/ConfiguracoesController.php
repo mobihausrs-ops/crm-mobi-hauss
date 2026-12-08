@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 final class ConfiguracoesController
 {
-    public const ABAS = ['funis' => 'Funis e etapas', 'listas' => 'Listas', 'horario' => 'Horário comercial', 'empresa' => 'Dados da empresa', 'automacoes' => 'Automações', 'whatsapp' => 'WhatsApp', 'meta' => 'Anúncios Meta', 'conversoes' => 'Conversões', 'metas' => 'Metas e painéis', 'saude' => 'Saúde do sistema'];
+    public const ABAS = ['funis' => 'Funis e etapas', 'listas' => 'Listas', 'horario' => 'Horário comercial', 'empresa' => 'Dados da empresa', 'automacoes' => 'Automações', 'whatsapp' => 'WhatsApp', 'meta' => 'Anúncios Meta', 'conversoes' => 'Conversões', 'metas' => 'Metas e painéis', 'posvenda' => 'Pós-venda', 'saude' => 'Saúde do sistema'];
     public const DIAS = ['seg' => 'Segunda', 'ter' => 'Terça', 'qua' => 'Quarta', 'qui' => 'Quinta', 'sex' => 'Sexta', 'sab' => 'Sábado', 'dom' => 'Domingo'];
     public const FUSOS = [
         'America/Sao_Paulo' => 'Brasília (America/Sao_Paulo)',
@@ -77,6 +77,9 @@ final class ConfiguracoesController
             $dados += ConversoesController::dadosAba();
         } elseif ($aba === 'metas') {
             $dados += PaineisController::dadosAba();
+        } elseif ($aba === 'posvenda') {
+            // Etapa 9: link de avaliação do Google usado nas tarefas da pós-montagem e na ficha do pedido
+            $dados += ['linkGoogle' => (string) ConfiguracaoRepository::get('posvenda_link_google', '')];
         } elseif ($aba === 'saude') {
             // Etapa 8: rotinas, webhook, conversões com falha, tokens (nunca o valor) e espaço usado. Só leitura.
             $dados += SaudeSistema::dados();
@@ -371,6 +374,24 @@ final class ConfiguracoesController
         Auditoria::registrar('automacoes_editadas', 'configuracoes', null, $cfg);
         Flash::sucesso('Automações salvas.');
         redirecionar('/configuracoes?aba=automacoes');
+    }
+
+    /** Etapa 9 (só gestor): link de avaliação do Google. Vazio = sem link; só https. */
+    public static function salvarPosVenda(): void
+    {
+        Acesso::exigirGestor();
+        $link = post_texto('posvenda_link_google', 500);
+        if ($link !== '') {
+            $partes = parse_url($link);
+            if (!filter_var($link, FILTER_VALIDATE_URL) || ($partes['scheme'] ?? '') !== 'https' || empty($partes['host'])
+                || isset($partes['user']) || isset($partes['pass']) || preg_match('/\s/', $link)) {
+                self::voltar('posvenda', null, 'Informe o link completo, começando com https://.');
+            }
+        }
+        ConfiguracaoRepository::set('posvenda_link_google', $link);
+        Auditoria::registrar('posvenda_config', 'configuracoes', null, ['link_preenchido' => $link !== '']);
+        Flash::sucesso($link !== '' ? 'Link de avaliação salvo.' : 'Link de avaliação removido.');
+        redirecionar('/configuracoes?aba=posvenda');
     }
 
     public static function salvarEmpresa(): void

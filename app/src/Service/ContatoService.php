@@ -194,6 +194,18 @@ final class ContatoService
                 $mo = implode(',', array_fill(0, count($ops), '?'));
                 // Registros de auditoria das oportunidades e contatos apagados (não guardar rastros pessoais)
                 Db::q("DELETE FROM auditoria WHERE entidade = 'oportunidades' AND entidade_id IN ($mo)", array_map('strval', $ops));
+                // Etapa 9: auditoria de pedidos, assistências e compromissos das oportunidades apagadas (o CASCADE apaga os registros)
+                $filhos = [
+                    'pedidos' => "SELECT id FROM pedidos WHERE oportunidade_id IN ($mo)",
+                    'assistencias' => "SELECT a.id FROM assistencias a JOIN pedidos p ON p.id = a.pedido_id WHERE p.oportunidade_id IN ($mo)",
+                    'compromissos' => "SELECT id FROM compromissos WHERE oportunidade_id IN ($mo)",
+                ];
+                foreach ($filhos as $entidade => $sql) {
+                    $idsFilhos = array_map('strval', array_column(Db::todas($sql, $ops), 'id'));
+                    foreach (array_chunk($idsFilhos, 500) as $lote) {
+                        Db::q('DELETE FROM auditoria WHERE entidade = ? AND entidade_id IN (' . implode(',', array_fill(0, count($lote), '?')) . ')', array_merge([$entidade], $lote));
+                    }
+                }
                 // Etapa 6: fila da API de Conversões (payload_json tem o ctwa_clid). A chave estrangeira é SET NULL,
                 // então sem isto as linhas ficariam órfãs com o identificador do clique.
                 Db::q("DELETE FROM eventos_conversao WHERE oportunidade_id IN ($mo)", $ops);

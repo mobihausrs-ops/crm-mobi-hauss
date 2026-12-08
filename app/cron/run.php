@@ -3,6 +3,7 @@
 //   */5 * * * *  /usr/bin/php /home/USUARIO/domains/crm.mobihauss.com.br/app/cron/run.php
 // O agendador em PHP (Agendador, fuso America/Sao_Paulo) decide o que roda: backup às 3h, limpeza às 4h,
 // insights da Meta às 6h, estrutura da Meta a cada 6 h e resumo por e-mail às 7h30. O fuso do servidor não importa.
+// Pós-venda e agenda (Etapa 9) rodam em toda execução, com chave única em cada tarefa e notificação.
 // Trava contra execução dupla: GET_LOCK no banco + flock em arquivo (WhatsApp e automações).
 // A parte da Meta roda depois, já sem essa trava, com travas próprias (Conversoes::cron e MetaSync::cron).
 // Tudo o que roda aqui é idempotente: rodar duas vezes seguidas não duplica tarefa, notificação nem e-mail.
@@ -54,6 +55,9 @@ try {
         // Etapa 7: minutos de expediente da 1ª resposta dos leads antigos (em lotes) e limpeza do cache vencido dos painéis
         'paineis' => static fn() => ['tempos_resposta' => PainelAtendimento::completarTemposResposta(500),
             'cache_painel_apagado' => Db::q('DELETE FROM painel_cache WHERE expira_em < ? LIMIT 5000', [agora_utc()])->rowCount()],
+        // Etapa 9: pós-venda e agenda, toda execução (idempotente por chave única): pedido das vendas novas, tarefa de
+        // confirmação 1 dia antes do compromisso, tarefas da pós-montagem e alertas de prazo de pedido (7 dias e atraso)
+        'posvenda' => static fn() => PosVenda::executar(),
     ] as $parte => $fn) {
         try {
             $r += $fn();

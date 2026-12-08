@@ -27,6 +27,17 @@ final class PaineisController
         ]);
     }
 
+    /** Etapa 9: painel de pós-venda (gestor e vendedor, no escopo; nenhum valor em reais). */
+    public static function posvenda(): void
+    {
+        $f = PainelFiltro::daRequisicao($_GET);
+        $f['campanha'] = null;
+        [$d, $geradoEm] = PainelCache::obter('posvenda', self::chaveCache($f), static fn() => PainelPosVenda::dados($f));
+        View::render('paineis/posvenda', self::comum($f, $geradoEm) + [
+            'titulo' => 'Painel de pós-venda', 'menuAtivo' => 'posvenda', 'd' => $d,
+        ]);
+    }
+
     private static function comum(array $f, string $geradoEm): array
     {
         return [

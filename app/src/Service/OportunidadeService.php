@@ -102,8 +102,10 @@ final class OportunidadeService
      * $x = dados extras do modal: valor_orcamento, data_venda, valor_venda, venda_presencial,
      *      motivo_id, motivo_obs, data_cancelamento.
      * Lança ErroValidacao (com 'exige') quando falta algo.
+     * Etapa 9 (ajuste): desfazer a venda com o pedido Em produção ou Pronto exige $confirmado; sem ele, lança
+     * ErroValidacao com exige ['confirmado'] e a mensagem do aviso (o controller responde 409) e nada é gravado.
      */
-    public static function moverEtapa(int $oportunidadeId, int $etapaId, array $x, int $usuarioId): array
+    public static function moverEtapa(int $oportunidadeId, int $etapaId, array $x, int $usuarioId, bool $confirmado = false): array
     {
         $op = OportunidadeRepository::buscar($oportunidadeId);
         if (!$op) {
@@ -202,11 +204,19 @@ final class OportunidadeService
         }
 
         $antes = array_intersect_key($op, $mud);
-        Db::transacao(static function () use ($oportunidadeId, $mud, $de, $para, $usuarioId, $propostaNova): void {
+        Db::transacao(static function () use ($oportunidadeId, $mud, $de, $para, $usuarioId, $propostaNova, $tipo, $confirmado): void {
             // Trava a linha e confere se ninguém mudou a etapa enquanto as regras eram validadas
             $etapaAgora = Db::valor('SELECT etapa_id FROM oportunidades WHERE id = ? FOR UPDATE', [$oportunidadeId]);
             if ((int) $etapaAgora !== (int) $de['id']) {
                 throw new ErroValidacao('Outra pessoa mudou esta oportunidade agora há pouco. Atualize a tela e tente de novo.');
+            }
+            // Venda desfeita com o pedido já na fábrica (Em produção ou Pronto): só com confirmação (o pedido fica travado
+            // até o fim, então o status conferido é o que vale)
+            if ($tipo !== 'ganho' && !$confirmado) {
+                $aviso = PosVenda::avisoAoDesfazer($oportunidadeId, true);
+                if ($aviso !== null) {
+                    throw new ErroValidacao($aviso, ['confirmado']);
+                }
             }
             OportunidadeRepository::atualizar($oportunidadeId, $mud);
             AnotacaoRepository::registrarEtapa($oportunidadeId, (int) $de['id'], (int) $para['id'], $usuarioId);
@@ -388,6 +398,63 @@ final class OportunidadeService
     {
         $id = Db::valor("SELECT id FROM listas WHERE tipo = 'tipo_anotacao' AND ativo = 1 ORDER BY ordem LIMIT 1");
         return $id === null ? null : (int) $id;
+    }
+
+    /**
+     * Etapa 9 (decisão da usuária): troca o responsável (vendedor) do lead. Só o gestor chama (o controller confere).
+     * - Passam para o novo vendedor SÓ as tarefas PENDENTES do lead que estavam atribuídas ao vendedor anterior (ajuste da
+     *   usuária, 08/12/2026). Tarefas do gestor, de outros usuários e sem responsável continuam com quem estavam.
+     * - Os compromissos ainda agendados e futuros do lead que eram do vendedor anterior passam para o novo (o anterior perde o acesso ao lead).
+     * - Tarefas concluídas, anotações, histórico e conversas ficam como estão; o novo responsável enxerga tudo pelo
+     *   escopo do lead (Acesso::escopoTarefas, escopoConversas, escopoCompromissos, escopoPedidos).
+     * - A conversa do WhatsApp acompanha (OportunidadeRepository::aoTrocarVendedor, Etapa 4).
+     * - Grava historico_responsavel (linha do tempo) e auditoria vendedor_trocado (de quem, para quem, quem fez).
+     * Devolve ['tarefas' => n, 'compromissos' => n, 'de' => id|null, 'para' => id].
+     */
+    public static function trocarVendedor(int $oportunidadeId, int $novo, int $usuarioId): array
+    {
+        $u = Db::linha("SELECT id, nome FROM usuarios WHERE id = ? AND ativo = 1 AND perfil IN ('gestor','vendedor')", [$novo]);
+        if (!$u) {
+            throw new ErroValidacao('Escolha um usuário ativo.', ['vendedor_id']);
+        }
+        $r = Db::transacao(static function () use ($oportunidadeId, $novo, $usuarioId): array {
+            $op = Db::linha('SELECT id, vendedor_id FROM oportunidades WHERE id = ? AND excluido_em IS NULL FOR UPDATE', [$oportunidadeId]);
+            if (!$op) {
+                throw new ErroValidacao('Oportunidade não encontrada.');
+            }
+            $antes = $op['vendedor_id'] !== null ? (int) $op['vendedor_id'] : null;
+            if ($antes === $novo) {
+                throw new ErroValidacao('Este usuário já é o responsável pelo lead.', ['vendedor_id']);
+            }
+            OportunidadeRepository::atualizar($oportunidadeId, ['vendedor_id' => $novo]);
+            $tarefas = 0;
+            $compromissos = 0;
+            if ($antes !== null) {
+                $tarefas = Db::q(
+                    'UPDATE tarefas SET usuario_id = ?, atualizado_em = ? WHERE oportunidade_id = ? AND concluida_em IS NULL AND cancelada_em IS NULL AND usuario_id = ?',
+                    [$novo, agora_utc(), $oportunidadeId, $antes]
+                )->rowCount();
+                $compromissos = Db::q(
+                    "UPDATE compromissos SET responsavel = ?, atualizado_em = ? WHERE oportunidade_id = ? AND status = 'agendado' AND inicio >= ? AND responsavel = ?",
+                    [$novo, agora_utc(), $oportunidadeId, agora_utc(), $antes]
+                )->rowCount();
+            }
+            // Avisos (sino) do vendedor anterior sobre este lead mostram nome do cliente: saem junto com o acesso.
+            // Gestor continua vendo tudo, então os avisos dele ficam.
+            if ($antes !== null && Db::valor("SELECT 1 FROM usuarios WHERE id = ? AND perfil = 'vendedor'", [$antes])) {
+                Db::q('DELETE FROM notificacoes WHERE usuario_id = ? AND oportunidade_id = ?', [$antes, $oportunidadeId]);
+            }
+            Db::q(
+                'INSERT INTO historico_responsavel (oportunidade_id, vendedor_de, vendedor_para, usuario_id, tarefas_movidas, compromissos_movidos, criado_em) VALUES (?, ?, ?, ?, ?, ?, ?)',
+                [$oportunidadeId, $antes, $novo, $usuarioId, $tarefas, $compromissos, agora_utc()]
+            );
+            return ['tarefas' => $tarefas, 'compromissos' => $compromissos, 'de' => $antes, 'para' => $novo];
+        });
+        Auditoria::registrar('vendedor_trocado', 'oportunidades', $oportunidadeId, [
+            'vendedor_antes' => $r['de'], 'vendedor_depois' => $r['para'], 'tarefas_movidas' => $r['tarefas'], 'compromissos_movidos' => $r['compromissos'],
+        ], $usuarioId);
+        PainelCache::limpar(); // os painéis do vendedor anterior e do novo mudam na hora
+        return $r;
     }
 
     /** Auditoria guarda só valores, nunca nome/telefone. */

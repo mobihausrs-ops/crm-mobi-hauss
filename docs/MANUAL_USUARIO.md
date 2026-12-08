@@ -43,8 +43,8 @@ Entre em https://crm.mobihauss.com.br com seu e-mail e senha (botão **Entrar**)
    - **Data da venda** (até hoje);
    - **Valor da venda (R$)**. Com ambientes cadastrados, o valor é a soma deles.
 3. Venda feita na loja? Marque **Venda feita na loja (presencial)**.
-4. Clique em **Confirmar**. O CRM cancela os follow-ups pendentes e agenda a recompra.
-5. A venda desistiu depois? Mova para **Venda cancelada** e informe a data e o motivo.
+4. Clique em **Confirmar**. O CRM cancela os follow-ups pendentes e cria o pedido em **Pedidos** (status **Contrato**).
+5. A venda desistiu depois? Mova para **Venda cancelada** e informe a data e o motivo. O pedido e os compromissos futuros de entrega, montagem, medição e assistência são cancelados juntos, e sai a tarefa **Avisar cliente e montador do cancelamento**. Se o pedido já estiver Em produção ou Pronto, o sistema pede confirmação antes.
 
 ## 4. Ler os painéis
 
@@ -56,3 +56,18 @@ Entre em https://crm.mobihauss.com.br com seu e-mail e senha (botão **Entrar**)
 4. **Painel de atendimento**: mostra o **Tempo médio da 1ª resposta** e **% respondidas em até** o prazo, os motivos de perda e onde os leads param.
 5. **"—"** quer dizer que não há dado para calcular. Os números atualizam a cada 5 minutos.
 6. Cada tabela tem **Exportar CSV**, para abrir no Excel.
+
+## 5. Agenda e pós-venda
+
+1. **Agenda** no menu mostra a **Semana** ou o **Mês**. Cada tipo tem uma cor e o nome escrito.
+   - Para marcar: **Novo compromisso** (na agenda, na aba **Agenda e pedido** da ficha ou no ícone de agenda do cartão do Kanban). Escolha o **Tipo**, o **Início** e clique em **Salvar compromisso**.
+   - Se a pessoa já tiver algo no horário, aparece o aviso de conflito. Mude o horário ou clique em **Agendar mesmo assim**.
+   - Na véspera, às 9h, aparece a tarefa **Confirmar…** em **Tarefas**: ligue ou mande mensagem pelo celular para confirmar.
+   - Depois do horário, marque **Realizado** ou **Não compareceu**. Desmarcou? **Cancelar**.
+2. **Pedidos** no menu: cada venda vira um pedido. Arraste o cartão pela alça ou use **Mover para…** e **Mover**: Contrato → Em produção → Pronto → Entregue → Montado → Concluído.
+   - No pedido, preencha número, datas e montador e clique em **Salvar dados**.
+   - A faixa amarela avisa o que está atrasado ou com prazo em até 7 dias sem **Pronto**.
+3. Ao marcar **Montado**, o CRM cria 3 tarefas: pedir a nota de 0 a 10, pedir a avaliação no Google (use **Copiar link**) e pedir a foto do ambiente. Registre as respostas no pedido e clique em **Salvar pós-montagem**. A recompra conta a partir da montagem.
+4. Problema depois da entrega? No pedido, **Abrir assistência**. Depois **Agendar** a visita e, quando terminar, **Resolver** e **Marcar como resolvida**.
+5. **Painel de pós-venda**: pedidos por status, entregas no prazo, assistências abertas, NPS médio e avaliações pedidas e recebidas.
+6. Só o gestor: trocar o responsável do lead na ficha (**Trocar responsável** e **Trocar**; passam para o novo as tarefas pendentes e os compromissos futuros do responsável anterior, as dos outros ficam) e cadastrar o link de avaliação em **Configurações** > **Pós-venda**.

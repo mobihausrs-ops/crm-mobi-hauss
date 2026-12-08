@@ -96,6 +96,22 @@ $r->get('/painel/trafego/csv', [PaineisController::class, 'csvTrafego']);
 $r->get('/painel/atendimento', [PaineisController::class, 'atendimento']);
 $r->get('/painel/atendimento/csv', [PaineisController::class, 'csvAtendimento']);
 
+// Etapa 9: agenda, pedidos (pós-venda), assistência técnica, painel de pós-venda e troca de vendedor
+$r->get('/agenda', [AgendaController::class, 'index']);
+$r->post('/agenda/salvar', [AgendaController::class, 'salvar']);
+$r->post('/agenda/{id}/status', [AgendaController::class, 'status']);
+$r->get('/pedidos', [PedidosController::class, 'index']);
+$r->get('/pedidos/{id}', [PedidosController::class, 'ver']);
+$r->post('/pedidos/{id}/salvar', [PedidosController::class, 'salvar']);
+$r->post('/pedidos/{id}/status', [PedidosController::class, 'status']);
+$r->post('/pedidos/{id}/pos-montagem', [PedidosController::class, 'posMontagem']);
+$r->post('/pedidos/{id}/assistencias', [PedidosController::class, 'abrirAssistencia']);
+$r->post('/assistencias/{id}/resolver', [PedidosController::class, 'resolverAssistencia']);
+$r->post('/assistencias/{id}/reabrir', [PedidosController::class, 'reabrirAssistencia']);
+$r->post('/oportunidades/{id}/pedido', [PedidosController::class, 'criar']);
+$r->post('/oportunidades/{id}/vendedor', [OportunidadesController::class, 'trocarVendedor']);
+$r->get('/painel/posvenda', [PaineisController::class, 'posvenda']);
+
 // Configurações (só gestor; a checagem fica em cada ação)
 $r->get('/configuracoes', [ConfiguracoesController::class, 'index']);
 $r->post('/configuracoes/funis/salvar', [ConfiguracoesController::class, 'salvarFunil']);
@@ -119,6 +135,7 @@ $r->post('/configuracoes/conversoes/salvar', [ConversoesController::class, 'salv
 $r->post('/configuracoes/metas/salvar', [PaineisController::class, 'salvarMeta']);
 $r->post('/configuracoes/metas/apagar', [PaineisController::class, 'apagarMeta']);
 $r->post('/configuracoes/paineis/salvar', [PaineisController::class, 'salvarConfig']);
+$r->post('/configuracoes/posvenda/salvar', [ConfiguracoesController::class, 'salvarPosVenda']);
 
 // Usuários (oculto no menu na v1)
 $r->get('/usuarios', [UsuariosController::class, 'index']);

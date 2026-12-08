@@ -16,7 +16,7 @@ Tudo o que ficou aberto depois do portão. Cada item traz a gravidade (régua do
    - Gravidade: Melhoria (registro). Bloqueia: não. Quem: 11 na Fase 1.
 5. MySQL 8 ou MariaDB 10.2 ou mais novo (funções de janela `LEAD()` dos painéis, Etapa 7).
    - Gravidade: Importante. Bloqueia: sim. Quem: 11 na Fase 1.
-6. SRI do Chart.js 4.6.3 conferido byte a byte contra o jsDelivr (o proxy da cópia local bloqueou o download, Etapa 7).
+6. (Na Etapa 9 os 5 arquivos de CDN foram conferidos contra os pacotes oficiais do npm; falta só a conferência no ar.) SRI do Chart.js 4.6.3 conferido byte a byte contra o jsDelivr (o proxy da cópia local bloqueou o download, Etapa 7).
    - Gravidade: Importante (gráficos não carregam se estiver errado). Bloqueia: sim. Quem: 11, conferência 08.
 7. `install.php` apagado depois de instalar; pasta `ferramentas/` não enviada.
    - Gravidade: Importante. Bloqueia: sim. Quem: 11.
@@ -33,7 +33,7 @@ Tudo o que ficou aberto depois do portão. Cada item traz a gravidade (régua do
     - Gravidade: Importante. Bloqueia: não. Quem: usuária (rotina), 11 orienta.
 12. Margens por linha, meta de ROAS, metas do mês e preço por mensagem (Etapa 7). Sem eles, os painéis mostram "—" nesses campos.
     - Gravidade: Melhoria. Bloqueia: não. Quem: usuária em Configurações.
-13. Troca de vendedor de um lead: ainda não existe tela. Decidir se as tarefas pendentes passam para o novo vendedor (hoje ficam só para o gestor).
+13. (Resolvido na Etapa 9: troca pela ficha, tarefas pendentes passam para o novo vendedor.) Troca de vendedor de um lead: não existia tela. Decidir se as tarefas pendentes passam para o novo vendedor (hoje ficam só para o gestor).
     - Gravidade: Melhoria (decisão de regra). Bloqueia: não. Quem: usuária decide, 07 e 10 fazem.
 14. Limpeza dos dados de teste da cópia local (E7Q, E8S, auditoria dos logins de teste). Só existem no banco local.
     - Gravidade: Melhoria. Bloqueia: não (não vão para a Hostinger). Quem: usuária autoriza.

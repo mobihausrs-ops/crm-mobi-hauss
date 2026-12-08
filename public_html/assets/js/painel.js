@@ -210,6 +210,13 @@
     }
   }
 
+  // Pós-venda (Etapa 9): pedidos por status, na ordem do funil
+  if (dados.pedidos_status && document.getElementById('graficoPedidosStatus')) {
+    var ps = dados.pedidos_status;
+    document.getElementById('graficoPedidosStatus').parentNode.style.height = Math.max(140, 40 + ps.length * 34) + 'px';
+    barrasHorizontais('graficoPedidosStatus', ps.map(function (x) { return x.rotulo; }), ps.map(function (x) { return x.n; }), function (v) { return nf0.format(v); }, 1.15);
+  }
+
   // Atendimento: motivos (barras horizontais, maior primeiro)
   [['perda', 'graficoPerda'], ['nao_qualificado', 'graficoNq']].forEach(function (p) {
     var lista = dados[p[0]];
