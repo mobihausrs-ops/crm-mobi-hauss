@@ -345,6 +345,10 @@
    */
   // Correção da venda fechada (decisão da usuária): de ganho só para cancelado. O servidor também bloqueia (409).
   var MSG_VENDA_FECHADA = 'Venda fechada só pode ser cancelada. Para corrigir um lançamento, use Reabrir venda.';
+  // Ressalva 27 (decisão da usuária, "só o gestor"): de cancelado para aberta, perdido ou não qualificado só o gestor.
+  // O atributo do body só serve para avisar antes; o servidor confere o perfil e responde 409 com este mesmo texto.
+  var MSG_CANCELADA_SO_GESTOR = 'Venda cancelada só pode voltar para o funil pelo gestor. Peça ao gestor para mover a oportunidade.';
+  var EH_GESTOR = document.body.getAttribute('data-gestor') === '1';
   function moverOportunidade(id, etapa, ctx) {
     ctx = ctx || {};
     if (etapa.tipo === 'cancelado' && ctx.deTipo && ctx.deTipo !== 'ganho') {
@@ -352,6 +356,9 @@
     }
     if (ctx.deTipo === 'ganho' && etapa.tipo !== 'cancelado') {
       return Promise.reject(new Error(MSG_VENDA_FECHADA));
+    }
+    if (ctx.deTipo === 'cancelado' && etapa.tipo !== 'ganho' && etapa.tipo !== 'cancelado' && !EH_GESTOR) {
+      return Promise.reject(new Error(MSG_CANCELADA_SO_GESTOR));
     }
     var campos = camposDaEtapa(etapa);
     function tentar(extras, confirmado) {

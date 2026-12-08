@@ -48,6 +48,10 @@ $proximosOp = count(array_filter($compromissosOp ?? [], static fn($c) => $c['sta
   <div class="alert <?= $op['etapa_tipo'] === 'ganho' ? 'alert-success' : 'alert-secondary' ?> py-2">
     Venda de <?= h(moeda($op['valor_venda'])) ?> em <?= h($op['data_venda'] ? date('d/m/Y', strtotime($op['data_venda'])) : '') ?><?= (int) $op['venda_presencial'] ? ' (presencial)' : '' ?>.
     <?php if ($op['etapa_tipo'] === 'cancelado'): ?> Cancelada em <?= h(data_br($op['cancelado_em'], 'd/m/Y')) ?>.<?php endif; ?>
+    <?php if ($op['etapa_tipo'] === 'cancelado' && !Acesso::ehGestor()): /* Ressalva 27: só o gestor tira de cancelada (o servidor também exige) */ ?>
+    <?php $etapaGanho = array_values(array_filter($etapas, static fn($e) => $e['tipo'] === 'ganho' && (int) $e['ativa'] === 1))[0]['nome'] ?? null; /* nome real (o gestor pode renomear) */ ?>
+    <div class="small mt-1"><?= h(OportunidadeService::MSG_CANCELADA_SO_GESTOR) ?><?= $etapaGanho !== null ? ' Se o cliente refez a compra, mova para "' . h($etapaGanho) . '".' : '' ?></div>
+    <?php endif; ?>
     <?php if ($op['etapa_tipo'] === 'ganho'): ?>
     <?php $etapaCancelada = array_values(array_filter($etapas, static fn($e) => $e['tipo'] === 'cancelado' && (int) $e['ativa'] === 1))[0]['nome'] ?? null; /* nome real (o gestor pode renomear) */ ?>
     <div class="small mt-1">Venda fechada só pode ser cancelada<?= $etapaCancelada !== null ? ' (etapa "' . h($etapaCancelada) . '")' : '' ?>. Para corrigir um lançamento, <?= !empty($reabrir) ? 'use Reabrir venda.' : 'peça ao gestor para reabrir a venda.' ?></div>
