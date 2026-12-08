@@ -133,6 +133,10 @@ final class WhatsappMidia
             if (str_contains((string) $d['erro'], 'limite')) {
                 return self::falhaDefinitiva($mensagemId, 'Arquivo maior que o limite.');
             }
+            if (($d['recusado'] ?? false) === true) {
+                // Endereço fora dos hosts da Meta: tentar de novo não muda nada
+                return self::falhaDefinitiva($mensagemId, 'Endereço de mídia recusado.');
+            }
             return self::falhaDownload($m, 'download: ' . $d['erro']);
         }
         $mime = self::mimeReal($tmp, $declarado);

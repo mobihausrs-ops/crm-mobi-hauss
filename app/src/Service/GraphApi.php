@@ -53,7 +53,7 @@ final class GraphApi
         $alvo = self::destinoMidia($url);
         if ($alvo === null) {
             Log::aviso('WhatsApp: endereço de mídia recusado (fora dos hosts da Meta)', ['host' => mb_substr((string) parse_url($url, PHP_URL_HOST), 0, 80)]);
-            return ['ok' => false, 'bytes' => 0, 'erro' => 'Endereço de mídia recusado.'];
+            return ['ok' => false, 'bytes' => 0, 'erro' => 'Endereço de mídia recusado.', 'recusado' => true];
         }
         $fp = @fopen($destino, 'wb');
         if (!$fp) {

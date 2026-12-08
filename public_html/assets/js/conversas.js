@@ -294,6 +294,10 @@
     return getJson(BASE + '/conversas/' + id).then(function (r) {
       if (pedido !== carregandoConversa) { return; }
       if (r.status === 401) { sessaoEncerrada(); return; }
+      if (r.status === 404) {
+        // Conversa que deixou de ser desta pessoa (lead passou para outro vendedor): tira da lista
+        fechar(); avisar('Esta conversa não está mais disponível.', true); carregarLista(false); return;
+      }
       if (!r.ok) { throw new Error(r.erro || 'Não foi possível abrir a conversa.'); }
       listaMsgs.textContent = '';
       r.mensagens.forEach(colocar);
@@ -750,7 +754,7 @@
       if (!r.ok) { return; }
       if (comAlertas && r.alertas) { ultimoAlerta = Date.now(); if (window.crmAplicarAlertas) { window.crmAplicarAlertas(r.alertas); } }
       if (r.cursor) { cursor = r.cursor; }
-      if (r.conversa_removida && r.conversa_removida === aberta) { fechar(); avisar('Esta conversa não está mais disponível.', true); }
+      if (r.conversa_removida && r.conversa_removida === aberta) { fechar(); avisar('Esta conversa não está mais disponível.', true); carregarLista(false); }
       if (r.mensagens && aberta) {
         var fim = pertoDoFim();
         var novas = false;
