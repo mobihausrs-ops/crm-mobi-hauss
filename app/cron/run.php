@@ -2,7 +2,7 @@
 // Cron principal (Hostinger: a cada 5 minutos). Exemplo no hPanel > Avançado > Cron Jobs:
 //   */5 * * * *  /usr/bin/php /home/USUARIO/domains/crm.mobihauss.com.br/app/cron/run.php
 // Trava contra execução dupla: GET_LOCK no banco + flock em arquivo (WhatsApp e automações).
-// A parte da Meta roda depois, já sem essa trava, com trava própria (MetaSync::cron).
+// A parte da Meta roda depois, já sem essa trava, com travas próprias (Conversoes::cron e MetaSync::cron).
 // Tudo o que roda aqui é idempotente: rodar duas vezes seguidas não duplica tarefa, notificação nem e-mail.
 declare(strict_types=1);
 
@@ -59,6 +59,15 @@ try {
     Db::valor("SELECT RELEASE_LOCK('crm_cron_run')");
     flock($fp, LOCK_UN);
     fclose($fp);
+}
+
+// Etapa 6: API de Conversões (Business Messaging) fora da trava do WhatsApp, com trava própria
+// (GET_LOCK 'crm_conversoes') e prazo de 60 s: varre as oportunidades alteradas, marca os expirados e envia os
+// pendentes em lote. Roda antes da leitura dos anúncios (o prazo de 7 dias dos eventos é o mais apertado).
+try {
+    $r += Conversoes::cron();
+} catch (Throwable $e) {
+    Log::erro('Falha no cron (conversoes)', ['tipo' => get_class($e), 'msg' => $e->getMessage(), 'arquivo' => basename($e->getFile()) . ':' . $e->getLine()]);
 }
 
 // Etapa 5: Meta Marketing API fora da trava do cron, com trava própria (GET_LOCK 'crm_meta_sync') e prazo de 120 s.

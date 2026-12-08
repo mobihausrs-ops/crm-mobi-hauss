@@ -37,4 +37,12 @@ return [
         'token' => '',
         'graph_base' => 'https://graph.facebook.com', // só muda em teste (simulador local)
     ],
+    // API de Conversões (Etapa 6, Business Messaging do WhatsApp): ID do dataset (Gerenciador de Eventos) e token de
+    // usuário do sistema com whatsapp_business_management e whatsapp_business_manage_events. A usuária digita aqui;
+    // nunca no Git, no chat, na tela ou no log.
+    'conversoes' => [
+        'dataset_id' => '',
+        'token' => '',
+        'graph_base' => 'https://graph.facebook.com', // só muda em teste (simulador local)
+    ],
 ];

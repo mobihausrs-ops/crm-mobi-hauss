@@ -260,6 +260,7 @@ final class OportunidadeService
         }
         OportunidadeRepository::atualizar($oportunidadeId, $mud);
         Auditoria::registrar('oportunidade_editada', 'oportunidades', $oportunidadeId, ['campos' => array_keys($mud)]);
+        Eventos::aoAtualizarOportunidade($oportunidadeId);
     }
 
     /** Recalcula o valor da venda pela soma dos ambientes (quando a oportunidade está ganha). */
@@ -270,6 +271,8 @@ final class OportunidadeService
             $soma = AmbienteRepository::soma($oportunidadeId);
             if ($soma !== null && (float) $soma > 0) {
                 OportunidadeRepository::atualizar($oportunidadeId, ['valor_venda' => $soma]);
+                // Etapa 6: um único Purchase com o total; pendente acompanha o novo valor (enviado não é reenviado)
+                Eventos::aoAtualizarOportunidade($oportunidadeId);
             }
         }
     }

@@ -194,6 +194,9 @@ final class ContatoService
                 $mo = implode(',', array_fill(0, count($ops), '?'));
                 // Registros de auditoria das oportunidades e contatos apagados (não guardar rastros pessoais)
                 Db::q("DELETE FROM auditoria WHERE entidade = 'oportunidades' AND entidade_id IN ($mo)", array_map('strval', $ops));
+                // Etapa 6: fila da API de Conversões (payload_json tem o ctwa_clid). A chave estrangeira é SET NULL,
+                // então sem isto as linhas ficariam órfãs com o identificador do clique.
+                Db::q("DELETE FROM eventos_conversao WHERE oportunidade_id IN ($mo)", $ops);
             }
             Db::q("DELETE FROM auditoria WHERE entidade = 'contatos' AND entidade_id IN ($marc)", array_map('strval', $ids));
             // CASCADE apaga oportunidades, ambientes, propostas, anotações, histórico, tarefas, conversas, mensagens, toques

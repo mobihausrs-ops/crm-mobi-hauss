@@ -1,5 +1,5 @@
 <?php
-// Ganchos de eventos de negócio. A Etapa 6 (API de Conversões) usa aoMudarEtapa para enfileirar eventos.
+// Ganchos de eventos de negócio. A Etapa 6 (API de Conversões) usa estes ganchos para enfileirar eventos (Conversoes::aoAtualizar).
 declare(strict_types=1);
 
 final class Eventos
@@ -30,7 +30,8 @@ final class Eventos
             // A mudança de etapa já foi gravada; o cron refaz as automações depois
             Log::erro('Falha nas automações ao mudar etapa', ['oportunidade' => (int) $oportunidade['id'], 'msg' => $e->getMessage()]);
         }
-        // A Etapa 6 cria aqui os registros em eventos_conversao.
+        // Etapa 6: fila da API de Conversões (só grava eventos_conversao; nunca chama a Meta aqui e nunca lança erro)
+        Conversoes::aoAtualizar((int) $oportunidade['id']);
     }
 
     /** Proposta salva (pode mudar o orçamento enviado e reiniciar os follow-ups). */
@@ -41,5 +42,13 @@ final class Eventos
         } catch (Throwable $e) {
             Log::erro('Falha nas automações ao salvar proposta', ['oportunidade' => $oportunidadeId, 'msg' => $e->getMessage()]);
         }
+        // Etapa 6: orçamento enviado (InitiateCheckout) com o valor atual
+        Conversoes::aoAtualizar($oportunidadeId);
+    }
+
+    /** Etapa 6: dados da ficha (qualificado manual, lead de teste) ou valor da venda pelos ambientes mudaram. */
+    public static function aoAtualizarOportunidade(int $oportunidadeId): void
+    {
+        Conversoes::aoAtualizar($oportunidadeId);
     }
 }
