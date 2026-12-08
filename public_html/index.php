@@ -90,9 +90,11 @@ $r->get('/conversoes', [ConversoesController::class, 'index']);
 $r->post('/conversoes/teste', [ConversoesController::class, 'salvarTeste']);
 $r->post('/conversoes/{id}/reenviar', [ConversoesController::class, 'reenviar']);
 
-// Itens das etapas futuras: página "Em breve"
-$r->get('/painel/trafego', fn() => PaginaController::emBreve('trafego', 'Painel de tráfego', 'Etapa 7 (Painéis)'));
-$r->get('/painel/atendimento', fn() => PaginaController::emBreve('atendimento', 'Painel de atendimento', 'Etapa 7 (Painéis)'));
+// Etapa 7: painéis (gestor e vendedor; o vendedor vê só o próprio escopo e nunca investimento, custos ou ROAS)
+$r->get('/painel/trafego', [PaineisController::class, 'trafego']);
+$r->get('/painel/trafego/csv', [PaineisController::class, 'csvTrafego']);
+$r->get('/painel/atendimento', [PaineisController::class, 'atendimento']);
+$r->get('/painel/atendimento/csv', [PaineisController::class, 'csvAtendimento']);
 
 // Configurações (só gestor; a checagem fica em cada ação)
 $r->get('/configuracoes', [ConfiguracoesController::class, 'index']);
@@ -114,6 +116,9 @@ $r->post('/configuracoes/whatsapp/respostas/{id}/apagar', [WhatsappConfigControl
 $r->post('/configuracoes/meta/salvar', [MetaAdsConfigController::class, 'salvar']);
 $r->post('/configuracoes/meta/testar', [MetaAdsConfigController::class, 'testar']);
 $r->post('/configuracoes/conversoes/salvar', [ConversoesController::class, 'salvarConfig']);
+$r->post('/configuracoes/metas/salvar', [PaineisController::class, 'salvarMeta']);
+$r->post('/configuracoes/metas/apagar', [PaineisController::class, 'apagarMeta']);
+$r->post('/configuracoes/paineis/salvar', [PaineisController::class, 'salvarConfig']);
 
 // Usuários (oculto no menu na v1)
 $r->get('/usuarios', [UsuariosController::class, 'index']);

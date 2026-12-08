@@ -3,6 +3,9 @@
 <?php if (!empty($usaSortable)): ?>
 <script src="<?= h($cdn) ?>/sortablejs@1.15.7/Sortable.min.js" integrity="sha384-DgmC6Xe2bSN2WjTDXzWYbUbxyhNP+NNkGDR/g78pCXV7E7rcVTGxVg0uIVCUUcBc" crossorigin="anonymous"></script>
 <?php endif; ?>
+<?php if (!empty($usaChart)): ?>
+<script src="<?= h($cdn) ?>/chart.js@4.6.3/dist/chart.umd.min.js" integrity="sha384-15+MaZPOQzB6LgzespevqKOM2SRE6r5627BhWsFOtm0OQQS0adbw35Gsmt3mxPVE" crossorigin="anonymous"></script>
+<?php endif; ?>
 <script src="<?= h(asset('js/app.js')) ?>"></script>
 <?php if (!empty($areaLogada)): ?>
 <script src="<?= h(asset('js/oportunidades.js')) ?>"></script>

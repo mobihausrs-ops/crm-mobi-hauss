@@ -41,6 +41,9 @@ try {
         'midia' => static fn() => WhatsappMidia::cron(),
         'limpeza_whatsapp' => static fn() => ['webhook_apagados' => WhatsappWebhook::limparAntigos(),
             'status_apagados' => Db::q('DELETE FROM mensagem_status WHERE criado_em < ? LIMIT 5000', [gmdate('Y-m-d H:i:s', time() - 90 * 86400)])->rowCount()],
+        // Etapa 7: minutos de expediente da 1ª resposta dos leads antigos (em lotes) e limpeza do cache vencido dos painéis
+        'paineis' => static fn() => ['tempos_resposta' => PainelAtendimento::completarTemposResposta(500),
+            'cache_painel_apagado' => Db::q('DELETE FROM painel_cache WHERE expira_em < ? LIMIT 5000', [agora_utc()])->rowCount()],
     ] as $parte => $fn) {
         try {
             $r += $fn();
