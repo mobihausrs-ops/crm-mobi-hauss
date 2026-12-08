@@ -12,7 +12,7 @@ $seloConferencia = static function (int $leads, int $conversas) use ($pctLeads):
     $classe = $p < 70 ? 'text-bg-warning' : ($p > 130 ? 'text-bg-info' : 'text-bg-success');
     return '<span class="badge ' . $classe . '">' . h($p . '% das conversas viraram lead') . '</span>';
 };
-$corStatus = ['ativo' => 'text-bg-success', 'pausado' => 'text-bg-secondary', 'arquivado' => 'text-bg-light border', 'sumido' => 'text-bg-light border', 'outro' => 'text-bg-warning'];
+$corStatus = ['ativo' => 'text-bg-success', 'pausado' => 'text-bg-secondary', 'arquivado' => 'text-bg-light border', 'sumido' => 'bg-body text-danger-emphasis border border-danger-subtle', 'outro' => 'text-bg-warning'];
 $opcoesLinha = static function (?int $sel) use ($linhas): string {
     $h = '<option value="">Sem linha</option>';
     foreach ($linhas as $l) {
@@ -45,6 +45,7 @@ $tf = $arvore['totalFiltrado'];
 <div class="alert alert-warning">Limite de uso da Meta atingido: novas leituras a partir de <?= h(data_br($pausadoAte, 'H:i')) ?>.</div>
 <?php endif; ?>
 <?php if ($avisoPeriodo): ?><div class="alert alert-warning"><?= h($avisoPeriodo) ?></div><?php endif; ?>
+<?php View::partial('meta_dias_sem_insights', ['faltam' => $diasSemInsights]); ?>
 
 <form method="get" action="<?= h(url('/campanhas')) ?>" class="card card-body mb-3" role="search" aria-label="Filtrar campanhas">
   <div class="row g-2 align-items-end">
@@ -136,7 +137,7 @@ $tf = $arvore['totalFiltrado'];
           <div class="col-12 col-md-6">
             <label class="form-label" for="cf<?= h($cid) ?>">Frase inicial (atribuição sem clique no anúncio)</label>
             <input class="form-control" id="cf<?= h($cid) ?>" name="frase_inicial" maxlength="255" value="<?= h($c['frase_inicial']) ?>" aria-describedby="cfa<?= h($cid) ?>" data-frase>
-            <div class="form-text" id="cfa<?= h($cid) ?>">Mínimo de 3 palavras ou 15 caracteres; diferente das outras campanhas. Vazio = sem frase.</div>
+            <div class="form-text" id="cfa<?= h($cid) ?>">Use a mensagem pronta do anúncio, diferente por campanha; nunca uma saudação genérica. Mínimo de 3 palavras ou 15 letras e números. Vazio = sem frase.</div>
           </div>
           <div class="col-12 col-md-2">
             <button class="btn btn-primary w-100" type="submit">Salvar</button>
@@ -210,7 +211,10 @@ $tf = $arvore['totalFiltrado'];
 
 <section aria-labelledby="tituloSemOrigem" id="sem-origem" class="mb-4">
   <h2 class="h5" id="tituloSemOrigem">Leads sem origem no período (<?= (int) $totalSemOrigem ?>)</h2>
-  <p class="small text-body-secondary">Oportunidades criadas no período sem campanha. As que têm só o ID do anúncio são resolvidas sozinhas a cada 5 minutos quando a Meta reconhece o anúncio; as que continuam aqui precisam de correção. Escolha a campanha (ou informe o ID do anúncio, que traz conjunto e campanha). A correção fica na auditoria.</p>
+  <p class="small text-body-secondary">Oportunidades criadas no período sem campanha. As que têm só o ID do anúncio são resolvidas sozinhas a cada 5 minutos quando a Meta reconhece o anúncio; as que continuam aqui precisam de correção. Escolha a campanha <strong>ou</strong> informe o ID do anúncio (que traz conjunto e campanha), não os dois. A correção fica na auditoria.</p>
+  <?php if ($semOrigem): ?>
+  <template id="tplCampanhas"><?php foreach ($campanhasSel as $cs): ?><option value="<?= h($cs['id']) ?>"><?= h($cs['nome']) ?></option><?php endforeach; ?></template>
+  <?php endif; ?>
   <?php if (!$semOrigem): ?>
   <div class="card card-body text-body-secondary">Nenhum lead sem origem neste período.</div>
   <?php endif; ?>
@@ -224,24 +228,23 @@ $tf = $arvore['totalFiltrado'];
         <?php if ((int) $l['tem_conversa']): ?><span class="badge text-bg-success">WhatsApp</span><?php endif; ?>
         <?php if ($l['anuncio_id']): ?><span class="badge text-bg-warning">Anúncio <?= h($l['anuncio_id']) ?> sem campanha</span><?php endif; ?>
       </div>
-      <form method="post" action="<?= h(url('/oportunidades/' . $lid . '/atribuicao')) ?>" class="row g-2 align-items-end" data-atribuir>
+      <form method="post" action="<?= h(url('/oportunidades/' . $lid . '/atribuicao')) ?>" class="row g-2 align-items-end" data-atribuir data-excludente>
         <?= Csrf::campo() ?>
         <input type="hidden" name="voltar" value="<?= h($voltarUrl . '#sem-origem') ?>">
         <div class="col-12 col-md-5">
           <label class="form-label small mb-1" for="ac<?= $lid ?>">Campanha</label>
-          <select class="form-select" id="ac<?= $lid ?>" name="campanha_id">
+          <select class="form-select" id="ac<?= $lid ?>" name="campanha_id" data-campanhas data-excl>
             <option value="">Escolha…</option>
-            <?php foreach ($campanhasSel as $cs): ?><option value="<?= h($cs['id']) ?>"><?= h($cs['nome']) ?></option><?php endforeach; ?>
           </select>
         </div>
         <div class="col-12 col-md-4">
           <label class="form-label small mb-1" for="aa<?= $lid ?>">ou ID do anúncio</label>
-          <input class="form-control" id="aa<?= $lid ?>" name="anuncio_id" inputmode="numeric" maxlength="32" pattern="\d{1,32}" autocomplete="off">
+          <input class="form-control" id="aa<?= $lid ?>" name="anuncio_id" inputmode="numeric" maxlength="32" pattern="\d{1,32}" autocomplete="off" data-excl>
         </div>
         <div class="col-12 col-md-3">
           <button class="btn btn-primary w-100" type="submit">Atribuir</button>
         </div>
-        <p class="col-12 small mb-0" data-mensagem role="status"></p>
+        <p class="col-12 small mb-0" data-mensagem data-excl-aviso role="status"></p>
       </form>
     </li>
     <?php endforeach; ?>

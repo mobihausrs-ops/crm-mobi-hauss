@@ -25,6 +25,10 @@ final class MetaAdsConfigController
             'pausadoAte' => MetaAdsConfig::pausadoAte(),
             'estruturaOk' => ConfiguracaoRepository::get('meta_ads_estrutura_ok_em'),
             'insightsDia' => ConfiguracaoRepository::get('meta_ads_insights_dia'),
+            'insightsOkAte' => ConfiguracaoRepository::get('meta_ads_insights_ok_ate'),
+            'releitura' => ConfiguracaoRepository::get('meta_ads_releitura'),
+            'diasSemInsights' => MetaSync::diasSemInsights(),
+            'erroGraphBase' => MetaAdsConfig::erroGraphBase(),
             'carga' => CampanhasController::cargaPublica(MetaSync::carga()),
             'execucoes' => Db::todas('SELECT tipo, origem, periodo_de, periodo_ate, ok, resumo, erro, iniciado_em FROM meta_sync_execucoes ORDER BY id DESC LIMIT 10'),
             'fusoLoja' => fuso_exibicao()->getName(),
@@ -56,6 +60,8 @@ final class MetaAdsConfigController
             // Outra conta: o próximo cron lê a estrutura e os insights de novo
             ConfiguracaoRepository::set('meta_ads_estrutura_ok_em', null);
             ConfiguracaoRepository::set('meta_ads_insights_dia', null);
+            ConfiguracaoRepository::set('meta_ads_insights_ok_ate', null);
+            ConfiguracaoRepository::set('meta_ads_releitura', null);
             ConfiguracaoRepository::set('meta_ads_status_token', null);
             ConfiguracaoRepository::set('meta_ads_alerta', null);
         }

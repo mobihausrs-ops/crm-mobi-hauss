@@ -42,16 +42,37 @@
     });
   });
 
-  // Frase inicial: mesma regra do servidor (3 palavras ou 15 caracteres), avisada antes de enviar
+  // Frase inicial: mesma regra do servidor (helpers.php frase_inicial_suficiente sobre texto_normalizado):
+  // no texto normalizado (minúsculas, sem acento, só letras e números), 3 palavras com 2+ letras ou 15 letras/números.
+  function normalizar(t) {
+    return String(t).toLowerCase().normalize('NFD').replace(/\p{Mn}+/gu, '')
+      .replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+  }
+  function fraseSuficiente(norm) {
+    var palavras = norm === '' ? 0 : norm.split(' ').filter(function (p) { return (p.match(/\p{L}/gu) || []).length >= 2; }).length;
+    var caracteres = (norm.match(/[\p{L}\p{N}]/gu) || []).length;
+    return palavras >= 3 || caracteres >= 15;
+  }
   document.querySelectorAll('input[data-frase]').forEach(function (campo) {
     function conferir() {
-      var v = campo.value.trim().replace(/\s+/g, ' ');
-      var palavras = v === '' ? 0 : v.split(' ').filter(function (p) { return /[0-9A-Za-zÀ-ÿ]/.test(p); }).length;
-      campo.setCustomValidity(v === '' || palavras >= 3 || v.length >= 15 ? '' : 'Use pelo menos 3 palavras ou 15 caracteres.');
+      var v = campo.value.trim();
+      var norm = normalizar(v);
+      var msg = '';
+      if (v !== '' && norm === '') { msg = 'A frase precisa ter letras ou números.'; }
+      else if (v !== '' && !fraseSuficiente(norm)) { msg = 'Use pelo menos 3 palavras ou 15 letras e números: a mensagem pronta do anúncio, nunca uma saudação genérica.'; }
+      campo.setCustomValidity(msg);
     }
     campo.addEventListener('input', conferir);
     conferir();
   });
+
+  // Leads sem origem: um único <template> com as campanhas, copiado para cada seletor (a página não repete a lista no HTML)
+  var tpl = document.getElementById('tplCampanhas');
+  if (tpl) {
+    document.querySelectorAll('select[data-campanhas]').forEach(function (sel) {
+      sel.appendChild(tpl.content.cloneNode(true));
+    });
+  }
 
   // Carga inicial em lotes
   var estado = document.querySelector('[data-carga-estado]');

@@ -32,6 +32,7 @@ final class CampanhasController
             'pausadoAte' => MetaAdsConfig::pausadoAte(),
             'ultimaSync' => $ultima,
             'insightsAte' => Db::valor('SELECT MAX(data) FROM meta_insights_diarios'),
+            'diasSemInsights' => MetaSync::diasSemInsights(),
             'voltar' => '/campanhas?' . $qs,
             'qs' => $qs,
         ]);
@@ -79,8 +80,10 @@ final class CampanhasController
     }
 
     /**
-     * Frase inicial (pendência da Etapa 4): vazia (remove) ou com pelo menos 3 palavras ou 15 caracteres,
-     * e diferente da frase de outra campanha (texto normalizado), para a atribuição não ficar ambígua.
+     * Frase inicial (pendência da Etapa 4): vazia (remove) ou, no texto normalizado pelo mesmo normalizador da
+     * atribuição da Etapa 4 (texto_normalizado: minúsculas, sem acento, só letras e números), com pelo menos
+     * 3 palavras de 2 ou mais letras ou 15 letras/números; e diferente da frase de outra campanha, para a atribuição
+     * não ficar ambígua. Ex.: "Olá!!!!!!!!!!!!" e "a b c" são recusadas.
      */
     public static function validarFrase(string $frase, string $campanhaId): ?string
     {
@@ -91,9 +94,8 @@ final class CampanhasController
         if ($norm === '') {
             return 'A frase inicial precisa ter letras ou números.';
         }
-        $palavras = $norm === '' ? 0 : count(preg_split('/\s+/u', $norm));
-        if ($palavras < 3 && mb_strlen($frase) < 15) {
-            return 'A frase inicial precisa ter pelo menos 3 palavras ou 15 caracteres (frases curtas atribuiriam conversas erradas).';
+        if (!frase_inicial_suficiente($norm)) {
+            return 'A frase inicial precisa ter pelo menos 3 palavras ou 15 letras e números (sem contar pontuação e espaços; palavras de 2 ou mais letras). Use a mensagem pronta do anúncio, diferente por campanha; nunca uma saudação genérica.';
         }
         foreach (Db::todas("SELECT id, nome, frase_inicial FROM meta_campanhas WHERE frase_inicial IS NOT NULL AND frase_inicial <> '' AND id <> ?", [$campanhaId]) as $c) {
             if (texto_normalizado((string) $c['frase_inicial']) === $norm) {

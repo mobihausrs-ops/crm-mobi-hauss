@@ -174,3 +174,18 @@ function texto_normalizado(string $s): string
     $s = preg_replace('/[^\p{L}\p{N}]+/u', ' ', $s) ?? $s;
     return trim(preg_replace('/\s+/u', ' ', $s) ?? $s);
 }
+
+/**
+ * Frase inicial de campanha (Etapa 5), sobre o texto já passado por texto_normalizado(): pelo menos 3 palavras
+ * com 2 ou mais letras, ou 15 letras/números. Mesma regra em public_html/assets/js/campanhas.js.
+ */
+function frase_inicial_suficiente(string $norm): bool
+{
+    $palavras = 0;
+    foreach (preg_split('/\s+/u', $norm, -1, PREG_SPLIT_NO_EMPTY) ?: [] as $p) {
+        if (preg_match_all('/\p{L}/u', $p) >= 2) {
+            $palavras++;
+        }
+    }
+    return $palavras >= 3 || preg_match_all('/[\p{L}\p{N}]/u', $norm) >= 15;
+}

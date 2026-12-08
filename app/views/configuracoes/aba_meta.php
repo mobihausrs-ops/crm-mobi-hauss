@@ -12,6 +12,10 @@ $dataLocal = static fn(?string $d): string => $d ? date('d/m/Y', strtotime($d)) 
 <?php if ($pausadoAte): ?>
 <div class="alert alert-warning">Limite de uso da Meta atingido. O CRM volta a ler a partir de <?= h(data_br($pausadoAte)) ?>.</div>
 <?php endif; ?>
+<?php if ($erroGraphBase): ?>
+<div class="alert alert-danger" role="alert"><strong>Endereço da Meta recusado.</strong> <?= h($erroGraphBase) ?></div>
+<?php endif; ?>
+<?php View::partial('meta_dias_sem_insights', ['faltam' => $diasSemInsights]); ?>
 <div class="row g-3">
   <div class="col-12 col-xl-7">
     <form method="post" action="<?= h(url('/configuracoes/meta/salvar')) ?>" class="card mb-3">
@@ -131,9 +135,11 @@ $dataLocal = static fn(?string $d): string => $d ? date('d/m/Y', strtotime($d)) 
         <h2 class="h6" id="tituloSync">Sincronização automática</h2>
         <ul class="small mb-2 ps-3">
           <li>Estrutura (campanhas, conjuntos e anúncios): a cada 6 h. Última com sucesso: <?= $estruturaOk ? h(data_br($estruturaOk)) : 'nunca' ?>.</li>
-          <li>Insights diários: uma vez por dia a partir das 6h (<?= h($fusoLoja) ?>), relendo sempre os últimos 3 dias e hoje. Último dia processado: <?= $insightsDia ? h($dataLocal($insightsDia)) : 'nunca' ?>.</li>
+          <li>Insights diários: a partir das 6h (<?= h($fusoLoja) ?>), relendo os últimos 3 dias e hoje; se uma falha durou mais, volta até 3 dias antes do último dia lido (no máximo <?= (int) MetaSync::JANELA_MAX_DIAS ?> dias), em lotes de <?= (int) MetaSync::LOTE_DIAS ?> dias. Último dia processado: <?= $insightsDia ? h($dataLocal($insightsDia)) : 'nunca' ?><?= $insightsOkAte ? '; dados lidos até ' . h($dataLocal($insightsOkAte)) : '' ?>.</li>
+          <li>Ontem e hoje são relidos às <?= h(implode('h, ', MetaSync::HORAS_RELEITURA)) ?>h<?= $releitura ? ' (última releitura: ' . h($dataLocal(substr($releitura, 0, 10)) . ', ' . substr($releitura, 11) . 'h') . ')' : '' ?>.</li>
           <li>Leads com anúncio recebem conjunto e campanha a cada execução do cron (5 min).</li>
-          <li>Falhou? Nova tentativa em 30 min; limite de uso da Meta pausa as leituras pelo tempo indicado pela Meta (mínimo 15 min).</li>
+          <li>Cada execução automática tem até <?= (int) MetaSync::PRAZO_CRON ?> s e o botão até <?= (int) MetaSync::PRAZO_BOTAO ?> s; o que não couber segue na próxima. A Meta roda separada do WhatsApp: as mensagens nunca esperam por ela.</li>
+          <li>Falhou? Nova tentativa em 30 min; limite de uso da Meta pausa as leituras pelo tempo indicado pela Meta (mínimo 15 min), sem repetir a chamada.</li>
           <li>Cron do servidor: <?= $cronUltimo ? 'última execução ' . h(data_br($cronUltimo)) : '<span class="text-danger">ainda não rodou</span>' ?>.</li>
         </ul>
         <form method="post" action="<?= h(url('/campanhas/sincronizar')) ?>" data-sincronizar>

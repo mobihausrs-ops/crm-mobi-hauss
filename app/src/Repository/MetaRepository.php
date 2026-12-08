@@ -10,6 +10,7 @@ final class MetaRepository
         'ativos' => 'Ativos',
         'pausados' => 'Pausados',
         'arquivados' => 'Arquivados ou excluídos',
+        'sem_dados' => 'Sem dados da Meta ou fora da sincronização',
         'com_gasto' => 'Com investimento no período',
     ];
 
@@ -120,7 +121,8 @@ final class MetaRepository
         return match ($filtro) {
             'ativos' => $c['grupo'] === 'ativo',
             'pausados' => $c['grupo'] === 'pausado',
-            'arquivados' => in_array($c['grupo'], ['arquivado', 'sumido'], true),
+            'arquivados' => $c['grupo'] === 'arquivado',
+            'sem_dados' => $c['grupo'] === 'sumido',
             'com_gasto' => MetaSync::centavos(MetaSync::decimal($c['investimento'])) > 0,
             default => true,
         };
