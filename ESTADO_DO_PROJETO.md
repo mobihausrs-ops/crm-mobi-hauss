@@ -1,6 +1,6 @@
 # ESTADO DO PROJETO — CRM Mobi Hauss
 
-Atualizado ao fim da **Etapa 3 (Tarefas, follow-ups e alertas)**, em 07/12/2026. Este arquivo é o único contexto que a próxima etapa recebe.
+Atualizado ao fim da **Etapa 4 (WhatsApp Cloud API com Coexistência)**, em 07/12/2026, com as correções da revisão e dos testes em 08/12/2026. Este arquivo é o único contexto que a próxima etapa recebe.
 
 ## Stack e regras fixas
 - PHP 8.1+ (testado em 8.3), sem framework e sem Composer; MySQL/MariaDB InnoDB utf8mb4; PDO com prepared statements.
@@ -40,6 +40,7 @@ Atualizado ao fim da **Etapa 3 (Tarefas, follow-ups e alertas)**, em 07/12/2026.
   - `helpers.php`: `h`, `url`, `asset`, `data_br`, `moeda`, `redirecionar`, `post_texto`, `post_int`, `post_bool`, `cookie_seguro`, `cdn_base`, `encerrar_resposta`
 - **Filtro central de acesso (`Acesso`):**
   - `Acesso::escopoLeads('o')`, `escopoConversas('c')` e `escopoTarefas('t')` devolvem `[sqlWhere, params]`.
+  - Conversas (desde 08/12/2026): com oportunidade, o vendedor só vê se for o vendedor da oportunidade (`oportunidades.vendedor_id`); `conversas.atribuida_a` vale só para conversa sem oportunidade. Se o lead mudar de vendedor, o anterior perde leitura e envio na hora.
   - O gestor vê tudo; o vendedor vê só os registros com o próprio ID.
   - `Acesso::podeVerFinanceiro()` libera investimento, custo por venda e ROAS só para o gestor.
   - `Acesso::exigirGestor()` responde 403 em HTML ou em JSON.
@@ -96,8 +97,40 @@ Atualizado ao fim da **Etapa 3 (Tarefas, follow-ups e alertas)**, em 07/12/2026.
   - Prazo do imóvel a 30 dias → "Retomar contato".
   - Oportunidade parada há 5 dias (ou o prazo da etapa) → notificação ao vendedor e aos gestores.
   - Lead sem resposta em 10 min de expediente → alerta (contador, faixa, som, notificação). Aos 30 min de expediente → e-mail aos gestores, um por execução com todos os leads, uma vez por lead, só do que venceu nas últimas 24 h.
-  - **Primeira resposta (até a Etapa 4):** anotação registrada na ficha ou mudança de etapa. A observação digitada ao criar o lead não conta.
+  - **Primeira resposta:** sem conversa no WhatsApp, anotação registrada na ficha ou mudança de etapa (a observação digitada ao criar o lead não conta). Com conversa (Etapa 4), só conta a resposta na conversa, pelo CRM ou pelo celular.
   - Resumo diário por e-mail aos gestores às 7h30 (configurável), entre o horário e 2 h depois; se o envio falhar, o próximo cron tenta de novo.
+
+### Criado na Etapa 4 (WhatsApp Cloud API com Coexistência)
+- **Core:** `Expediente::minutosEntre($inicioUtc, $fimUtc)` (minutos dentro do horário comercial); helper `texto_normalizado()` (minúsculas, sem acento e pontuação, usado na frase inicial do anúncio).
+- **Service:**
+  - WhatsappConfig: leitura das configurações (IDs no banco; token, app secret e `graph_base` só em `app/config.php`).
+  - GraphApi: cliente cURL da Graph API (versão no banco, padrão v27.0), `chamar`, `chamarUrl` (paginação, mesma origem), `baixar` e `destinoMidia` (o token só vai por https para hosts da Meta: sufixos fbsbx.com, whatsapp.net, facebook.com e fbcdn.net, porta 443, com IP público conferido e fixado no curl; recusa IP privado, loopback, IP literal e credencial na URL; exceção: a mesma origem do `graph_base` configurado, usada pelo simulador local), `traduzir` (erros 131047, 131026, 131051, 130429, 131056, 131049, 131052, 131053, 132001, 190, 4, 80007 em português).
+  - WhatsappWebhook: verificação do GET, assinatura `X-Hub-Signature-256` (HMAC sha256 com `hash_equals`), limite de 3 MB, JSON com mais de 64 níveis recusado com 400 já no recebimento, fila em `webhook_log` (processado 0/1/2, até 5 tentativas, trava por `processando_desde`), `reprocessarErros()` (botão do gestor), `registrarRecusa()` (POST sem assinatura ou com assinatura errada: no máximo 1 linha de log por IP por minuto, mais 1 linha de resumo por minuto, contador em `storage/cache/webhook_recusas.json`), limpeza dos processados com mais de 30 dias.
+  - WhatsappProcessador: mensagens do cliente, ecos do celular (`smb_message_echoes`), histórico (`history`), `smb_app_state_sync`, `account_update` e status. Cria/acha contato (número, variante do 9º dígito, BSUID), conversa (uma por número) e oportunidade (funil sugerido, 1ª etapa, vendedor vazio, origem "Meta Ads (WhatsApp)" com fallback "Outro"); atribuição por referral (`ctwa_clid`, anúncio) ou pela frase inicial; janela de 24 h, entrada gratuita (FEP), "sem resposta", primeira resposta, follow-ups e mensagens fora do horário. Tudo sob trava e transação; idempotente pelo `wamid` único. **Desde 08/12/2026:** cada mensagem, status, eco, thread do histórico e contato do state sync é processado isolado (um erro não impede os outros; a falha vai para `webhook_log.erro` só com a posição e o tipo do item, sem wamid nem número; a nova tentativa pula o que já entrou); automações e mídia rodam sempre no fim (finally), com no máximo 1 download de mídia por processamento (o resto fica com o cron); `wa_id` só é aceito com 8 a 15 dígitos e o BSUID só com letras, números, ponto, hífen e sublinhado (item inválido é ignorado e registrado); travas sempre na mesma ordem: BSUID primeiro (quando há `user_id`) e número depois; referral sem `source_id` e sem `ctwa_clid` é tratado como ausente.
+  - WhatsappMidia: download e conferência com finfo (imagem 5 MB, áudio/vídeo 16 MB, documento 100 MB, figurinha 500 KB), arquivos em `app/storage/midia/AAAA/MM/{hash}.{ext}`, upload para `/media`, entrega autenticada com `Content-Security-Policy: sandbox`, `nosniff` e Range; cron de novas tentativas, expiração (7 dias), retenção de perdidos/não qualificados (padrão 180 dias) e aviso de espaço aos gestores.
+  - WhatsappEnvio: texto, mídia e template; janela fechada bloqueia texto livre; regra de custo com confirmação; cache de 1 h dos templates aprovados; `usoCotaMes()` em duas contagens por índice (`idx_msg_cota` e `idx_msg_pricing`) com cache de 60 s em `storage/cache/whatsapp_cota.json` (apagado a cada envio pelo CRM); `respostaAbreEntradaGratuita()`; `expirarEnviando()` (cron).
+  - WhatsappMidia: o nome do arquivo baixado e servido usa a extensão do tipo real detectado ("fatura.exe" que é texto vira "fatura.txt").
+- **Repository:** ConversaRepository (lista com filtros todas/sem resposta/minhas/encerradas, busca, mensagens paginadas, novidades desde o cursor; tudo com `Acesso::escopoConversas`).
+- **Controller:** ConversasController (caixa de entrada, envio, templates, mídia, encerrar/reabrir, "Não é lead"/desfazer, polling com cursor de 5 s de margem); WhatsappConfigController (aba WhatsApp das Configurações, só gestor); `OportunidadesController::corrigirAtribuicao`.
+- **Telas:**
+  - Caixa de entrada `/conversas`: lista + conversa + painel do lead (3 colunas no computador; no celular, lista e conversa em telas separadas e painel sobreposto). Bolhas com status (enviando, enviada, entregue, lida, reproduzida, falhou), mídia, separadores por dia, mensagens editadas/apagadas, "Celular" quando a resposta saiu do app, contador da janela, selo de entrada gratuita e de custo, respostas rápidas com "/", emojis, anexos, templates (só quando ligados).
+  - Configurações > WhatsApp: IDs, versão da API, verify token (gerar), teste de conexão, envio de teste, situação da fila (com o último erro e o botão **Reprocessar erros**, que devolve à fila os avisos que esgotaram as 5 tentativas; o que já entrou não duplica), regra do histórico e quantas conversas foram ignoradas, templates ligados/desligados, cota grátis mensal, retenção de mídia, alerta de espaço, respostas rápidas.
+  - Ficha: aba "Conversa" com as últimas 8 mensagens e link para a conversa; oportunidade antiga (ex.: perdida) cuja conversa hoje está ligada a outra oportunidade do contato mostra "Ver conversa do contato" (só se o usuário enxerga a conversa); botão "Abrir conversa" (no lugar de "Abrir no WhatsApp" quando existe conversa) na ficha, no contato e na tarefa; "Corrigir atribuição" (só gestor) na seção Origem do anúncio.
+- **Regras implementadas:**
+  - **Janela de 24 h:** aberta pela última mensagem do cliente (`janela_expira_em`). Ecos do celular, reações e mensagens de histórico não abrem nem renovam a janela. Fora da janela o CRM bloqueia texto livre (tela e servidor) e mostra "Janela fechada: responda pelo celular" ou template, se ligado.
+  - **Entrada gratuita (FEP, 7 dias pela regra atual da Meta; o documento antigo dizia 72 h; guardada em `janela_entrada_expira_em`):** aberta quando a empresa responde pelo CRM em até 24 h depois de um clique em anúncio (`referral_em`), ou pelo `conversation.expiration_timestamp` dos status, quando vier.
+  - **Custo:** uma mensagem é tratada como cobrada quando não há entrada gratuita ativa, NÃO é a resposta pelo CRM em até 24 h do clique no anúncio (`referral_em` + 24 h: essa resposta é grátis e abre a janela de 7 dias; vale também para a faixa "Próxima resposta") E a cota mensal de mensagens de serviço já foi usada (padrão 1000, mês do calendário local; conta as mensagens de serviço do CRM no mês e as marcadas `pricing.type = regular` pelos status; não conta as marcadas `free_entry_point`). Template conta sempre como cobrado. Antes de enviar algo cobrado, o servidor devolve `{confirmar: true, aviso}` e a tela mostra "Esta mensagem será cobrada pela Meta. Prefira responder pelo celular." com "Enviar mesmo assim" ou "Cancelar". É uma estimativa: quem cobra é a Meta. Regra de custo e encerrar com alerta mantido confirmadas pela usuária em 08/12/2026.
+  - **Sem resposta:** `conversas.aguardando_desde` guarda a mensagem do cliente mais antiga sem resposta; qualquer resposta (CRM ou celular) zera. **Regra F (08/12/2026):** encerrar a conversa NÃO zera: o alerta "Lead sem atendimento", o selo do Kanban e o filtro "Sem resposta" continuam até alguém responder; a tela pede confirmação ao encerrar com cliente esperando. O alerta de 10/30 min e o selo do Kanban usam esse campo (uma chave de alerta por mensagem). Leads sem conversa seguem a regra da Etapa 3.
+  - **Primeira resposta:** `primeira_resposta_em`, `primeira_resposta_origem` (crm/celular/anotacao/etapa), `primeira_resposta_usuario_id` e `primeira_resposta_min` (minutos de expediente). Follow-up conta quando a empresa manda de novo depois de 1 h sem resposta do cliente.
+  - **Status:** nunca regridem (lida não volta para entregue); "falhou" só vale se a mensagem não passou de enviada; histórico em `mensagem_status` (único por wamid + status).
+  - **Atribuição manual:** gestor informa o ID do anúncio (conjunto e campanha vêm do cadastro, se existir) ou só a campanha; grava `atribuicao_tipo = manual` e auditoria.
+  - **LGPD:** `ContatoService::excluirLgpd` apaga também os arquivos de mídia, `mensagem_status` e as linhas do `webhook_log` com o número (e variantes) ou o BSUID.
+  - **Logs:** nunca gravam telefone nem conteúdo de mensagem (Log mascara dígitos).
+  - **Mensagem presa em "enviando"** (queda no meio do envio): o cron marca como "falhou" depois de 10 min, com "Envio não confirmado pela Meta (tempo esgotado). Confira no celular antes de enviar de novo."
+  - **Troca de vendedor:** `OportunidadeRepository::atualizar` com `vendedor_id` chama `aoTrocarVendedor`, que copia o novo vendedor (ou vazio) para `conversas.atribuida_a` e grava a auditoria `conversa_reatribuida`. Ainda não existe tela de distribuição; a futura deve passar por esse método.
+  - **Regra A (histórico da Coexistência, confirmada pela usuária em 08/12/2026):** só importa threads de números que já são contatos do CRM; os outros são ignorados, contados em `configuracoes.whatsapp_historico_ignoradas` e no log. Para importar todos: gravar `0` em `configuracoes.whatsapp_historico_so_contatos` (sem mudar código).
+  - **Regra B (eco e "Não é lead", confirmada em 08/12/2026; o número é só do comercial, então "Não é lead" é para exceções):** mensagem da loja pelo celular para número novo cria só contato e conversa, marcada `iniciada_pela_loja` (selo "Iniciada pela loja"), sem oportunidade. A 1ª mensagem do cliente nessa conversa cria oportunidade normalmente, a não ser que a conversa esteja marcada "Não é lead" (`nao_lead_em`/`nao_lead_por`). O botão "Não é lead" fica no menu da conversa (gestor e dono da conversa, que são os únicos que a enxergam), com confirmação, "Desfazer" e auditoria (`conversa_nao_lead`, `conversa_nao_lead_desfeito`); a oportunidade que já existir não muda. Para mudar a regra: `WhatsappProcessador::localizar`.
+  - **Regra G:** ficha de oportunidade antiga com conversa do contato ligada a outra oportunidade mostra "Ver conversa do contato".
 
 ## Rotas
 - **Públicas:** GET/POST `/login`, GET/POST `/esqueci-senha`, GET/POST `/redefinir-senha?token=`.
@@ -105,7 +138,7 @@ Atualizado ao fim da **Etapa 3 (Tarefas, follow-ups e alertas)**, em 07/12/2026.
   - POST `/sair`
   - GET `/`: Início, com cartões zerados
   - GET/POST `/conta/senha`
-  - **"Em breve":** `/conversas`, `/painel/trafego`, `/painel/atendimento`
+  - **"Em breve":** `/painel/trafego`, `/painel/atendimento`
   - **Etapa 2:**
     - GET `/contatos`, `/contatos/novo`, `/contatos/{id}`, `/contatos/buscar?q=` (JSON); POST `/contatos/salvar`
     - POST `/contatos/mesclar` e `/contatos/{id}/excluir-lgpd` (só gestor; LGPD exige digitar EXCLUIR)
@@ -121,8 +154,16 @@ Atualizado ao fim da **Etapa 3 (Tarefas, follow-ups e alertas)**, em 07/12/2026.
     - GET JSON `/alertas` (contadores, `ultimo_alerta_em`, últimas 10 notificações); POST JSON `/notificacoes/lidas` `{ids: [...]}`
     - GET JSON `/oportunidades/buscar?q=` (ligar tarefa a uma oportunidade)
     - Polling envia o cabeçalho `X-Polling: 1`, que não renova a sessão (a aba esquecida expira nas 8 h)
+  - **Etapa 4:**
+    - GET `/conversas?c=ID` (caixa de entrada), GET JSON `/conversas/lista?filtro=&q=&offset=`, `/conversas/{id}` (cabeçalho, painel e mensagens), `/conversas/{id}/mensagens?antes=` (mais antigas), `/conversas/templates`
+    - GET `/conversas/midia/{id}` (`?baixar=1` para download)
+    - POST `/conversas/{id}/enviar` (multipart: texto, arquivo, `confirmar`), POST JSON `/conversas/{id}/template` `{nome, idioma, valores, confirmar}`, POST `/conversas/{id}/encerrar` e `/reabrir`, POST `/conversas/{id}/nao-lead` e `/e-lead` (desfazer)
+    - GET JSON `/api/novidades?desde=&conversa=&alertas=1` (polling único da aba: 5 s com conversa aberta, 15 s sem, só com a aba visível; 204 quando não há nada; traz os alertas do cabeçalho a cada 30 s e desliga o polling de 30 s do layout nessa página)
+    - POST `/oportunidades/{id}/atribuicao` (só gestor)
+    - **Webhook (fora do Roteador, sem login e sem CSRF; protegido pela assinatura):** GET/POST `/webhooks/whatsapp.php`. URL a cadastrar no app da Meta: `https://crm.mobihauss.com.br/webhooks/whatsapp.php`. Sem assinatura válida: 403; corpo acima de 3 MB: 413.
 - **Só gestor:**
-  - GET `/configuracoes?aba=funis|listas|horario|empresa|automacoes`
+  - GET `/configuracoes?aba=funis|listas|horario|empresa|automacoes|whatsapp`
+  - POST `/configuracoes/whatsapp/salvar`, `/verify-token`, `/status`, `/testar-envio`, `/reprocessar` (Reprocessar erros), `/respostas/salvar`, `/respostas/{id}/apagar`
   - POST `/configuracoes/automacoes/salvar`
   - POST `/configuracoes/funis/salvar` e `/configuracoes/etapas/salvar`
   - POST JSON `/configuracoes/etapas/ordenar` e `/configuracoes/listas/ordenar`
@@ -203,14 +244,29 @@ Todas as tabelas de negócio têm `criado_em` e `atualizado_em`. A exclusão de 
 - `002_followup_anotacoes.sql`: `anotacoes.proximo_followup_em`.
 - `003_tarefas_notificacoes.sql`: `tarefas` ganhou descricao, cancelada_em, automacao, chave_automacao (única), anotacao_id, criado_por; `etapas.dias_parada`; tabela `notificacoes`; configuração `automacoes` (JSON).
 - `004_primeira_resposta_existentes.sql`: preenche `primeira_resposta_em` das oportunidades que já existiam (primeira anotação depois da criação, primeira mudança de etapa ou estar além da 1ª etapa). Sem isso, ligar a Etapa 3 mostraria todos os leads antigos como sem atendimento.
+- `005_whatsapp.sql` (Etapa 4):
+  - `contatos.wa_user_id` (BSUID).
+  - `conversas`: `wa_id` pode ser nulo; novos `wa_user_id`, `aguardando_desde`, `referral_em`, `janela_entrada_expira_em`, `ultima_saida_em`, `followups_sem_resposta`, `previa`.
+  - `mensagens`: origem `cliente`; status `enviando` e `reproduzida`; `contexto_wamid`, `erro_codigo`, `pricing_tipo`, `midia_status` (pendente/baixada/falhou/expirada/apagada), `midia_tamanho`, `midia_nome`, `midia_sha256`, `midia_tentativas`, `historico`, `editada_em`, `apagada_em`.
+  - Tabela `mensagem_status` (único wamid + status; limpeza após 90 dias). Tabela `respostas_rapidas` (atalho único).
+  - `referrals`: `image_url`, `video_url`, `thumbnail_url`, `welcome_message`.
+  - `webhook_log`: `tentativas`, `processando_desde`, `processado_em`.
+  - `oportunidades`: `primeira_resposta_origem`, `primeira_resposta_usuario_id`, `primeira_resposta_min`, `msgs_fora_horario`, `followups_sem_resposta`.
+  - Configurações: `whatsapp_phone_number_id`, `whatsapp_waba_id`, `whatsapp_app_id`, `whatsapp_graph_versao` (v27.0), `whatsapp_verify_token`, `whatsapp_templates_ativos` (0), `whatsapp_cota_servico_mensal` (1000), `whatsapp_retencao_midia_dias` (180), `whatsapp_alerta_espaco_mb` (2048).
+- `006_whatsapp_ajustes.sql` (correções da Etapa 4, 08/12/2026):
+  - `conversas.iniciada_pela_loja` (0/1), `conversas.nao_lead_em` e `conversas.nao_lead_por` (FK usuários, SET NULL).
+  - Índice `mensagens.idx_msg_status_criado` (status, criado_em) para o cron de "enviando".
+  - Configurações `whatsapp_historico_so_contatos` (1) e `whatsapp_historico_ignoradas` (0).
 
 ## Crons
 - `app/cron/migrate.php`: aplica migrations pendentes. Uso pela linha de comando: `php .../app/cron/migrate.php`. Não precisa ficar agendado.
 - `app/cron/run.php` (Etapa 3): **agendar no hPanel a cada 5 minutos**: `*/5 * * * * /usr/bin/php /home/USUARIO/domains/DOMINIO/app/cron/run.php` (conferir o caminho do PHP 8.3 no hPanel). Só roda pela linha de comando (403 pela web), tem trava contra duas execuções ao mesmo tempo e grava `cron_ultima_execucao`, mostrada em Configurações > Automações.
+- Na Etapa 4 o mesmo `run.php` também processa o `webhook_log` pendente (quando o servidor não tem `litespeed_finish_request`/`fastcgi_finish_request`, ou quando o processamento falhou), baixa mídias pendentes, expira e aplica a retenção de mídia, avisa o espaço usado e limpa `webhook_log` (processados > 30 dias) e `mensagem_status` (> 90 dias). Cada parte tem try/catch próprio. Desde 08/12/2026 também marca como "falhou" as mensagens presas em "enviando" há mais de 10 min; e é o cron que baixa as mídias além da primeira de cada aviso.
 
 ## Configurações necessárias (`app/config.php`)
 - `app.url`, `app.chave` (gerada), `app.cdn`, `app.debug` (false em produção).
 - `db.*`: host, porta, nome, usuario, senha.
+- `whatsapp.*` (Etapa 4): `token` (token de sistema permanente), `app_secret` (assina o webhook), `graph_base` (`https://graph.facebook.com`). Vêm vazios no exemplo e no instalador; a usuária digita no `app/config.php` pelo Gerenciador de arquivos. Os IDs (phone number, WABA, app) e o verify token ficam em Configurações > WhatsApp.
 - `email.*`: modo smtp, smtp.hostinger.com, porta 465. Conta definida pela usuária: **financeiro@mobihauss.com.br** (smtp_usuario e remetente). A senha (smtp_senha) a usuária digita direto no `app/config.php` pelo Gerenciador de arquivos do hPanel; sem ela a recuperação de senha não envia e-mail.
 
 ## Instalação
@@ -245,7 +301,42 @@ A interface foi conferida em 390x844, 1366x768 e 1366x625: sem rolagem lateral, 
 - Regressão das correções: 24 de 24 verificações passaram, mais a limpeza do lembrete de proposta substituída e a janela do resumo diário (script e prints em `crm-etapa3/testes/regressao/`).
 - Não testado aqui: som ouvido de verdade (conferido contando chamadas ao áudio), SMTP real, Safari, cron do hPanel.
 
+## Testes da Etapa 4 (cópia local, Graph API simulada em 127.0.0.1:8099)
+- Webhook (47 verificações): GET de verificação certo e errado; assinatura ausente/errada → 403; corpo > 3 MB → 413; payload repetido não duplica; número novo cria contato + oportunidade; variante sem o 9º dígito acha o mesmo contato; referral grava anúncio e `ctwa_clid` e vira toque em oportunidade existente; plano B pela frase inicial; eco do celular aparece e zera o "sem resposta" sem abrir janela; status entregue/lida sem regredir e com pricing; mídia de entrada (imagem, áudio, documento) baixada e mime falso recusado; todos os tipos de mensagem; edição e revogação; histórico fora de ordem; state sync; corrida de duas mensagens ao mesmo tempo (um contato, uma oportunidade); linha inválida vai a processado=2 depois de 5 tentativas sem travar a fila.
+- Caixa de entrada (44 verificações): envio de texto e de imagem com legenda (upload para /media), mídia servida com sandbox, aviso de custo (cancelar não envia e preserva o texto; confirmar envia), janela fechada bloqueando na tela e no servidor, templates ocultos quando desligados e enviados quando ligados, polling trazendo mensagem nova e 204 sem novidade, ficha com aba Conversa, escopo do vendedor (404 em conversa, mensagens, envio e encerrar de outro; lista sem conversas de outro; 403 na aba WhatsApp).
+- Ficha (13 verificações): correção de atribuição (anúncio → conjunto e campanha, auditoria, ID inválido 422, sem CSRF recusado, vendedor 403 e sem formulário), "Abrir conversa" na ficha, no contato e na tarefa.
+- Layout em 390x844 e 1366x768: sem rolagem lateral, alvos de 44 px, campos de 16 px, console sem erros e sem bloqueio de CSP. Prints em `crm-etapa4/testes/`.
+- Não testado aqui: Meta real (ver "Depende de teste com a Meta" nas pendências), LiteSpeed (`litespeed_finish_request`), Safari.
+
+## Correções da revisão (02) e dos testes (08) da Etapa 4 (08/12/2026, cópia local)
+- Provas originais repetidas e passando: ex-vendedor sem leitura e sem envio depois da troca de vendedor (`/tmp/rev4/t19.js`: 404 na conversa, no envio e na ficha); payload com mensagem inválida não trava a boa (`t15.js`); encerrar não tira o lead do alerta (`t10.js`/`t9.js`); corrida com BSUID com 1 contato, 1 conversa e 1 oportunidade em 3 rodadas (`t5.js`); "fatura.exe" que é texto vira "fatura.txt" (`t14.js`).
+- Provas novas em `/tmp/pw/e4f/`: `f2_isolamento.js` (14/14: item com erro forçado no banco, itens bons gravados na 1ª tentativa, processado=2 depois de 5, Reprocessar erros com CSRF, 403 para vendedor, sem duplicar), `f5_hosts_midia.php` (21/21: hosts da Meta, IP privado e loopback, sufixo falso, porta, graph_base local, extensão real), `f7_f8_webhook.js` (9/9: profundidade 64 → 400, 50 recusas = 1 linha + resumo), `f_regras.js` (43/43: troca de vendedor, regras A, B e G, referral vazio, custo do lead de anúncio, cota com índice e cache, "enviando" de 10 min, cursor de 5 s, 1 download por processamento), `f_ui.js` (47/47 em 390x844, 1366x768 e 1366x625: lista dentro da largura, hora e não lidas visíveis, axe sem violações, placeholder cabendo, faixa vermelha, ícone de pessoa, "Não é lead", confirmação ao encerrar).
+- Regressão: `b_webhook.js` 43/47 com a regra A ligada (as 4 diferenças são o histórico de número que não é contato, agora ignorado de propósito) e 47/47 com `whatsapp_historico_so_contatos = 0`; `c_caixa.js` 44/44; `d_ficha.js` 13/13; `smoke.js` sem erros de console (só os interruptores de 20 px já aceitos); `u6_layout_a11y.js` (axe) sem violações nas três larguras.
+
 ## Pendências
+- **Etapa 4: depende de teste com a Meta real (número de teste ou o número da loja em Coexistência):**
+  - Assinatura com o app secret real e o GET de verificação pelo painel da Meta.
+  - Formato real de `smb_message_echoes`, `history`, `smb_app_state_sync` e da edição/revogação de mensagem (tratados de forma defensiva; o formato da edição e o `sha256` da mídia estão marcados como não confirmados no código).
+  - BSUID (`user_id`) sem número: contato criado só com BSUID usa uma trava própria, separada da trava por número.
+  - `pricing` e `conversation.expiration_timestamp` nos status (alimentam o custo e a entrada gratuita).
+  - Envio de mídia e de template com o token real; lista de templates aprovados da WABA.
+  - Mídia de 100 MB e tempo de download no LiteSpeed da Hostinger.
+- **Etapa 4: decisões tomadas que a usuária pode querer mudar:**
+  - **Quem distribui os leads novos do WhatsApp (v1: só o gestor, fica assim por enquanto; decidir quando houver vendedores).** Hoje a oportunidade criada pelo WhatsApp entra sem vendedor (só o gestor vê a conversa até atribuir). Opções: o gestor distribui à mão (atual), rodízio automático entre vendedores ativos, ou fila "pega quem responder primeiro". A atribuição deve passar por `OportunidadeRepository::atualizar` (mantém a conversa coerente e auditada).
+  - Regras A e B (histórico só de contatos; eco não cria oportunidade e botão "Não é lead"): aplicadas pela recomendação, aguardando a confirmação da usuária (ver Regras implementadas).
+  - Regra F (encerrar não apaga o alerta) e G (link "Ver conversa do contato"): aplicadas.
+  - Contato que só aparece por eco do celular ou por histórico não ganha oportunidade (a 1ª mensagem do cliente cria, salvo "Não é lead").
+  - Cliente que volta depois de uma venda ganha (`ganho`) recebe oportunidade nova.
+  - A entrada gratuita só é aberta por resposta pelo CRM (a resposta pelo celular não é conhecida a tempo).
+  - Reação do cliente não abre a janela de 24 h (escolha conservadora).
+  - A cota mensal grátis usa o mês do calendário no fuso da loja.
+  - O webhook não usa `OportunidadeService::criar` (que pede dados do formulário): o processador cria a oportunidade direto, dentro da mesma trava por número.
+- **Etapa 4: para a publicação (skill 11):**
+  - Preencher `whatsapp.token` e `whatsapp.app_secret` no `app/config.php` do servidor (a usuária digita) e os IDs em Configurações > WhatsApp; cadastrar a URL do webhook e o verify token no app da Meta e assinar os campos `messages`, `smb_message_echoes`, `history`, `smb_app_state_sync` e `account_update`.
+  - Rodar as migrations 005 e 006 (`app/cron/migrate.php`).
+  - Conferir que `app/storage/cache/` existe e é gravável (contador de recusas do webhook e cache da cota).
+  - `upload_max_filesize` e `post_max_size` de pelo menos 100M se quiser enviar documentos grandes pelo CRM (a tela mostra o limite real).
+  - Confirmar que `app/storage/midia/` fica fora da pasta pública e tem espaço; acompanhar o aviso de espaço.
 - **Usuária:**
   - Digitar a senha do e-mail financeiro@mobihauss.com.br em `app/config.php` (campo smtp_senha) e conferir smtp_usuario e remetente com esse e-mail.
   - Confirmar o horário comercial e as probabilidades das etapas em Configurações.
@@ -261,16 +352,21 @@ A interface foi conferida em 390x844, 1366x768 e 1366x625: sem rolagem lateral, 
   - Tab "morto" no modal, que é o comportamento padrão do Bootstrap.
   - `ConfiguracoesController` com cerca de 350 linhas: separar quando crescer.
 - **Para as próximas etapas (vindo da Etapa 3):**
-  - Etapa 4: trocar o critério de "sem atendimento" para "última mensagem do cliente sem resposta" (`conversas.ultima_msg_de`, `ultima_msg_em`), com uma chave de alerta por mensagem; isso cobre "mensagem nova de cliente já existente". Preencher `primeira_resposta_em` na primeira resposta pelo WhatsApp.
+  - (Feito na Etapa 4) Critério de "sem atendimento" pela última mensagem do cliente sem resposta (`conversas.aguardando_desde`) e primeira resposta pelo WhatsApp.
   - Oportunidade reaberta depois de perdida não recria os follow-ups do orçamento já cancelados (a atendente cria à mão).
   - Religar a regra de orçamento cria as tarefas dos orçamentos enviados nos 2 dias anteriores.
   - O indicador de tarefas do cartão do Kanban se atualiza ao recarregar ou quando a oportunidade muda (não a cada tarefa concluída em outra aba).
   - O e-mail diário conta como atrasadas as tarefas de antes de hoje; a tela conta até agora.
 - **Para as próximas etapas (vindo da Etapa 2):**
-  - Etapa 4: o webhook deve criar contato e oportunidade por `OportunidadeService::criar` (já tem a trava por número); preencher `primeira_mensagem_em`/`primeira_resposta_em`; a exclusão LGPD deve apagar também os arquivos de mídia das mensagens e o `webhook_log` do número.
+  - (Feito na Etapa 4) Webhook cria contato e oportunidade sob a trava por número; preenche `primeira_mensagem_em`/`primeira_resposta_em`; a exclusão LGPD apaga mídia e `webhook_log` do número.
   - Etapa 6: usar `Eventos::aoMudarEtapa` (chamado fora da transação); prever evento quando o valor da venda muda por ambientes (`recalcularVenda`); a LGPD deve tratar `eventos_conversao.payload_json`.
   - O polling não percebe troca de nome do contato nem exclusão LGPD até recarregar a página.
   - "Outro" nos motivos e a sugestão de funil (Cama → Série) dependem do texto da lista; se o gestor renomear, a regra muda. Avaliar um marcador na tabela `listas` numa migration futura.
   - Mesclar mantém cada oportunidade com a própria origem de anúncio (não existe origem no contato) e pode deixar o contato com duas oportunidades abertas.
   - Busca por nome/telefone vai na URL e aparece no log de acesso do servidor (padrão de busca por GET).
 - **Publicação (skill 11):** conferir no hPanel `upload_max_filesize` e `post_max_size` de pelo menos 12M (PDF das propostas até 10 MB); hoje a mensagem mostra o limite real.
+
+### Regressão final da Etapa 4 (08/12/2026, cópia local)
+- Regressão independente (skill 08): 10 de 10 itens aprovados (ex-vendedor sem acesso, lote com item ruim, encerrar mantém alerta, BSUID simultâneo, mídia, custo, regras A/B/G, testes mínimos, telas em 390x844/1366x768/1366x625 com axe sem violações, smoke das etapas 1 a 3). Prints `crm-etapa4/testes/r_*.png`.
+- Ajustes depois da regressão: mídia com endereço fora da Meta vira falha definitiva na 1ª tentativa; conversa que deixou de ser da pessoa sai da lista ao ser clicada ou quando o polling avisa.
+- Melhoria aceita: em 390 px o título da página no topo fica cortado (o menu mostra a página ativa).

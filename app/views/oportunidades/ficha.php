@@ -19,7 +19,13 @@ $suf = 'f' . $id; // sufixo para IDs únicos na página
       <div class="h5 mb-0"><?= h($contato['nome']) ?></div>
       <div class="small text-body-secondary"><?= h(Telefone::formatar($contato['whatsapp'])) ?> · <?= h($op['funil_nome']) ?> · criado em <?= h(data_br($op['criado_em'], 'd/m/Y')) ?></div>
     </div>
+    <?php if (!empty($conversa)): ?>
+    <a class="btn btn-success" href="<?= h(url('/conversas?c=' . (int) $conversa['id'])) ?>"><i class="bi bi-chat-dots" aria-hidden="true"></i> Abrir conversa</a>
+    <?php elseif (!empty($conversaContato)): ?>
+    <a class="btn btn-outline-success" href="<?= h(url('/conversas?c=' . (int) $conversaContato)) ?>"><i class="bi bi-chat-dots" aria-hidden="true"></i> Ver conversa do contato</a>
+    <?php else: ?>
     <a class="btn btn-success" href="<?= h(Telefone::linkWhatsapp($contato['whatsapp'])) ?>" target="_blank" rel="noopener"><i class="bi bi-whatsapp" aria-hidden="true"></i> Abrir no WhatsApp</a>
+    <?php endif; ?>
   </div>
 
   <div class="d-flex flex-wrap align-items-end gap-2 mb-3">
@@ -219,14 +225,37 @@ $suf = 'f' . $id; // sufixo para IDs únicos na página
       <section aria-labelledby="orig<?= $suf ?>">
         <h3 class="h6" id="orig<?= $suf ?>">Origem do anúncio</h3>
         <?php if ($origemAnuncio || $op['ctwa_clid']): ?>
-        <dl class="row small mb-0">
+        <dl class="row small mb-2">
           <dt class="col-5">Campanha</dt><dd class="col-7"><?= h($origemAnuncio['campanha'] ?? '') ?: h($op['campanha_id'] ?? '—') ?></dd>
           <dt class="col-5">Conjunto</dt><dd class="col-7"><?= h($origemAnuncio['conjunto'] ?? '') ?: h($op['conjunto_id'] ?? '—') ?></dd>
           <dt class="col-5">Anúncio</dt><dd class="col-7"><?= h($origemAnuncio['anuncio'] ?? '') ?: h($op['anuncio_id'] ?? '—') ?></dd>
-          <dt class="col-5">Atribuição</dt><dd class="col-7"><?= h($op['atribuicao_tipo']) ?></dd>
+          <dt class="col-5">Atribuição</dt><dd class="col-7"><?= h(['ctwa' => 'Automática (clique no anúncio)', 'frase' => 'Pela frase inicial do anúncio', 'manual' => 'Corrigida manualmente', 'nenhuma' => 'Nenhuma'][$op['atribuicao_tipo']] ?? $op['atribuicao_tipo']) ?></dd>
+          <?php if ($op['ctwa_clid']): ?><dt class="col-5">Clique (ctwa_clid)</dt><dd class="col-7 text-break"><?= h(mb_strimwidth((string) $op['ctwa_clid'], 0, 40, '…')) ?></dd><?php endif; ?>
         </dl>
         <?php else: ?>
-        <p class="small text-body-secondary mb-0">Sem anúncio vinculado. A captura automática entra na Etapa 4 (WhatsApp).</p>
+        <p class="small text-body-secondary mb-2">Sem anúncio vinculado. Quando a pessoa chega pelo anúncio de clique para o WhatsApp, o CRM preenche sozinho.</p>
+        <?php endif; ?>
+        <?php if (Acesso::ehGestor()): ?>
+        <details>
+          <summary class="small py-2">Corrigir atribuição</summary>
+          <form method="post" action="<?= h($base . '/atribuicao') ?>" data-ajax class="row g-2 mt-1">
+            <?= Csrf::campo() ?>
+            <div class="col-12 col-sm-6">
+              <label class="form-label small mb-1" for="atAnuncio<?= $suf ?>">ID do anúncio</label>
+              <input class="form-control" id="atAnuncio<?= $suf ?>" name="anuncio_id" inputmode="numeric" pattern="\d{1,32}" maxlength="32" value="<?= h((string) $op['anuncio_id']) ?>">
+            </div>
+            <div class="col-12 col-sm-6">
+              <label class="form-label small mb-1" for="atCampanha<?= $suf ?>">ID da campanha</label>
+              <input class="form-control" id="atCampanha<?= $suf ?>" name="campanha_id" inputmode="numeric" pattern="\d{1,32}" maxlength="32" value="<?= h((string) $op['campanha_id']) ?>">
+            </div>
+            <div class="col-12">
+              <label class="form-label small mb-1" for="atOrigem<?= $suf ?>">Origem</label>
+              <select class="form-select" id="atOrigem<?= $suf ?>" name="origem_id"><?php View::partial('opcoes', ['itens' => $listas['origem'], 'sel' => $op['origem_id'], 'vazio' => null]); ?></select>
+            </div>
+            <div class="col-12 small text-body-secondary">Deixe os dois IDs vazios para remover a atribuição. A alteração fica registrada na auditoria.</div>
+            <div class="col-12"><button class="btn btn-outline-primary" type="submit">Salvar atribuição</button></div>
+          </form>
+        </details>
         <?php endif; ?>
       </section>
     </div>
@@ -286,7 +315,28 @@ $suf = 'f' . $id; // sufixo para IDs únicos na página
       <?php endif; ?>
     </div>
     <div class="tab-pane fade" id="pConversa<?= $suf ?>" role="tabpanel" aria-labelledby="tConversa<?= $suf ?>" tabindex="0">
-      <p class="text-body-secondary">A conversa do WhatsApp entra na Etapa 4. Por enquanto use "Abrir no WhatsApp".</p>
+      <?php if (empty($conversa) && !empty($conversaContato)): ?>
+      <p class="text-body-secondary">A conversa do WhatsApp deste contato está ligada a outra oportunidade (mais recente).</p>
+      <a class="btn btn-outline-primary" href="<?= h(url('/conversas?c=' . (int) $conversaContato)) ?>"><i class="bi bi-chat-dots" aria-hidden="true"></i> Ver conversa do contato</a>
+      <?php elseif (empty($conversa)): ?>
+      <p class="text-body-secondary">Ainda não há conversa do WhatsApp ligada a esta oportunidade. Quando o cliente mandar mensagem para o número da empresa, ela aparece aqui e na Caixa de entrada.</p>
+      <?php else: ?>
+      <?php if (!$ultimasMsgs): ?><p class="text-body-secondary">Nenhuma mensagem ainda.</p><?php endif; ?>
+      <ol class="list-unstyled ficha-conversa mb-3">
+        <?php foreach ($ultimasMsgs as $m): ?>
+        <li class="ficha-msg <?= $m['direcao'] === 'entrada' ? 'ficha-msg-entrada' : 'ficha-msg-saida' ?>">
+          <div class="small text-body-secondary"><?= $m['direcao'] === 'entrada' ? h($contato['nome']) : h($m['autor'] ?: 'Empresa') ?> · <?= h($m['quando']) ?></div>
+          <div class="texto-anotacao"><?php
+            if ($m['apagada']) { echo '<em>Mensagem apagada</em>'; }
+            elseif ($m['texto'] !== null && $m['texto'] !== '') { echo nl2br(h(mb_strimwidth((string) $m['texto'], 0, 400, '…'))); }
+            elseif ($m['midia']) { echo '<em>' . h(['image' => 'Imagem', 'audio' => 'Áudio', 'video' => 'Vídeo', 'document' => 'Documento', 'sticker' => 'Figurinha'][$m['midia']['categoria']] ?? 'Arquivo') . ($m['midia']['nome'] !== '' ? ': ' . h($m['midia']['nome']) : '') . '</em>'; }
+            else { echo '<em>' . h($m['tipo']) . '</em>'; }
+          ?></div>
+        </li>
+        <?php endforeach; ?>
+      </ol>
+      <a class="btn btn-primary" href="<?= h(url('/conversas?c=' . (int) $conversa['id'])) ?>"><i class="bi bi-chat-dots" aria-hidden="true"></i> Abrir a conversa completa</a>
+      <?php endif; ?>
     </div>
   </div>
 </div>

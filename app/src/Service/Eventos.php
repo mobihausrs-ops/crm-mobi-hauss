@@ -13,10 +13,13 @@ final class Eventos
     public static function aoMudarEtapa(array $oportunidade, ?array $de, array $para): void
     {
         // Mover o lead de etapa é sinal de que alguém já o atendeu: conta como primeira resposta
-        // (antes da Etapa 4, que passa a usar a resposta no WhatsApp). Na criação ($de = null) não conta.
+        // (só para leads sem conversa no WhatsApp). Na criação ($de = null) não conta.
+        // Desde a Etapa 4, quem tem conversa no WhatsApp só conta a resposta pela conversa (CRM ou celular).
         if ($de !== null) {
             Db::q(
-                'UPDATE oportunidades SET primeira_resposta_em = COALESCE(primeira_resposta_em, ?) WHERE id = ?',
+                "UPDATE oportunidades o SET o.primeira_resposta_origem = IF(o.primeira_resposta_em IS NULL, 'etapa', o.primeira_resposta_origem),
+                        o.primeira_resposta_em = COALESCE(o.primeira_resposta_em, ?)
+                 WHERE o.id = ? AND NOT EXISTS (SELECT 1 FROM conversas cv WHERE cv.oportunidade_id = o.id)",
                 [agora_utc(), (int) $oportunidade['id']]
             );
         }

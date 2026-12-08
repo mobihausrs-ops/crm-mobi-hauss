@@ -11,12 +11,15 @@ final class AnotacaoRepository
             [$oportunidadeId, $usuarioId, $tipoId, $texto, $followupUtc, agora_utc(), agora_utc()]
         );
         $id = Db::ultimoId();
-        // Antes da Etapa 4 (WhatsApp), uma anotação registrada conta como resposta ao lead.
-        // A observação digitada na criação do lead não é resposta: $contaComoResposta = false.
+        // Lead sem conversa no WhatsApp: uma anotação registrada conta como resposta (regra da Etapa 3, decisão da usuária).
+        // Lead com conversa: só a resposta na conversa conta (Etapa 4). A observação da criação nunca conta.
         if ($contaComoResposta) {
+            Db::q('UPDATE oportunidades SET ultimo_contato_em = ? WHERE id = ?', [agora_utc(), $oportunidadeId]);
             Db::q(
-                'UPDATE oportunidades SET ultimo_contato_em = ?, primeira_resposta_em = COALESCE(primeira_resposta_em, ?) WHERE id = ?',
-                [agora_utc(), agora_utc(), $oportunidadeId]
+                "UPDATE oportunidades o SET o.primeira_resposta_origem = IF(o.primeira_resposta_em IS NULL, 'anotacao', o.primeira_resposta_origem),
+                        o.primeira_resposta_em = COALESCE(o.primeira_resposta_em, ?)
+                 WHERE o.id = ? AND NOT EXISTS (SELECT 1 FROM conversas cv WHERE cv.oportunidade_id = o.id)",
+                [agora_utc(), $oportunidadeId]
             );
         }
         return $id;

@@ -101,11 +101,17 @@ final class TarefasController
     /** GET JSON: contadores do cabeçalho e leads sem atendimento (polling da tela). */
     public static function alertas(): void
     {
+        Resposta::json(self::dadosAlertas());
+    }
+
+    /** Contadores do cabeçalho e últimas notificações (também vão no polling de /api/novidades da caixa de entrada). */
+    public static function dadosAlertas(): array
+    {
         $ultimas = array_map(static fn($n) => [
             'id' => (int) $n['id'], 'texto' => (string) $n['texto'], 'link' => $n['link'] ? url((string) $n['link']) : '#',
             'lida' => $n['lida_em'] !== null, 'quando' => Tempo::ha($n['criado_em']),
         ], NotificacaoRepository::ultimas((int) Auth::id(), 10));
-        Resposta::json(['ok' => true, 'ultimas' => $ultimas] + Alertas::resumo(true));
+        return ['ok' => true, 'ultimas' => $ultimas] + Alertas::resumo(true);
     }
 
     /** POST JSON {ids: [...]}: marca como lidas só as notificações exibidas no sino. */

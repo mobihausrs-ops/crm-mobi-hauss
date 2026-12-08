@@ -31,7 +31,10 @@ final class Acesso
         return ["$alias.vendedor_id = ?", [(int) Auth::id()]];
     }
 
-    /** Conversas: o vendedor vê as atribuídas a ele ou ligadas a leads dele. */
+    /**
+     * Conversas: com oportunidade, vale só o vendedor da oportunidade (se o lead mudar de vendedor, o anterior
+     * perde o acesso na hora); atribuida_a só vale para conversa sem oportunidade (ex.: iniciada pelo celular).
+     */
     public static function escopoConversas(string $alias = 'c'): array
     {
         self::validarAlias($alias);
@@ -40,7 +43,7 @@ final class Acesso
         }
         $id = (int) Auth::id();
         return [
-            "($alias.atribuida_a = ? OR $alias.oportunidade_id IN (SELECT id FROM oportunidades WHERE vendedor_id = ?))",
+            "(($alias.oportunidade_id IS NULL AND $alias.atribuida_a = ?) OR $alias.oportunidade_id IN (SELECT id FROM oportunidades WHERE vendedor_id = ?))",
             [$id, $id],
         ];
     }

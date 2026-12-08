@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 final class ConfiguracoesController
 {
-    public const ABAS = ['funis' => 'Funis e etapas', 'listas' => 'Listas', 'horario' => 'Horário comercial', 'empresa' => 'Dados da empresa', 'automacoes' => 'Automações'];
+    public const ABAS = ['funis' => 'Funis e etapas', 'listas' => 'Listas', 'horario' => 'Horário comercial', 'empresa' => 'Dados da empresa', 'automacoes' => 'Automações', 'whatsapp' => 'WhatsApp'];
     public const DIAS = ['seg' => 'Segunda', 'ter' => 'Terça', 'qua' => 'Quarta', 'qui' => 'Quinta', 'sex' => 'Sexta', 'sab' => 'Sábado', 'dom' => 'Domingo'];
     public const FUSOS = [
         'America/Sao_Paulo' => 'Brasília (America/Sao_Paulo)',
@@ -63,6 +63,8 @@ final class ConfiguracoesController
             }
             $dados += ['cfg' => $cfgTela, 'alertaMin' => Automacoes::minutosAlerta(),
                        'ultimoCron' => ConfiguracaoRepository::get('cron_ultima_execucao')];
+        } elseif ($aba === 'whatsapp') {
+            $dados += WhatsappConfigController::dadosAba();
         } else {
             $empresa = [];
             foreach (array_keys(self::CAMPOS_EMPRESA) as $c) {

@@ -28,7 +28,9 @@ $dadosEdicao = [
       <?php if ($t['descricao']): ?><div class="small mt-1 texto-anotacao"><?= nl2br(h($t['descricao'])) ?></div><?php endif; ?>
     </div>
     <div class="d-flex flex-wrap gap-1 acoes-tarefa">
-      <?php if (!$concluida && !empty($t['whatsapp'])): ?>
+      <?php if (!$concluida && !empty($t['conversa_id'])): ?>
+      <a class="btn btn-outline-success" href="<?= h(url('/conversas?c=' . (int) $t['conversa_id'])) ?>" aria-label="Abrir conversa: <?= h($t['contato_nome']) ?>" title="Abrir conversa"><i class="bi bi-chat-dots" aria-hidden="true"></i></a>
+      <?php elseif (!$concluida && !empty($t['whatsapp'])): ?>
       <a class="btn btn-outline-success" href="<?= h(Telefone::linkWhatsapp($t['whatsapp'])) ?>" target="_blank" rel="noopener" aria-label="Abrir no WhatsApp: <?= h($t['contato_nome']) ?>" title="Abrir no WhatsApp"><i class="bi bi-whatsapp" aria-hidden="true"></i></a>
       <?php endif; ?>
       <?php if ($concluida): ?>

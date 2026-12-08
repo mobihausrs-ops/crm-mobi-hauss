@@ -30,7 +30,23 @@ if ((int) Db::valor("SELECT GET_LOCK('crm_cron_run', 0)") !== 1) {
 
 $inicio = microtime(true);
 try {
-    $r = Automacoes::executar();
+    // Etapa 4: fila do webhook do WhatsApp primeiro (mensagens novas entram antes dos alertas), depois mídia.
+    // Cada parte em try/catch: uma falha não impede as automações.
+    $r = [];
+    foreach ([
+        'whatsapp' => static fn() => WhatsappWebhook::processarPendentes(),
+        'whatsapp_enviando' => static fn() => ['enviando_expiradas' => WhatsappEnvio::expirarEnviando()],
+        'midia' => static fn() => WhatsappMidia::cron(),
+        'limpeza_whatsapp' => static fn() => ['webhook_apagados' => WhatsappWebhook::limparAntigos(),
+            'status_apagados' => Db::q('DELETE FROM mensagem_status WHERE criado_em < ? LIMIT 5000', [gmdate('Y-m-d H:i:s', time() - 90 * 86400)])->rowCount()],
+    ] as $parte => $fn) {
+        try {
+            $r += $fn();
+        } catch (Throwable $e) {
+            Log::erro('Falha no cron (' . $parte . ')', ['tipo' => get_class($e), 'msg' => $e->getMessage(), 'arquivo' => basename($e->getFile()) . ':' . $e->getLine()]);
+        }
+    }
+    $r += Automacoes::executar();
     ConfiguracaoRepository::set('cron_ultima_execucao', agora_utc());
     $tempo = round(microtime(true) - $inicio, 2);
     $resumo = [];

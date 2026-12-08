@@ -33,6 +33,7 @@ final class ContatosController
         View::render('contatos/ver', [
             'titulo' => $c['nome'], 'menuAtivo' => 'leads', 'c' => Flash::antigos() + $c,
             'oportunidades' => OportunidadeRepository::doContato($id),
+            'conversaId' => ($cid = ConversaRepository::idDoContato($id)) && ConversaRepository::buscar($cid) ? $cid : null,
         ]);
     }
 

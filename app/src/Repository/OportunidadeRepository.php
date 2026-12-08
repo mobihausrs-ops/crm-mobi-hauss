@@ -18,7 +18,9 @@ final class OportunidadeRepository
                e.tipo AS etapa_tipo,
                ll.valor AS linha, lo.valor AS origem,
                (SELECT COUNT(*) FROM tarefas t WHERE t.oportunidade_id = o.id AND t.concluida_em IS NULL AND t.cancelada_em IS NULL) AS tarefas_pendentes,
-               (SELECT MIN(t.vence_em) FROM tarefas t WHERE t.oportunidade_id = o.id AND t.concluida_em IS NULL AND t.cancelada_em IS NULL) AS tarefa_proxima
+               (SELECT MIN(t.vence_em) FROM tarefas t WHERE t.oportunidade_id = o.id AND t.concluida_em IS NULL AND t.cancelada_em IS NULL) AS tarefa_proxima,
+               (SELECT MAX(cv.id) FROM conversas cv WHERE cv.oportunidade_id = o.id) AS conversa_id,
+               (SELECT cv.aguardando_desde FROM conversas cv WHERE cv.oportunidade_id = o.id ORDER BY cv.id DESC LIMIT 1) AS conversa_aguardando
         FROM oportunidades o
         JOIN contatos c ON c.id = o.contato_id
         JOIN etapas e ON e.id = o.etapa_id
@@ -82,8 +84,29 @@ final class OportunidadeRepository
                 throw new InvalidArgumentException('Coluna inválida');
             }
         }
+        $vendedorAntes = array_key_exists('vendedor_id', $d) ? Db::valor('SELECT vendedor_id FROM oportunidades WHERE id = ?', [$id]) : null;
         $sets = implode(', ', array_map(static fn($c) => "$c = ?", array_keys($d)));
         Db::q("UPDATE oportunidades SET $sets, atualizado_em = ? WHERE id = ?", array_merge(array_values($d), [gmdate('Y-m-d H:i:s'), $id]));
+        if (array_key_exists('vendedor_id', $d) && (string) $vendedorAntes !== (string) $d['vendedor_id']) {
+            self::aoTrocarVendedor($id, $vendedorAntes !== null ? (int) $vendedorAntes : null, $d['vendedor_id'] !== null ? (int) $d['vendedor_id'] : null);
+        }
+    }
+
+    /**
+     * Lead mudou de vendedor: a conversa do WhatsApp passa para o novo vendedor (ou fica sem atribuição).
+     * O acesso já segue a oportunidade (Acesso::escopoConversas); isto mantém atribuida_a coerente e auditado.
+     */
+    public static function aoTrocarVendedor(int $opId, ?int $antes, ?int $depois): void
+    {
+        foreach (Db::todas('SELECT id, atribuida_a FROM conversas WHERE oportunidade_id = ?', [$opId]) as $cv) {
+            if ((string) $cv['atribuida_a'] === (string) $depois) {
+                continue;
+            }
+            Db::q('UPDATE conversas SET atribuida_a = ?, atualizado_em = ? WHERE id = ?', [$depois, agora_utc(), (int) $cv['id']]);
+            Auditoria::registrar('conversa_reatribuida', 'conversas', (int) $cv['id'], [
+                'oportunidade' => $opId, 'vendedor_antes' => $antes, 'vendedor_depois' => $depois, 'atribuida_antes' => $cv['atribuida_a'],
+            ]);
+        }
     }
 
     /**

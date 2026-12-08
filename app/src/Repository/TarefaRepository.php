@@ -11,7 +11,8 @@ final class TarefaRepository
     public const ABAS = ['atrasadas' => 'Atrasadas', 'hoje' => 'Hoje', 'semana' => 'Próximos 7 dias', 'concluidas' => 'Concluídas'];
 
     private const SELECT = "SELECT t.id, t.oportunidade_id, t.usuario_id, t.titulo, t.descricao, t.tipo, t.vence_em, t.concluida_em, t.cancelada_em,
-                t.origem, t.automacao, t.criado_em, c.nome AS contato_nome, c.whatsapp, u.nome AS responsavel
+                t.origem, t.automacao, t.criado_em, c.nome AS contato_nome, c.whatsapp, u.nome AS responsavel,
+                (SELECT cv.id FROM conversas cv WHERE cv.oportunidade_id = t.oportunidade_id ORDER BY cv.ultima_msg_em DESC, cv.id DESC LIMIT 1) AS conversa_id
          FROM tarefas t
          LEFT JOIN oportunidades o ON o.id = t.oportunidade_id
          LEFT JOIN contatos c ON c.id = o.contato_id

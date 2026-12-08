@@ -61,8 +61,23 @@ $r->post('/tarefas/{id}/reabrir', [TarefasController::class, 'reabrir']);
 $r->get('/alertas', [TarefasController::class, 'alertas']);
 $r->post('/notificacoes/lidas', [TarefasController::class, 'marcarNotificacoesLidas']);
 
+// Etapa 4: caixa de entrada do WhatsApp (o webhook fica em public_html/webhooks/whatsapp.php)
+$r->get('/conversas', [ConversasController::class, 'index']);
+$r->get('/conversas/lista', [ConversasController::class, 'lista']);
+$r->get('/conversas/templates', [ConversasController::class, 'templates']);
+$r->get('/conversas/midia/{id}', [ConversasController::class, 'midia']);
+$r->get('/conversas/{id}', [ConversasController::class, 'ver']);
+$r->get('/conversas/{id}/mensagens', [ConversasController::class, 'antigas']);
+$r->post('/conversas/{id}/enviar', [ConversasController::class, 'enviar']);
+$r->post('/conversas/{id}/template', [ConversasController::class, 'enviarTemplate']);
+$r->post('/conversas/{id}/encerrar', [ConversasController::class, 'encerrar']);
+$r->post('/conversas/{id}/reabrir', [ConversasController::class, 'reabrir']);
+$r->post('/conversas/{id}/nao-lead', [ConversasController::class, 'naoLead']);
+$r->post('/conversas/{id}/e-lead', [ConversasController::class, 'eLead']);
+$r->get('/api/novidades', [ConversasController::class, 'novidades']);
+$r->post('/oportunidades/{id}/atribuicao', [OportunidadesController::class, 'corrigirAtribuicao']);
+
 // Itens das etapas futuras: página "Em breve"
-$r->get('/conversas', fn() => PaginaController::emBreve('conversas', 'Conversas', 'Etapa 4 (WhatsApp)'));
 $r->get('/painel/trafego', fn() => PaginaController::emBreve('trafego', 'Painel de tráfego', 'Etapa 7 (Painéis)'));
 $r->get('/painel/atendimento', fn() => PaginaController::emBreve('atendimento', 'Painel de atendimento', 'Etapa 7 (Painéis)'));
 
@@ -76,6 +91,13 @@ $r->post('/configuracoes/listas/ordenar', [ConfiguracoesController::class, 'orde
 $r->post('/configuracoes/horario/salvar', [ConfiguracoesController::class, 'salvarHorario']);
 $r->post('/configuracoes/empresa/salvar', [ConfiguracoesController::class, 'salvarEmpresa']);
 $r->post('/configuracoes/automacoes/salvar', [ConfiguracoesController::class, 'salvarAutomacoes']);
+$r->post('/configuracoes/whatsapp/salvar', [WhatsappConfigController::class, 'salvar']);
+$r->post('/configuracoes/whatsapp/verify-token', [WhatsappConfigController::class, 'gerarVerifyToken']);
+$r->post('/configuracoes/whatsapp/status', [WhatsappConfigController::class, 'status']);
+$r->post('/configuracoes/whatsapp/testar-envio', [WhatsappConfigController::class, 'testarEnvio']);
+$r->post('/configuracoes/whatsapp/reprocessar', [WhatsappConfigController::class, 'reprocessarErros']);
+$r->post('/configuracoes/whatsapp/respostas/salvar', [WhatsappConfigController::class, 'salvarResposta']);
+$r->post('/configuracoes/whatsapp/respostas/{id}/apagar', [WhatsappConfigController::class, 'apagarResposta']);
 
 // Usuários (oculto no menu na v1)
 $r->get('/usuarios', [UsuariosController::class, 'index']);

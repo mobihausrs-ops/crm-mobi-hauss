@@ -7,3 +7,6 @@
 <?php if (!empty($areaLogada)): ?>
 <script src="<?= h(asset('js/oportunidades.js')) ?>"></script>
 <?php endif; ?>
+<?php foreach ($scriptsExtras ?? [] as $js): if (preg_match('#^js/[a-z0-9_]+\.js$#', (string) $js)): ?>
+<script src="<?= h(asset($js)) ?>"></script>
+<?php endif; endforeach; ?>

@@ -138,7 +138,8 @@ final class ContatoService
 
     /**
      * Exclusão LGPD a pedido do cliente: apaga de verdade contato, oportunidades, anotações,
-     * conversas, mensagens e arquivos de propostas. A auditoria guarda só o ID e a data.
+     * conversas, mensagens, arquivos de propostas e de mídia do WhatsApp e os payloads do webhook com o número.
+     * A auditoria guarda só o ID e a data.
      */
     public static function excluirLgpd(int $contatoId): void
     {
@@ -154,7 +155,41 @@ final class ContatoService
         $marc = implode(',', array_fill(0, count($ids), '?'));
         $ops = array_map('intval', array_column(Db::todas("SELECT id FROM oportunidades WHERE contato_id IN ($marc)", $ids), 'id'));
         $arquivos = array_column(PropostaRepository::arquivosDasOportunidades($ops), 'arquivo');
-        Db::transacao(static function () use ($ids, $marc, $ops): void {
+        // WhatsApp (Etapa 4): arquivos de mídia, status por wamid e payloads brutos do webhook com o número ou o BSUID
+        $midias = Db::todas(
+            "SELECT m.wamid, m.midia_caminho FROM mensagens m JOIN conversas cv ON cv.id = m.conversa_id WHERE cv.contato_id IN ($marc)",
+            $ids
+        );
+        $chaves = [];
+        foreach (Db::todas("SELECT whatsapp, whatsapp_variante, wa_user_id FROM contatos WHERE id IN ($marc)", $ids) as $n) {
+            foreach ([$n['whatsapp'], $n['whatsapp_variante']] as $num) {
+                $d = preg_replace('/\D/', '', (string) $num);
+                if (strlen((string) $d) >= 8) {
+                    $chaves[] = '"' . $d . '"';
+                }
+            }
+            if ($n['wa_user_id']) {
+                $chaves[] = json_encode((string) $n['wa_user_id']);
+            }
+        }
+        foreach (Db::todas("SELECT DISTINCT wa_id, wa_user_id FROM conversas WHERE contato_id IN ($marc)", $ids) as $cv) {
+            if ($cv['wa_id']) {
+                $chaves[] = '"' . $cv['wa_id'] . '"';
+            }
+            if ($cv['wa_user_id']) {
+                $chaves[] = json_encode((string) $cv['wa_user_id']);
+            }
+        }
+        $chaves = array_values(array_unique($chaves));
+        Db::transacao(static function () use ($ids, $marc, $ops, $midias, $chaves): void {
+            $wamids = array_values(array_filter(array_column($midias, 'wamid')));
+            foreach (array_chunk($wamids, 500) as $lote) {
+                Db::q('DELETE FROM mensagem_status WHERE wamid IN (' . implode(',', array_fill(0, count($lote), '?')) . ')', $lote);
+            }
+            foreach ($chaves as $ch) {
+                // O número aparece entre aspas no JSON ("wa_id":"5511...", "from":"5511..."): apaga o payload inteiro
+                Db::q("DELETE FROM webhook_log WHERE origem = 'whatsapp' AND payload_json LIKE ?", ['%' . ContatoRepository::escaparLike($ch) . '%']);
+            }
             if ($ops) {
                 $mo = implode(',', array_fill(0, count($ops), '?'));
                 // Registros de auditoria das oportunidades e contatos apagados (não guardar rastros pessoais)
@@ -170,6 +205,9 @@ final class ContatoService
             if ($caminho && is_file($caminho)) {
                 @unlink($caminho);
             }
+        }
+        foreach ($midias as $m) {
+            WhatsappMidia::apagarArquivo($m['midia_caminho']);
         }
         Auditoria::registrar('exclusao_lgpd', 'contatos', $contatoId, ['data' => agora_utc()]);
     }

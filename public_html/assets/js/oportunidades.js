@@ -607,6 +607,8 @@
     moverOportunidade(sel.getAttribute('data-ficha-mover'), etapa, { nome: ficha ? ficha.getAttribute('data-titulo') : '', orcamento: sel.getAttribute('data-orcamento'), deTipo: deTipo })
       .then(function () {
         avisar('Etapa alterada para ' + etapa.nome + '.');
+        sel.setAttribute('data-etapa-atual', String(etapa.id));
+        sel.dispatchEvent(new CustomEvent('crm:etapa-movida', { bubbles: true, detail: { oportunidade: sel.getAttribute('data-ficha-mover'), etapa: etapa } }));
         if (Quadro) { Quadro.atualizar(); }
         return raiz ? recarregarFicha(raiz).then(function () {
           var novo = raiz.querySelector('[data-ficha-mover]');
@@ -1087,7 +1089,9 @@
     return fetch(URL_ALERTAS, { credentials: 'same-origin', headers: { 'Accept': 'application/json', 'X-Polling': '1' } })
       .then(lerJson).then(aplicarAlertas).catch(function () { /* tenta de novo no próximo ciclo */ });
   }
-  if (URL_ALERTAS) {
+  // Na caixa de entrada (data-polling-proprio) o /api/novidades traz os alertas junto: nunca dois pollings na mesma aba
+  window.crmAplicarAlertas = aplicarAlertas;
+  if (URL_ALERTAS && !document.body.hasAttribute('data-polling-proprio')) {
     atualizarAlertas();
     setInterval(function () { if (document.visibilityState === 'visible') { atualizarAlertas(); } }, 30000);
     document.addEventListener('visibilitychange', function () { if (document.visibilityState === 'visible') { atualizarAlertas(); } });
