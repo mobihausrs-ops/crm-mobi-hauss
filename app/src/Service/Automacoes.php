@@ -297,7 +297,7 @@ final class Automacoes
                 LEFT JOIN conversas cv ON cv.id = (SELECT MAX(x.id) FROM conversas x WHERE x.oportunidade_id = o.id)
                 WHERE e.tipo = 'aberta' AND o.excluido_em IS NULL AND $esc
                   AND ((cv.id IS NULL AND o.primeira_resposta_em IS NULL)
-                       OR (cv.id IS NOT NULL AND cv.aguardando_desde IS NOT NULL AND cv.status <> 'encerrada'))
+                       OR (cv.id IS NOT NULL AND cv.aguardando_desde IS NOT NULL))
              ) t WHERE t.inicio >= ? ORDER BY t.inicio LIMIT 500",
             array_merge($p, [$desde])
         );

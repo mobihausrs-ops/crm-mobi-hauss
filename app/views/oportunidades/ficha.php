@@ -21,6 +21,8 @@ $suf = 'f' . $id; // sufixo para IDs únicos na página
     </div>
     <?php if (!empty($conversa)): ?>
     <a class="btn btn-success" href="<?= h(url('/conversas?c=' . (int) $conversa['id'])) ?>"><i class="bi bi-chat-dots" aria-hidden="true"></i> Abrir conversa</a>
+    <?php elseif (!empty($conversaContato)): ?>
+    <a class="btn btn-outline-success" href="<?= h(url('/conversas?c=' . (int) $conversaContato)) ?>"><i class="bi bi-chat-dots" aria-hidden="true"></i> Ver conversa do contato</a>
     <?php else: ?>
     <a class="btn btn-success" href="<?= h(Telefone::linkWhatsapp($contato['whatsapp'])) ?>" target="_blank" rel="noopener"><i class="bi bi-whatsapp" aria-hidden="true"></i> Abrir no WhatsApp</a>
     <?php endif; ?>
@@ -313,7 +315,10 @@ $suf = 'f' . $id; // sufixo para IDs únicos na página
       <?php endif; ?>
     </div>
     <div class="tab-pane fade" id="pConversa<?= $suf ?>" role="tabpanel" aria-labelledby="tConversa<?= $suf ?>" tabindex="0">
-      <?php if (empty($conversa)): ?>
+      <?php if (empty($conversa) && !empty($conversaContato)): ?>
+      <p class="text-body-secondary">A conversa do WhatsApp deste contato está ligada a outra oportunidade (mais recente).</p>
+      <a class="btn btn-outline-primary" href="<?= h(url('/conversas?c=' . (int) $conversaContato)) ?>"><i class="bi bi-chat-dots" aria-hidden="true"></i> Ver conversa do contato</a>
+      <?php elseif (empty($conversa)): ?>
       <p class="text-body-secondary">Ainda não há conversa do WhatsApp ligada a esta oportunidade. Quando o cliente mandar mensagem para o número da empresa, ela aparece aqui e na Caixa de entrada.</p>
       <?php else: ?>
       <?php if (!$ultimasMsgs): ?><p class="text-body-secondary">Nenhuma mensagem ainda.</p><?php endif; ?>

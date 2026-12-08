@@ -301,6 +301,12 @@ final class OportunidadesController
         }
         // Conversa do WhatsApp desta oportunidade (Etapa 4): últimas mensagens para a aba "Conversa"
         $conversa = ConversaRepository::daOportunidade($id);
+        // Oportunidade antiga (ex.: perdida) cuja conversa hoje está ligada a outra oportunidade do contato:
+        // link "Ver conversa do contato", só se o usuário enxerga essa conversa (escopo)
+        $conversaContato = null;
+        if (!$conversa && ($cid = ConversaRepository::idDoContato((int) $op['contato_id'])) && ConversaRepository::buscar($cid)) {
+            $conversaContato = $cid;
+        }
         $ultimas = [];
         if ($conversa) {
             [$linhas] = ConversaRepository::mensagens((int) $conversa['id'], 8);
@@ -320,6 +326,7 @@ final class OportunidadesController
             'origemAnuncio' => $origemAnuncio,
             'listas' => $listas,
             'conversa' => $conversa,
+            'conversaContato' => $conversaContato,
             'ultimasMsgs' => $ultimas,
         ];
     }

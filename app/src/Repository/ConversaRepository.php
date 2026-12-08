@@ -9,7 +9,8 @@ final class ConversaRepository
 
     private const SELECT = "SELECT cv.id, cv.contato_id, cv.oportunidade_id, cv.wa_id, cv.wa_user_id, cv.status, cv.ultima_msg_em, cv.ultima_msg_de,
                cv.aguardando_desde, cv.nao_lidas, cv.previa, cv.janela_expira_em, cv.janela_entrada_expira_em, cv.referral_em,
-               cv.atribuida_a, cv.atualizado_em, c.nome, c.whatsapp, o.atribuicao_tipo, o.anuncio_id, o.vendedor_id
+               cv.atribuida_a, cv.atualizado_em, cv.iniciada_pela_loja, cv.nao_lead_em, cv.nao_lead_por,
+               c.nome, c.whatsapp, o.atribuicao_tipo, o.anuncio_id, o.vendedor_id
         FROM conversas cv
         JOIN contatos c ON c.id = cv.contato_id
         LEFT JOIN oportunidades o ON o.id = cv.oportunidade_id AND o.excluido_em IS NULL";
@@ -38,10 +39,11 @@ final class ConversaRepository
         $w = ['c.excluido_em IS NULL', 'cv.ultima_msg_em IS NOT NULL', $esc];
         switch ($filtro) {
             case 'sem_resposta':
-                $w[] = "cv.aguardando_desde IS NOT NULL AND cv.status <> 'encerrada'";
+                // Encerrar não responde o cliente: a conversa continua "sem resposta" até alguém responder
+                $w[] = 'cv.aguardando_desde IS NOT NULL';
                 break;
             case 'minhas':
-                $w[] = '(cv.atribuida_a = ? OR o.vendedor_id = ?)';
+                $w[] = '((cv.oportunidade_id IS NULL AND cv.atribuida_a = ?) OR o.vendedor_id = ?)';
                 $p[] = (int) Auth::id();
                 $p[] = (int) Auth::id();
                 $w[] = "cv.status <> 'encerrada'";
@@ -120,15 +122,12 @@ final class ConversaRepository
     public static function item(array $r): array
     {
         $nome = (string) $r['nome'];
-        $partes = preg_split('/\s+/u', trim($nome)) ?: [];
-        $ini = mb_strtoupper(mb_substr($partes[0] ?? '?', 0, 1) . (count($partes) > 1 ? mb_substr((string) end($partes), 0, 1) : ''));
         $hoje = data_br(agora_utc(), 'Y-m-d');
         $quando = $r['ultima_msg_em'] ? (data_br($r['ultima_msg_em'], 'Y-m-d') === $hoje ? data_br($r['ultima_msg_em'], 'H:i') : data_br($r['ultima_msg_em'], 'd/m')) : '';
-        $semResposta = $r['aguardando_desde'] !== null && $r['status'] !== 'encerrada';
+        $semResposta = $r['aguardando_desde'] !== null;
         return [
             'id' => (int) $r['id'],
             'nome' => $nome,
-            'iniciais' => $ini !== '' ? $ini : '?',
             'previa' => (string) ($r['previa'] ?? ''),
             'de_mim' => $r['ultima_msg_de'] === 'empresa',
             'quando' => $quando,
