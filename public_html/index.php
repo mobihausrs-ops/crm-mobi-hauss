@@ -77,6 +77,14 @@ $r->post('/conversas/{id}/e-lead', [ConversasController::class, 'eLead']);
 $r->get('/api/novidades', [ConversasController::class, 'novidades']);
 $r->post('/oportunidades/{id}/atribuicao', [OportunidadesController::class, 'corrigirAtribuicao']);
 
+// Etapa 5: Meta Marketing API (só gestor; a checagem fica em cada ação)
+$r->get('/campanhas', [CampanhasController::class, 'index']);
+$r->post('/campanhas/salvar', [CampanhasController::class, 'salvar']);
+$r->post('/campanhas/sincronizar', [CampanhasController::class, 'sincronizar']);
+$r->post('/campanhas/carga/iniciar', [CampanhasController::class, 'cargaIniciar']);
+$r->post('/campanhas/carga/lote', [CampanhasController::class, 'cargaLote']);
+$r->post('/campanhas/carga/cancelar', [CampanhasController::class, 'cargaCancelar']);
+
 // Itens das etapas futuras: página "Em breve"
 $r->get('/painel/trafego', fn() => PaginaController::emBreve('trafego', 'Painel de tráfego', 'Etapa 7 (Painéis)'));
 $r->get('/painel/atendimento', fn() => PaginaController::emBreve('atendimento', 'Painel de atendimento', 'Etapa 7 (Painéis)'));
@@ -98,6 +106,8 @@ $r->post('/configuracoes/whatsapp/testar-envio', [WhatsappConfigController::clas
 $r->post('/configuracoes/whatsapp/reprocessar', [WhatsappConfigController::class, 'reprocessarErros']);
 $r->post('/configuracoes/whatsapp/respostas/salvar', [WhatsappConfigController::class, 'salvarResposta']);
 $r->post('/configuracoes/whatsapp/respostas/{id}/apagar', [WhatsappConfigController::class, 'apagarResposta']);
+$r->post('/configuracoes/meta/salvar', [MetaAdsConfigController::class, 'salvar']);
+$r->post('/configuracoes/meta/testar', [MetaAdsConfigController::class, 'testar']);
 
 // Usuários (oculto no menu na v1)
 $r->get('/usuarios', [UsuariosController::class, 'index']);
