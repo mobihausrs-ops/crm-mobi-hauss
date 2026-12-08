@@ -280,7 +280,8 @@ final class Conversoes
      * (linha "anterior", nunca enviada) ou null. Eventos com data própria (lead, orçamento com data, venda com data)
      * seguem o prazo normal (expiram se forem velhos).
      * - Qualificado: 1ª entrada numa etapa que marca qualificado (histórico de etapas). Sem histórico (qualificado pela
-     *   ficha): oportunidade criada antes do início e sem edição registrada depois dele = já era qualificada.
+     *   ficha): oportunidade criada antes do início e sem passagem real para qualificado na auditoria depois dele
+     *   (chave "qualificou", gravada só quando o campo muda para 1) = já era qualificada.
      * - Orçamento sem data de envio e venda sem data: oportunidade criada antes do início.
      */
     private static function anteriorAoInicio(string $chave, array $op, string $inicio): ?string
@@ -308,7 +309,7 @@ final class Conversoes
             }
             $editadaDepois = Db::valor(
                 "SELECT 1 FROM auditoria WHERE entidade = 'oportunidades' AND entidade_id = ? AND acao = 'oportunidade_editada'
-                   AND criado_em >= ? AND dados_json LIKE '%qualificado%' LIMIT 1",
+                   AND criado_em >= ? AND dados_json LIKE '%\"qualificou\":true%' LIMIT 1",
                 [(string) $op['id'], $inicio]
             );
             return $editadaDepois ? null : 'Já estava qualificado antes do início das conversões (' . $quando . '): não é enviado com a data de hoje.';
