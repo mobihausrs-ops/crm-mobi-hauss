@@ -51,7 +51,7 @@ final class MetaSync
         if (is_callable(self::$relogio)) {
             return (self::$relogio)();
         }
-        return new DateTimeImmutable('now', fuso_exibicao());
+        return Agendador::agora(); // America/Sao_Paulo, decidido pelo agendador (não depende do fuso do servidor)
     }
 
     // =========================================================== Entradas
@@ -99,6 +99,7 @@ final class MetaSync
                 $r['meta_insights_lotes'] = $x['lotes'];
                 if ($x['ok'] && $x['completo']) {
                     ConfiguracaoRepository::set('meta_ads_insights_dia', $hoje);
+                    Agendador::marcar('meta_insights');
                     // a releitura do horário atual já está coberta por esta leitura
                     $slot = self::slotReleitura($hora);
                     if ($slot !== null) {
@@ -427,6 +428,7 @@ final class MetaSync
             }
         });
         ConfiguracaoRepository::set('meta_ads_estrutura_ok_em', $visto);
+        Agendador::marcar('meta_estrutura');
         $resolvidas = self::resolverAtribuicoes(30);
         return [
             'resumo' => count($lidos['campanha']) . ' campanhas, ' . count($lidos['conjunto']) . ' conjuntos e ' . count($lidos['anuncio']) . ' anúncios'

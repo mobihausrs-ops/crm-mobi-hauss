@@ -1,6 +1,8 @@
 <?php
-// Cron principal (Hostinger: a cada 5 minutos). Exemplo no hPanel > Avançado > Cron Jobs:
+// Cron principal e ÚNICO (Hostinger: a cada 5 minutos). Exemplo no hPanel > Avançado > Cron Jobs:
 //   */5 * * * *  /usr/bin/php /home/USUARIO/domains/crm.mobihauss.com.br/app/cron/run.php
+// O agendador em PHP (Agendador, fuso America/Sao_Paulo) decide o que roda: backup às 3h, limpeza às 4h,
+// insights da Meta às 6h, estrutura da Meta a cada 6 h e resumo por e-mail às 7h30. O fuso do servidor não importa.
 // Trava contra execução dupla: GET_LOCK no banco + flock em arquivo (WhatsApp e automações).
 // A parte da Meta roda depois, já sem essa trava, com travas próprias (Conversoes::cron e MetaSync::cron).
 // Tudo o que roda aqui é idempotente: rodar duas vezes seguidas não duplica tarefa, notificação nem e-mail.
@@ -39,8 +41,16 @@ try {
         'whatsapp' => static fn() => WhatsappWebhook::processarPendentes(),
         'whatsapp_enviando' => static fn() => ['enviando_expiradas' => WhatsappEnvio::expirarEnviando()],
         'midia' => static fn() => WhatsappMidia::cron(),
-        'limpeza_whatsapp' => static fn() => ['webhook_apagados' => WhatsappWebhook::limparAntigos(),
-            'status_apagados' => Db::q('DELETE FROM mensagem_status WHERE criado_em < ? LIMIT 5000', [gmdate('Y-m-d H:i:s', time() - 90 * 86400)])->rowCount()],
+        // Etapa 8: limpeza diária às 4h de America/Sao_Paulo (Agendador): webhook_log processado > 30 dias,
+        // notificações lidas > 90 dias, mensagem_status > 90 dias, app-AAAA-MM-DD.log e emails.log > 30 dias.
+        'limpeza' => static function (): array {
+            if (!Agendador::devida('limpeza', Agendador::HORA_LIMPEZA)) {
+                return [];
+            }
+            $x = Manutencao::executar();
+            Agendador::marcar('limpeza');
+            return $x;
+        },
         // Etapa 7: minutos de expediente da 1ª resposta dos leads antigos (em lotes) e limpeza do cache vencido dos painéis
         'paineis' => static fn() => ['tempos_resposta' => PainelAtendimento::completarTemposResposta(500),
             'cache_painel_apagado' => Db::q('DELETE FROM painel_cache WHERE expira_em < ? LIMIT 5000', [agora_utc()])->rowCount()],
@@ -80,6 +90,20 @@ try {
     $r += MetaSync::cron();
 } catch (Throwable $e) {
     Log::erro('Falha no cron (meta_ads)', ['tipo' => get_class($e), 'msg' => $e->getMessage(), 'arquivo' => basename($e->getFile()) . ':' . $e->getLine()]);
+}
+
+// Etapa 8: backup diário às 3h de America/Sao_Paulo (Agendador), por último e com trava própria (GET_LOCK 'crm_backup'):
+// o WhatsApp e as automações já rodaram e o próximo cron não espera o backup. Uma vez por dia; falha tenta de novo em 1 h.
+try {
+    if (Agendador::devida('backup', Agendador::HORA_BACKUP)) {
+        $bk = BackupExecucao::executar();
+        $r['backup'] = $bk === null ? 0 : ($bk['ok'] ? 1 : 0);
+        if ($bk !== null && !$bk['ok']) {
+            $falhou = true;
+        }
+    }
+} catch (Throwable $e) {
+    Log::erro('Falha no cron (backup)', ['tipo' => get_class($e), 'msg' => $e->getMessage(), 'arquivo' => basename($e->getFile()) . ':' . $e->getLine()]);
 }
 $tempo = round(microtime(true) - $inicio, 2);
 $resumo = [];

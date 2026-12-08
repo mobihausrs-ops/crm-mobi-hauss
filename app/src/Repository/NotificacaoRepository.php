@@ -42,9 +42,10 @@ final class NotificacaoRepository
         )->rowCount();
     }
 
-    /** Limpeza: lidas há mais de 90 dias. */
-    public static function limparAntigas(): void
+    /** Limpeza: lidas há mais de 90 dias, em lotes (chamada por Manutencao::executar no cron). Devolve quantas apagou. */
+    public static function limparAntigas(int $lote = 5000): int
     {
-        Db::q('DELETE FROM notificacoes WHERE lida_em IS NOT NULL AND lida_em < ?', [gmdate('Y-m-d H:i:s', time() - 90 * 86400)]);
+        return Db::q('DELETE FROM notificacoes WHERE lida_em IS NOT NULL AND lida_em < ? ORDER BY id LIMIT ' . max(1, min(50000, $lote)),
+            [gmdate('Y-m-d H:i:s', time() - 90 * 86400)])->rowCount();
     }
 }
