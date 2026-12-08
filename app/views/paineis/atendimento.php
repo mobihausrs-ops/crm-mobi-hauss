@@ -36,7 +36,7 @@ $motivos = static function (string $id, array $lista, string $nome) use ($v): st
   <h2 class="h5 mb-0">Indicadores do período</h2>
   <a class="btn btn-outline-secondary btn-sm" href="<?= h($csv('indicadores')) ?>"><i class="bi bi-download" aria-hidden="true"></i>Exportar CSV</a>
 </div>
-<p class="small text-body-secondary">Tempo de resposta em minutos de horário comercial (Configurações &gt; Horário comercial): a noite, o fim de semana e o horário fechado não contam. Leads criados no período.</p>
+<p class="small text-body-secondary">Tempo de resposta em minutos de horário comercial (Configurações &gt; Horário comercial): a noite, o fim de semana e o horário fechado não contam. Leads criados no período.<?= $f['coorte'] === 'venda' ? ' A conversão lead → venda é sempre pela data do lead (vendas dos leads criados no período).' : '' ?></p>
 <?php View::partial('painel_cartoes', ['cartoes' => $d['cartoes']]); ?>
 
 <section class="card mb-4" aria-labelledby="tituloFaixas">

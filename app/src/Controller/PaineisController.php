@@ -77,6 +77,8 @@ final class PaineisController
         $f['campanha'] = null;
         [$d] = self::dadosTrafego($f);
         $fin = (bool) $d['financeiro'];
+        $semCusto = !empty($d['sem_custo']);
+        $obsSemCusto = ['Observação: custos e ROAS vazios porque o filtro de funil ou origem está ativo e o investimento (Meta) não tem esse filtro. O investimento é o total sem esse filtro.'];
         $tabela = is_string($_GET['tabela'] ?? null) ? $_GET['tabela'] : '';
         $linhas = [];
         switch ($tabela) {
@@ -87,9 +89,13 @@ final class PaineisController
                 }
                 break;
             case 'funil':
-                $linhas[] = ['Etapa', 'Quantidade', 'Passagem da etapa anterior (%)'];
-                foreach ($d['funil'] as $e) {
-                    $linhas[] = [$e['rotulo'], $e['n'], PainelFormato::csv($e['taxa'], 1)];
+                $linhas[] = ['Etapa', 'Quantidade', 'Passagem da etapa anterior (%)', 'Observação'];
+                foreach ($d['funil'] as $i => $e) {
+                    $obs = $e['nota'] ?? '';
+                    if ($i === 0) {
+                        $obs = 'funil pela data do lead (leads criados no período e até onde chegaram)';
+                    }
+                    $linhas[] = [$e['rotulo'], $e['n'], PainelFormato::csv($e['taxa'], 1), $obs];
                 }
                 break;
             case 'campanhas':
@@ -124,6 +130,9 @@ final class PaineisController
                     }
                 }
                 $add($d['campanhas']['total']);
+                if ($semCusto) {
+                    $linhas[] = $obsSemCusto;
+                }
                 break;
             case 'diario':
                 $linhas[] = array_merge(['Dia'], $fin ? ['Investimento'] : [], ['Leads qualificados', 'Vendas']);
@@ -138,6 +147,9 @@ final class PaineisController
                     $linhas[] = array_merge([$x['nome']], $fin ? [PainelFormato::csv($x['investimento'])] : [],
                         [$x['vendas'], PainelFormato::csv($x['faturamento']), PainelFormato::csv($x['ticket'])],
                         $fin ? [PainelFormato::csv($x['faturamento_anuncio']), PainelFormato::csv($x['roas']), PainelFormato::csv($x['margem']), PainelFormato::csv($x['roas_margem'])] : []);
+                }
+                if ($semCusto) {
+                    $linhas[] = $obsSemCusto;
                 }
                 break;
             default:

@@ -1,13 +1,14 @@
 <?php
 // Cache de 5 minutos dos painéis, na tabela painel_cache (sem extensão extra na hospedagem compartilhada).
-// Chave = SHA-256 de: painel + versão + perfil (+ ID do usuário quando ele só vê o próprio escopo) + filtros.
-// Assim o vendedor nunca recebe o resultado calculado para o gestor (que traz investimento e ROAS).
+// Chave = SHA-256 de: painel + versão + escopo dos leads (gestor ou vendedor:ID) + se vê o financeiro
+// (Acesso::podeVerFinanceiro) + filtros. Assim quem não vê investimento/ROAS nunca recebe o resultado calculado
+// para quem vê, mesmo que um dia o financeiro deixe de ser igual a "é gestor".
 declare(strict_types=1);
 
 final class PainelCache
 {
     public const SEGUNDOS = 300;
-    private const VERSAO = 'v1';
+    private const VERSAO = 'v2'; // v2: funil pela coorte do lead, sem_custo, ROAS com "x"
 
     /** Devolve [dados, gerado_em UTC]: do cache, se ainda válido, ou calculando agora. */
     public static function obter(string $painel, array $consulta, callable $calcular): array
@@ -45,11 +46,12 @@ final class PainelCache
     public static function chave(string $painel, array $consulta): string
     {
         ksort($consulta);
-        $quem = Acesso::ehGestor() ? 'gestor' : 'vendedor:' . (int) Auth::id();
-        return hash('sha256', implode('|', [$painel, self::VERSAO, $quem, http_build_query($consulta)]));
+        $escopo = Acesso::ehGestor() ? 'gestor' : 'vendedor:' . (int) Auth::id();
+        $financeiro = Acesso::podeVerFinanceiro() ? 'fin:1' : 'fin:0';
+        return hash('sha256', implode('|', [$painel, self::VERSAO, $escopo, $financeiro, http_build_query($consulta)]));
     }
 
-    /** Apaga todo o cache (ex.: depois de salvar metas ou a meta de ROAS). */
+    /** Apaga todo o cache: depois de salvar metas, meta de ROAS, preço por mensagem, listas (margem), funis/etapas, horário, campanhas e usuários. */
     public static function limpar(): void
     {
         try {

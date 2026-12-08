@@ -38,7 +38,7 @@ $barra = static function (?float $pct, string $id, string $rotulo): string {
 };
 ?>
 <h2 class="h5 mt-4 mb-3">Resultado de <?= h(PaineisController::mesBr($p['mes'])) ?></h2>
-<div class="row g-3">
+<div class="row g-3 cartoes-inicio">
   <div class="col-12 col-md-6 col-xl-3">
     <div class="card h-100"><div class="card-body">
       <h3 class="cartao-rotulo" id="metaQtdRotulo">Vendas do mês<?= $p['meta_qtd'] !== null ? ' × meta' : '' ?></h3>
@@ -50,7 +50,8 @@ $barra = static function (?float $pct, string $id, string $rotulo): string {
   <div class="col-12 col-md-6 col-xl-3">
     <div class="card h-100"><div class="card-body">
       <h3 class="cartao-rotulo" id="metaValorRotulo">Valor vendido<?= $p['meta_valor'] !== null ? ' × meta' : '' ?></h3>
-      <p class="cartao-valor mb-0"><?= h(moeda($p['valor'])) ?></p>
+      <?php $valorMes = PainelFormato::valor($p['valor'], 'moeda'); ?>
+      <p class="cartao-valor<?= mb_strlen($valorMes) > 12 ? ' cartao-valor-longo' : '' ?> mb-0"><?= h($valorMes) ?></p>
       <?php if ($p['meta_valor'] !== null): ?><p class="cartao-nota mb-0">meta <?= h(moeda($p['meta_valor'])) ?></p><?php endif; ?>
       <?= $barra($p['pct_valor'], 'metaValorRotulo', PainelFormato::num($p['pct_valor'], 0) . '% da meta de valor') ?>
       <?php if ($p['pct_valor'] !== null): ?><p class="cartao-nota mb-0 mt-1"><?= h(PainelFormato::num($p['pct_valor'], 0)) ?>% da meta</p><?php endif; ?>

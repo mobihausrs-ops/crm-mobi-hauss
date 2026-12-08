@@ -8,6 +8,11 @@
 //   Coorte "venda": vendas pela data_venda e orçamentos pela data do envio; leads e qualificados seguem pela criação.
 // - Custos e ROAS usam só o que veio de anúncio (oportunidade com campanha): investimento ÷ vendas de anúncio etc.
 // - Investimento só é calculado para quem pode ver o financeiro (Acesso::podeVerFinanceiro).
+// - Funil e taxas de passagem: SEMPRE pela coorte do lead (leads criados no período e até onde chegaram), nas duas
+//   leituras; assim uma etapa nunca soma vendas/orçamentos de leads que não estão na etapa anterior. A taxa
+//   conversas (Meta) → leads compara fontes diferentes: acima de 100% (ou com filtro de funil/origem) mostra "—".
+// - Filtro de funil ou de origem: o investimento (Meta) não tem esse filtro, então custos e ROAS ficam "—"
+//   (cartões, tabela por campanha, por linha e CSV); o investimento continua aparecendo como total sem o filtro.
 declare(strict_types=1);
 
 final class PainelTrafego
@@ -25,16 +30,23 @@ final class PainelTrafego
     public static function dados(array $f): array
     {
         $fin = Acesso::podeVerFinanceiro();
+        $semCusto = $fin && self::filtroSemInvestimento($f);
         $atual = self::totais($f, $f['de'], $f['ate'], $fin);
         $anterior = self::totais($f, $f['ant_de'], $f['ant_ate'], $fin);
         $metaRoas = self::metaRoas();
+        // Funil sempre pela coorte do lead (na leitura "por data do lead" já é o $atual)
+        $coorte = $f['coorte'] === 'venda' ? (self::oport(['coorte' => 'lead'] + $f, $f['de'], $f['ate'], null)[''] ?? self::ZERO) : $atual;
+        if ($fin) {
+            $coorte['conversas'] = $atual['conversas'];
+        }
         return [
             'financeiro' => $fin,
-            'cartoes' => self::cartoes($atual, $anterior, $fin),
-            'funil' => self::funil($atual, $fin),
-            'campanhas' => self::campanhas($f, $fin, $metaRoas),
+            'sem_custo' => $semCusto,
+            'cartoes' => self::cartoes($atual, $anterior, $fin, $semCusto),
+            'funil' => self::funil($coorte, $fin, $semCusto),
+            'campanhas' => self::campanhas($f, $fin, $metaRoas, $semCusto),
             'diario' => self::diario($f, $fin),
-            'linhas' => self::linhas($f, $fin),
+            'linhas' => self::linhas($f, $fin, $semCusto),
             'qualidade' => [
                 'leads' => $atual['leads'],
                 'sem_origem' => $atual['leads'] - $atual['leads_anuncio'],
@@ -42,6 +54,12 @@ final class PainelTrafego
             ],
             'meta_roas' => $fin ? $metaRoas : null,
         ];
+    }
+
+    /** Filtro que o investimento da Meta não acompanha (funil e origem só existem no CRM). */
+    public static function filtroSemInvestimento(array $f): bool
+    {
+        return $f['funil'] !== null || $f['origem'] !== null;
     }
 
     public static function metaRoas(): ?float
@@ -171,55 +189,57 @@ final class PainelTrafego
 
     // ------------------------------------------------------------------ montagem
 
-    /** Indicadores derivados de um conjunto de números (custos e ROAS só com $fin). */
-    public static function derivados(array $t, bool $fin): array
+    /** Indicadores derivados de um conjunto de números (custos e ROAS só com $fin; "—" com $semCusto). */
+    public static function derivados(array $t, bool $fin, bool $semCusto = false): array
     {
         $d = [
             'pct_qualificados' => self::div($t['qualificados'], $t['leads'], 100),
             'ticket' => self::div($t['faturamento'], $t['vendas']),
         ];
         if ($fin) {
-            $inv = $t['investimento'] ?? 0.0;
+            $inv = $semCusto ? null : ($t['investimento'] ?? 0.0);
             $d += [
                 'custo_qualificado' => self::div($inv, $t['qualificados_anuncio']),
                 'custo_orcamento' => self::div($inv, $t['orcamentos_anuncio']),
                 'custo_venda' => self::div($inv, $t['vendas_anuncio']),
-                'roas' => self::div($t['faturamento_anuncio'], $inv),
+                'roas' => $inv === null ? null : self::div($t['faturamento_anuncio'], $inv),
             ];
         }
         return $d;
     }
 
     /** Cartões com o valor atual, o anterior e se subir é bom. Formatos: moeda, int, pct, roas, msgs. */
-    private static function cartoes(array $a, array $b, bool $fin): array
+    private static function cartoes(array $a, array $b, bool $fin, bool $semCusto = false): array
     {
-        $da = self::derivados($a, $fin);
-        $db = self::derivados($b, $fin);
+        $da = self::derivados($a, $fin, $semCusto);
+        $db = self::derivados($b, $fin, $semCusto);
+        $pl = [PainelFormato::class, 'plural'];
+        $semFiltro = 'sem valor: o investimento não tem o filtro de funil ou origem';
         $c = [];
         $add = static function (string $k, string $rotulo, $va, $vb, string $fmt, bool $sobeBom, string $nota = '') use (&$c): void {
             $c[] = ['chave' => $k, 'rotulo' => $rotulo, 'valor' => $va, 'anterior' => $vb, 'formato' => $fmt, 'sobe_bom' => $sobeBom, 'nota' => $nota];
         };
         if ($fin) {
-            $add('investimento', 'Investimento', $a['investimento'], $b['investimento'], 'moeda', false, 'Meta Ads, nível anúncio');
-            $add('conversas', 'Conversas (Meta)', $a['conversas'], $b['conversas'], 'int', true, 'conversas iniciadas informadas pela Meta');
+            $add('investimento', 'Investimento', $a['investimento'], $b['investimento'], 'moeda', false, $semCusto ? 'total da Meta, sem o filtro de funil ou origem' : 'Meta Ads, nível anúncio');
+            $add('conversas', 'Conversas (Meta)', $a['conversas'], $b['conversas'], 'int', true, $semCusto ? 'total da Meta, sem o filtro de funil ou origem' : 'conversas iniciadas informadas pela Meta');
         }
-        $add('leads', 'Leads no CRM', $a['leads'], $b['leads'], 'int', true, $a['leads_anuncio'] . ' de anúncio');
-        $add('pct_qualificados', '% qualificados', $da['pct_qualificados'], $db['pct_qualificados'], 'pct', true, $a['qualificados'] . ' qualificados');
+        $add('leads', 'Leads no CRM', $a['leads'], $b['leads'], 'int', true, PainelFormato::num($a['leads_anuncio']) . ' de anúncio');
+        $add('pct_qualificados', '% qualificados', $da['pct_qualificados'], $db['pct_qualificados'], 'pct', true, $pl($a['qualificados'], 'qualificado', 'qualificados'));
         if ($fin) {
-            $add('custo_qualificado', 'Custo por lead qualificado', $da['custo_qualificado'], $db['custo_qualificado'], 'moeda', false, 'investimento ÷ ' . $a['qualificados_anuncio'] . ' qualificados de anúncio');
+            $add('custo_qualificado', 'Custo por lead qualificado', $da['custo_qualificado'], $db['custo_qualificado'], 'moeda', false, $semCusto ? $semFiltro : 'investimento ÷ ' . $pl($a['qualificados_anuncio'], 'qualificado de anúncio', 'qualificados de anúncio'));
         }
-        $add('orcamentos', 'Orçamentos', $a['orcamentos'], $b['orcamentos'], 'int', true, $a['orcamentos_anuncio'] . ' de anúncio');
+        $add('orcamentos', 'Orçamentos', $a['orcamentos'], $b['orcamentos'], 'int', true, PainelFormato::num($a['orcamentos_anuncio']) . ' de anúncio');
         if ($fin) {
-            $add('custo_orcamento', 'Custo por orçamento', $da['custo_orcamento'], $db['custo_orcamento'], 'moeda', false, 'investimento ÷ ' . $a['orcamentos_anuncio'] . ' orçamentos de anúncio');
+            $add('custo_orcamento', 'Custo por orçamento', $da['custo_orcamento'], $db['custo_orcamento'], 'moeda', false, $semCusto ? $semFiltro : 'investimento ÷ ' . $pl($a['orcamentos_anuncio'], 'orçamento de anúncio', 'orçamentos de anúncio'));
         }
-        $add('vendas', 'Vendas', $a['vendas'], $b['vendas'], 'int', true, $a['vendas_anuncio'] . ' de anúncio');
+        $add('vendas', 'Vendas', $a['vendas'], $b['vendas'], 'int', true, PainelFormato::num($a['vendas_anuncio']) . ' de anúncio');
         if ($fin) {
-            $add('custo_venda', 'Custo por venda', $da['custo_venda'], $db['custo_venda'], 'moeda', false, 'investimento ÷ ' . $a['vendas_anuncio'] . ' vendas de anúncio');
+            $add('custo_venda', 'Custo por venda', $da['custo_venda'], $db['custo_venda'], 'moeda', false, $semCusto ? $semFiltro : 'investimento ÷ ' . $pl($a['vendas_anuncio'], 'venda de anúncio', 'vendas de anúncio'));
         }
-        $add('faturamento', 'Faturamento', $a['faturamento'], $b['faturamento'], 'moeda', true, 'de anúncio: ' . moeda($a['faturamento_anuncio']));
+        $add('faturamento', 'Faturamento', $a['faturamento'], $b['faturamento'], 'moeda', true, 'de anúncio: ' . PainelFormato::valor($a['faturamento_anuncio'], 'moeda'));
         $add('ticket', 'Ticket médio', $da['ticket'], $db['ticket'], 'moeda', true, 'faturamento ÷ vendas');
         if ($fin) {
-            $add('roas', 'ROAS', $da['roas'], $db['roas'], 'roas', true, 'faturamento de anúncio ÷ investimento');
+            $add('roas', 'ROAS', $da['roas'], $db['roas'], 'roas', true, $semCusto ? $semFiltro : 'faturamento de anúncio ÷ investimento');
             $add('whatsapp', 'Custo do WhatsApp', $a['whatsapp_cobradas'], $b['whatsapp_cobradas'], 'msgs', false, self::notaWhatsapp($a['whatsapp_cobradas']));
         }
         $add('presenciais', 'Vendas presenciais de anúncio', $a['presenciais_anuncio'], $b['presenciais_anuncio'], 'int', true, 'fechadas na loja, com origem de anúncio');
@@ -230,26 +250,41 @@ final class PainelTrafego
     {
         $preco = (string) ConfiguracaoRepository::get('painel_whatsapp_preco_msg', '');
         if ($preco !== '' && is_numeric($preco) && (float) $preco > 0) {
-            return 'mensagens cobradas pela Meta; estimativa ' . moeda($n * (float) $preco);
+            return 'mensagens cobradas pela Meta; estimativa ' . PainelFormato::valor($n * (float) $preco, 'moeda');
         }
         return 'mensagens cobradas pela Meta (preço por mensagem não configurado)';
     }
 
-    /** Funil visual: do anúncio até a venda (gestor) ou dos leads até a venda (vendedor, sem dados da Meta). */
-    private static function funil(array $a, bool $fin): array
+    /**
+     * Funil visual: do anúncio até a venda (gestor) ou dos leads até a venda (vendedor, sem dados da Meta).
+     * $a = números da coorte do lead (leads criados no período). "Conversas (Meta)" vem de outra fonte: a taxa
+     * conversas → leads vira "—" quando passa de 100% ("fontes diferentes") ou com filtro de funil/origem.
+     */
+    private static function funil(array $a, bool $fin, bool $semCusto = false): array
     {
         $etapas = $fin
             ? [['Conversas (Meta)', $a['conversas']], ['Leads de anúncio', $a['leads_anuncio']], ['Qualificados', $a['qualificados_anuncio']], ['Orçamentos', $a['orcamentos_anuncio']], ['Vendas', $a['vendas_anuncio']]]
             : [['Leads', $a['leads']], ['Qualificados', $a['qualificados']], ['Orçamentos', $a['orcamentos']], ['Vendas', $a['vendas']]];
         $r = [];
         foreach ($etapas as $i => [$rotulo, $n]) {
-            $r[] = ['rotulo' => $rotulo, 'n' => (int) $n, 'taxa' => $i === 0 ? null : self::div($n, $etapas[$i - 1][1], 100)];
+            $taxa = $i === 0 ? null : self::div($n, $etapas[$i - 1][1], 100);
+            $nota = '';
+            if ($fin && $i === 1) {
+                if ($semCusto) {
+                    $taxa = null;
+                    $nota = 'conversas sem o filtro de funil ou origem';
+                } elseif ($taxa !== null && $taxa > 100) {
+                    $taxa = null;
+                    $nota = 'fontes diferentes';
+                }
+            }
+            $r[] = ['rotulo' => $rotulo, 'n' => (int) $n, 'taxa' => $taxa, 'nota' => $nota];
         }
         return $r;
     }
 
     /** Tabela campanha > conjunto > anúncio, com linha "Sem campanha" e total. */
-    private static function campanhas(array $f, bool $fin, ?float $metaRoas): array
+    private static function campanhas(array $f, bool $fin, ?float $metaRoas, bool $semCusto = false): array
     {
         $op = self::oport($f, $f['de'], $f['ate'], 'anuncio');
         $iv = $fin ? self::investimento($f, $f['de'], $f['ate'], 'anuncio') : [];
@@ -285,8 +320,8 @@ final class PainelTrafego
         }
         $total = $vazioNo;
         $linhas = [];
-        $fmt = static function (array $no, string $nivel, string $id, string $nome) use ($fin, $metaRoas): array {
-            $d = self::derivados($no, $fin);
+        $fmt = static function (array $no, string $nivel, string $id, string $nome) use ($fin, $metaRoas, $semCusto): array {
+            $d = self::derivados($no, $fin, $semCusto);
             $r = [
                 'nivel' => $nivel, 'id' => $id, 'nome' => $nome,
                 'leads' => (int) $no['leads'], 'qualificados' => (int) $no['qualificados'], 'orcamentos' => (int) $no['orcamentos'],
@@ -358,7 +393,7 @@ final class PainelTrafego
      * na proporção do valor de cada ambiente. Venda sem ambiente com valor: vai inteira para a linha principal.
      * "Vendas" = vendas que têm a linha (uma venda com cozinha e quarto conta nas duas; o total não é a soma).
      */
-    private static function linhas(array $f, bool $fin): array
+    private static function linhas(array $f, bool $fin, bool $semCusto = false): array
     {
         [$w, $p] = PainelFiltro::where($f);
         $v = self::VENDA;
@@ -427,7 +462,7 @@ final class PainelTrafego
             ];
             if ($fin) {
                 $inv = (float) ($iv[$k]['investimento'] ?? 0.0);
-                $roas = self::div($x['faturamento_anuncio'], $inv);
+                $roas = $semCusto ? null : self::div($x['faturamento_anuncio'], $inv);
                 $linha += [
                     'investimento' => round($inv, 2),
                     'faturamento_anuncio' => round($x['faturamento_anuncio'], 2),

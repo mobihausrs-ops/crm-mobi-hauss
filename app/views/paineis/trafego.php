@@ -3,6 +3,8 @@ $fin = (bool) $d['financeiro'];
 $csv = static fn(string $t): string => url('/painel/trafego/csv?' . $qs . '&tabela=' . $t);
 $v = static fn($x, string $fmt): string => PainelFormato::valor($x, $fmt);
 $metaRoas = $d['meta_roas'];
+$semCusto = !empty($d['sem_custo']);
+$avisoSemCusto = 'Custos e ROAS em "—": o filtro de funil ou origem está ativo e o investimento não tem esse filtro (veja o aviso acima).';
 $q = $d['qualidade'];
 // Dados dos gráficos (só os números já permitidos ao perfil; o vendedor não recebe investimento)
 $graficos = [
@@ -49,7 +51,7 @@ $valoresOrdenacao = static function (array $x) use ($colunas): string {
 <div class="alert <?= ($q['pct'] ?? 0) >= 20 ? 'alert-warning' : 'alert-light border' ?> d-flex gap-2 align-items-start" role="status">
   <i class="bi bi-info-circle-fill mt-1" aria-hidden="true"></i>
   <div><strong>Qualidade da origem:</strong> <?= h(PainelFormato::num($q['pct'], 1)) ?>% dos leads do período
-    (<?= (int) $q['sem_origem'] ?> de <?= (int) $q['leads'] ?>) estão sem origem de anúncio (sem campanha).
+    (<?= h(PainelFormato::num($q['sem_origem'])) ?> de <?= h(PainelFormato::num($q['leads'])) ?>) estão sem origem de anúncio (sem campanha).
     <?php if (($q['pct'] ?? 0) >= 20 && Acesso::ehGestor()): ?>Confira em <a class="link-alvo" href="<?= h(url('/campanhas')) ?>">Campanhas &gt; Leads sem origem</a>.<?php endif; ?>
   </div>
 </div>
@@ -59,8 +61,13 @@ $valoresOrdenacao = static function (array $x) use ($colunas): string {
   <h2 class="h5 mb-0">Indicadores do período</h2>
   <a class="btn btn-outline-secondary btn-sm" href="<?= h($csv('indicadores')) ?>"><i class="bi bi-download" aria-hidden="true"></i>Exportar CSV</a>
 </div>
-<?php if ($fin && ($f['funil'] !== null || $f['origem'] !== null)): ?>
-<p class="small text-body-secondary">O investimento vem da Meta e não muda com os filtros de funil e origem (só com o de linha).</p>
+<?php if ($semCusto): ?>
+<div class="alert alert-warning d-flex gap-2 align-items-start aviso-sem-custo" role="note">
+  <i class="bi bi-exclamation-triangle-fill mt-1" aria-hidden="true"></i>
+  <div><strong>Filtro de funil ou origem ativo:</strong> o investimento e as conversas vêm da Meta, que não conhece o funil nem a origem do CRM.
+    Por isso custo por lead qualificado, custo por orçamento, custo por venda, ROAS e ROAS sobre margem aparecem como "—".
+    O investimento mostrado é o total sem esse filtro (ele só acompanha o filtro de linha).</div>
+</div>
 <?php endif; ?>
 <?php View::partial('painel_cartoes', ['cartoes' => $d['cartoes']]); ?>
 
@@ -69,7 +76,8 @@ $valoresOrdenacao = static function (array $x) use ($colunas): string {
     <div class="d-flex flex-wrap align-items-start justify-content-between gap-2">
       <div>
         <h2 class="h5 mb-1" id="tituloFunil"><?= $fin ? 'Do anúncio à venda: quantos passam por cada etapa?' : 'Dos leads à venda: quantos passam por cada etapa?' ?></h2>
-        <p class="small text-body-secondary mb-2"><?= $fin ? 'Só leads com origem de anúncio. Conversas = informadas pela Meta.' : 'Seus leads do período.' ?></p>
+        <p class="small text-body-secondary mb-2"><?= $fin ? 'Só leads com origem de anúncio. Conversas = informadas pela Meta (outra fonte).' : 'Seus leads do período.' ?>
+          <?= $f['coorte'] === 'venda' ? '<strong>Funil e taxas sempre pela data do lead</strong> (leads criados no período e até onde chegaram), também nesta leitura.' : '' ?></p>
       </div>
       <a class="btn btn-outline-secondary btn-sm" href="<?= h($csv('funil')) ?>"><i class="bi bi-download" aria-hidden="true"></i>Exportar CSV</a>
     </div>
@@ -78,7 +86,7 @@ $valoresOrdenacao = static function (array $x) use ($colunas): string {
       <li>
         <span class="funil-rotulo"><?= h($e['rotulo']) ?></span>
         <span class="funil-n"><?= h(PainelFormato::num($e['n'])) ?></span>
-        <?php if ($i > 0): ?><span class="funil-taxa"><i class="bi bi-arrow-return-right" aria-hidden="true"></i> <?= h($v($e['taxa'], 'pct')) ?> da etapa anterior</span><?php endif; ?>
+        <?php if ($i > 0): ?><span class="funil-taxa"><i class="bi bi-arrow-return-right" aria-hidden="true"></i> <?= h($v($e['taxa'], 'pct')) ?> da etapa anterior<?= ($e['nota'] ?? '') !== '' ? ' (' . h($e['nota']) . ')' : '' ?></span><?php endif; ?>
       </li>
       <?php endforeach; ?>
     </ol>
@@ -95,7 +103,8 @@ $valoresOrdenacao = static function (array $x) use ($colunas): string {
         <h2 class="h5 mb-1" id="tituloCampanhas">Quais campanhas trazem venda<?= $fin ? ' e a que custo' : '' ?>?</h2>
         <p class="small text-body-secondary mb-2">Venda conta para a campanha e o anúncio da oportunidade. Toque no nome para abrir conjuntos e anúncios; toque no título da coluna para ordenar.
           <?php if ($fin): ?>
-            <?php if ($metaRoas !== null): ?>Meta de ROAS: <strong><?= h(PainelFormato::num($metaRoas, 2)) ?></strong> (seta verde: na meta ou acima; seta vermelha: abaixo).
+            <?php if ($semCusto): ?><?= h($avisoSemCusto) ?>
+            <?php elseif ($metaRoas !== null): ?>Meta de ROAS: <strong><?= h(PainelFormato::valor($metaRoas, 'roas')) ?></strong> (seta verde: na meta ou acima; seta vermelha: abaixo).
             <?php else: ?>Meta de ROAS não definida: defina em <a class="link-alvo" href="<?= h(url('/configuracoes?aba=metas')) ?>">Configurações &gt; Metas e painéis</a> para o destaque verde/vermelho.<?php endif; ?>
           <?php endif; ?>
         </p>
@@ -199,7 +208,8 @@ $valoresOrdenacao = static function (array $x) use ($colunas): string {
         <p class="small text-body-secondary mb-2">Venda com vários ambientes é repartida entre as linhas na proporção do valor de cada ambiente; sem ambientes, vai inteira para a linha principal.
           Uma venda com duas linhas conta nas duas em "Vendas".
           <?php if ($fin): ?>Investimento atribuído pela linha do anúncio (ou do conjunto, ou da campanha). ROAS sobre margem = ROAS × margem da linha
-          (<a class="link-alvo" href="<?= h(url('/configuracoes?aba=listas&tipo=linha')) ?>">margem em Configurações &gt; Listas</a>).<?php endif; ?></p>
+          (<a class="link-alvo" href="<?= h(url('/configuracoes?aba=listas&tipo=linha')) ?>">margem em Configurações &gt; Listas</a>).<?php endif; ?>
+          <?= $semCusto ? h($avisoSemCusto) : '' ?></p>
       </div>
       <a class="btn btn-outline-secondary btn-sm" href="<?= h($csv('linhas')) ?>"><i class="bi bi-download" aria-hidden="true"></i>Exportar CSV</a>
     </div>

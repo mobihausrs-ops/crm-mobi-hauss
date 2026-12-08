@@ -76,6 +76,7 @@ final class CampanhasController
             'antes' => ['linha' => $atual['linha_id'], 'frase' => $atual['frase_inicial']],
             'depois' => ['linha' => $linha, 'frase' => $frase],
         ]);
+        PainelCache::limpar(); // a linha da campanha/conjunto/anúncio muda o investimento por linha
         Retorno::ok('Alterações salvas em "' . $atual['nome'] . '".', $volta);
     }
 

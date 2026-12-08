@@ -67,5 +67,5 @@ $s = static fn($v): ?string => $v === null ? null : (string) $v;
 <?php if (!empty($f['aviso'])): ?><div class="alert alert-warning"><?= h($f['aviso']) ?></div><?php endif; ?>
 <p class="small text-body-secondary mb-3">
   Período: <strong><?= h(PainelFiltro::rotulo($f['de'], $f['ate'])) ?></strong>, comparado com <?= h(PainelFiltro::rotulo($f['ant_de'], $f['ant_ate'])) ?>.
-  Números calculados às <?= h(data_br($geradoEm, 'H:i')) ?> (atualizam a cada 5 minutos). Horário de <?= h(fuso_exibicao()->getName()) ?>.
+  Números calculados às <?= h(data_br($geradoEm, 'H:i')) ?> (atualizam a cada 5 minutos). <?= h(ConfiguracoesController::rotuloFuso(fuso_exibicao()->getName())) ?>.
 </p>

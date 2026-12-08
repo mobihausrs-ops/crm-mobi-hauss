@@ -15,21 +15,24 @@ final class PainelAtendimento
         $prazo = Automacoes::minutosAlerta();
         $a = self::resposta($f, $f['de'], $f['ate'], $prazo);
         $b = self::resposta($f, $f['ant_de'], $f['ant_ate'], $prazo);
-        $ta = PainelTrafego::oport($f, $f['de'], $f['ate'], null)[''] ?? PainelTrafego::ZERO;
-        $tb = PainelTrafego::oport($f, $f['ant_de'], $f['ant_ate'], null)[''] ?? PainelTrafego::ZERO;
+        // Conversão lead → venda: sempre pela coorte do lead (vendas dos leads criados no período), nas duas leituras
+        $coorteLead = ['coorte' => 'lead'] + $f;
+        $ta = PainelTrafego::oport($coorteLead, $f['de'], $f['ate'], null)[''] ?? PainelTrafego::ZERO;
+        $tb = PainelTrafego::oport($coorteLead, $f['ant_de'], $f['ant_ate'], null)[''] ?? PainelTrafego::ZERO;
+        $pl = [PainelFormato::class, 'plural'];
         $fa = self::tempoFechar($f, $f['de'], $f['ate']);
         $fb = self::tempoFechar($f, $f['ant_de'], $f['ant_ate']);
         $c = [];
         $add = static function (string $k, string $rotulo, $va, $vb, string $fmt, bool $sobeBom, string $nota = '') use (&$c): void {
             $c[] = ['chave' => $k, 'rotulo' => $rotulo, 'valor' => $va, 'anterior' => $vb, 'formato' => $fmt, 'sobe_bom' => $sobeBom, 'nota' => $nota];
         };
-        $add('resp_media', 'Tempo médio da 1ª resposta', $a['media'], $b['media'], 'min', false, 'em horário comercial; ' . $a['respondidos'] . ' leads respondidos');
+        $add('resp_media', 'Tempo médio da 1ª resposta', $a['media'], $b['media'], 'min', false, 'em horário comercial; ' . $pl($a['respondidos'], 'lead respondido', 'leads respondidos'));
         $add('resp_mediana', 'Tempo mediano da 1ª resposta', $a['mediana'], $b['mediana'], 'min', false, 'metade dos leads foi respondida até este tempo');
         $add('sem_resposta', 'Conversas sem resposta agora', self::semRespostaAgora($f), null, 'int', false, 'agora (sem comparação com período)');
-        $add('no_prazo', '% respondidas em até ' . $prazo . ' min', PainelTrafego::div($a['no_prazo'], $a['respondidos'], 100), PainelTrafego::div($b['no_prazo'], $b['respondidos'], 100), 'pct', true, $a['no_prazo'] . ' de ' . $a['respondidos'] . ' respondidos; ' . $a['sem_resposta'] . ' ainda sem resposta');
+        $add('no_prazo', '% respondidas em até ' . $prazo . ' min', PainelTrafego::div($a['no_prazo'], $a['respondidos'], 100), PainelTrafego::div($b['no_prazo'], $b['respondidos'], 100), 'pct', true, PainelFormato::num($a['no_prazo']) . ' de ' . $pl($a['respondidos'], 'respondido', 'respondidos') . '; ' . PainelFormato::num($a['sem_resposta']) . ' ainda sem resposta');
         $add('alertas', 'Alertas "Lead sem atendimento"', self::alertas($f, $f['de'], $f['ate']), self::alertas($f, $f['ant_de'], $f['ant_ate']), 'int', false, 'leads que passaram de ' . $prazo . ' min sem resposta');
         $add('followups', 'Follow-ups atrasados', self::followupsAtrasados($f), null, 'int', false, 'agora (sem comparação com período)');
-        $add('conversao', 'Conversão lead → venda', PainelTrafego::div($ta['vendas'], $ta['leads'], 100), PainelTrafego::div($tb['vendas'], $tb['leads'], 100), 'pct', true, $ta['vendas'] . ' vendas de ' . $ta['leads'] . ' leads');
+        $add('conversao', 'Conversão lead → venda', PainelTrafego::div($ta['vendas'], $ta['leads'], 100), PainelTrafego::div($tb['vendas'], $tb['leads'], 100), 'pct', true, $pl($ta['vendas'], 'venda', 'vendas') . ' de ' . $pl($ta['leads'], 'lead', 'leads') . ($f['coorte'] === 'venda' ? ' (sempre pela data do lead)' : ''));
         $add('fechar', 'Tempo médio até fechar', $fa['geral'], $fb['geral'], 'dias', false, self::notaFunis($fa['funis']));
         return [
             'cartoes' => $c,
@@ -52,7 +55,7 @@ final class PainelAtendimento
         }
         $p = [];
         foreach ($funis as $x) {
-            $p[] = $x['funil'] . ': ' . ($x['dias'] === null ? '—' : number_format($x['dias'], 1, ',', '.') . ' dias');
+            $p[] = $x['funil'] . ': ' . PainelFormato::valor($x['dias'], 'dias');
         }
         return implode(' · ', $p);
     }

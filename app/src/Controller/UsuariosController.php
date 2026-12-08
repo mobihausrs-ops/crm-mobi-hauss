@@ -87,6 +87,7 @@ final class UsuariosController
             $id = UsuarioRepository::criar($nome, $email, Senha::hash($senha), $perfil);
             Auditoria::registrar('usuario_criado', 'usuarios', $id, ['perfil' => $perfil]);
         }
+        PainelCache::limpar(); // nome e ativo mudam o bloco por vendedor
         Flash::sucesso('Usuário salvo.');
         redirecionar('/usuarios');
     }

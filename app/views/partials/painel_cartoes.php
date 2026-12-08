@@ -10,16 +10,16 @@
     <div class="card h-100 cartao-indicador" data-indicador="<?= h($c['chave']) ?>">
       <div class="card-body">
         <h2 class="cartao-rotulo"><?= h($c['rotulo']) ?></h2>
-        <p class="cartao-valor mb-1" data-valor><?= h($valor) ?></p>
+        <p class="cartao-valor<?= mb_strlen($valor) > 12 ? ' cartao-valor-longo' : '' ?> mb-1" data-valor><?= h($valor) ?></p>
         <p class="cartao-delta mb-1">
           <?php if (in_array($c['chave'], ['sem_resposta', 'followups'], true)): ?>
           <span class="text-body-secondary">situação atual</span>
           <?php elseif ($delta === null): ?>
-          <span class="text-body-secondary">sem comparação (anterior: <?= h(PainelFormato::valor($c['anterior'], $c['formato'])) ?>)</span>
+          <span class="text-body-secondary">sem comparação (anterior: <span class="text-nowrap"><?= h(PainelFormato::valor($c['anterior'], $c['formato'])) ?></span>)</span>
           <?php else: ?>
           <span class="<?= h($delta['classe']) ?>"><i class="bi <?= h($delta['icone']) ?>" aria-hidden="true"></i>
             <span class="visually-hidden"><?= h($delta['leitura']) ?></span><span aria-hidden="true"><?= h($delta['texto']) ?></span></span>
-          <span class="text-body-secondary">· antes <?= h(PainelFormato::valor($c['anterior'], $c['formato'])) ?></span>
+          <span class="text-body-secondary">· antes <span class="text-nowrap"><?= h(PainelFormato::valor($c['anterior'], $c['formato'])) ?></span></span>
           <?php endif; ?>
         </p>
         <?php if ($c['nota'] !== ''): ?><p class="cartao-nota mb-0"><?= h($c['nota']) ?></p><?php endif; ?>

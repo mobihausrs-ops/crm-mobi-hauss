@@ -16,6 +16,14 @@ final class ConfiguracoesController
         'America/Rio_Branco' => 'Rio Branco (America/Rio_Branco)',
         'America/Noronha' => 'Fernando de Noronha (America/Noronha)',
     ];
+    /** Nome amigável do fuso para a tela: "Horário de Brasília", "Horário de Manaus"... (nunca o identificador técnico). */
+    public static function rotuloFuso(string $id): string
+    {
+        $rotulo = self::FUSOS[$id] ?? '';
+        $cidade = $rotulo !== '' ? trim((string) strstr($rotulo, ' (', true)) : '';
+        return $cidade !== '' ? 'Horário de ' . $cidade : 'Horário da loja';
+    }
+
     private const CAMPOS_EMPRESA = [
         'empresa_nome' => 120, 'empresa_cnpj' => 18, 'empresa_whatsapp' => 20, 'empresa_email' => 190,
         'empresa_endereco' => 255, 'empresa_cidade' => 100, 'empresa_uf' => 2,
@@ -107,6 +115,7 @@ final class ConfiguracoesController
             Auditoria::registrar('funil_criado', 'funis', $id, ['nome' => $nome]);
             Flash::sucesso('Funil criado com as etapas básicas. Ajuste as etapas abaixo.');
         }
+        PainelCache::limpar(); // muda os números ou nomes dos painéis
         redirecionar('/configuracoes?aba=funis&funil=' . $id);
     }
 
@@ -168,6 +177,7 @@ final class ConfiguracoesController
             Auditoria::registrar('etapa_criada', 'etapas', $id, $d);
             Flash::sucesso('Etapa "' . $d['nome'] . '" criada no fim do funil. Arraste para a posição certa.');
         }
+        PainelCache::limpar(); // muda os números ou nomes dos painéis
         redirecionar('/configuracoes?aba=funis&funil=' . $funilId);
     }
 
@@ -190,6 +200,7 @@ final class ConfiguracoesController
         }
         EtapaRepository::ordenar($funilId, $ids);
         Auditoria::registrar('etapas_ordenadas', 'funis', $funilId, ['ordem' => $ids]);
+        PainelCache::limpar(); // muda os números ou nomes dos painéis
         Resposta::json(['ok' => true]);
     }
 
@@ -234,6 +245,7 @@ final class ConfiguracoesController
             Auditoria::registrar('lista_criada', 'listas', $id, ['tipo' => $tipo, 'valor' => $valor]);
             Flash::sucesso('Item "' . $valor . '" adicionado.');
         }
+        PainelCache::limpar(); // margem, nome e ativo das linhas/origens/motivos mudam os painéis
         redirecionar('/configuracoes?aba=listas&tipo=' . $tipo);
     }
 
@@ -256,6 +268,7 @@ final class ConfiguracoesController
         }
         ListaRepository::ordenar($tipo, $ids);
         Auditoria::registrar('lista_ordenada', 'listas', null, ['tipo' => $tipo]);
+        PainelCache::limpar(); // muda os números ou nomes dos painéis
         Resposta::json(['ok' => true]);
     }
 
@@ -294,6 +307,7 @@ final class ConfiguracoesController
         ConfiguracaoRepository::set('fuso_horario', $fuso);
         ConfiguracaoRepository::set('alerta_sem_atendimento_min', (string) $alerta);
         Auditoria::registrar('horario_editado', 'configuracoes', null, ['horario' => $horario, 'fuso' => $fuso, 'alerta_min' => $alerta]);
+        PainelCache::limpar(); // fuso (dia local) e prazo do alerta mudam os painéis
         Flash::sucesso('Horário comercial salvo.');
         redirecionar('/configuracoes?aba=horario');
     }

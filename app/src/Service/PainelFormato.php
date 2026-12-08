@@ -13,12 +13,18 @@ final class PainelFormato
         return match ($fmt) {
             'moeda' => str_replace('R$ ', "R$\u{00A0}", moeda($v)), // sem quebra entre R$ e o número
             'pct' => self::num($v, 1) . '%',
-            'roas' => self::num($v, 2),
+            'roas' => self::num($v, 2) . 'x', // na tela "2,35x"; no CSV o número puro (csv())
             'min' => self::minutos($v),
             'dias' => self::num($v, 1) . ($v >= 0.95 && $v < 1.05 ? ' dia' : ' dias'),
             'msgs' => self::num($v, 0) . ((int) round($v) === 1 ? ' mensagem' : ' mensagens'),
             default => self::num($v, 0),
         };
+    }
+
+    /** "1 venda", "2 vendas", "0 vendas" (número no formato brasileiro). */
+    public static function plural(int|float $n, string $singular, string $plural): string
+    {
+        return self::num($n, 0) . ' ' . ((int) round($n) === 1 ? $singular : $plural);
     }
 
     public static function num(float|int|null $v, int $casas = 0): string
