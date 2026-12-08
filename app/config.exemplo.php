@@ -31,4 +31,10 @@ return [
         'app_secret' => '',
         'graph_base' => 'https://graph.facebook.com', // só muda em teste (servidor falso local)
     ],
+    // Meta Marketing API (Etapa 5, só leitura): token de usuário do sistema com a permissão ads_read na conta de anúncios.
+    // Pode ser o mesmo usuário do sistema do WhatsApp, desde que tenha ads_read. A usuária digita aqui; nunca no Git nem no chat.
+    'meta_ads' => [
+        'token' => '',
+        'graph_base' => 'https://graph.facebook.com', // só muda em teste (simulador local)
+    ],
 ];

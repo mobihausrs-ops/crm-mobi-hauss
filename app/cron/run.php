@@ -48,6 +48,13 @@ try {
     }
     $r += Automacoes::executar();
     ConfiguracaoRepository::set('cron_ultima_execucao', agora_utc());
+    // Etapa 5: Meta Marketing API por último (chamadas de rede não atrasam o WhatsApp nem as automações).
+    // Janelas internas: estrutura a cada 6 h; insights uma vez por dia a partir das 6h locais; um lote da carga inicial por execução.
+    try {
+        $r += MetaSync::cron();
+    } catch (Throwable $e) {
+        Log::erro('Falha no cron (meta_ads)', ['tipo' => get_class($e), 'msg' => $e->getMessage(), 'arquivo' => basename($e->getFile()) . ':' . $e->getLine()]);
+    }
     $tempo = round(microtime(true) - $inicio, 2);
     $resumo = [];
     foreach ($r as $k => $v) {
