@@ -637,7 +637,30 @@ A interface foi conferida em 390x844, 1366x768 e 1366x625: sem rolagem lateral, 
 - `php ferramentas/conferir_migrations.php`: OK nas 13; com as 011-013 antigas, falha apontando os `ADD COLUMN IF NOT EXISTS` e os ALTER diretos.
 - Não testado aqui: Hostinger (versão real do banco), MariaDB abaixo de 10.6, LiteSpeed.
 
+## Publicação na Hostinger (08/12/2026, v1.0.1)
+- No ar, versão v1.0.1 (commit 7e00543):
+  - cópia: https://crm-teste.mobihauss.com.br
+  - produção: https://crm.mobihauss.com.br
+- Hospedagem: Hostinger Business, conta u143881669, site mobihauss.com.br, com PHP 8.3 e MySQL.
+  - Pastas públicas dos subdomínios: `public_html/crm-teste` e `public_html/crm`.
+  - Pasta `app/`: fica em `public_html/crm-teste-app/app` e `public_html/crm-app/app`, protegidas por `.htaccess` com `Require all denied` e `Options -Indexes`.
+  - O `caminho_app.php` de cada CRM aponta para lá.
+  - O `.htaccess` público de cada CRM só aceita o próprio host (outro host recebe 403, exceto `/.well-known/`).
+- Bancos de dados: `u143881669_crmteste` e `u143881669_crm`. As senhas foram definidas pela usuária no hPanel e não ficam registradas aqui.
+- Cron, um por CRM, a cada 5 minutos:
+  - `/usr/bin/php /home/u143881669/domains/mobihauss.com.br/public_html/crm-teste-app/app/cron/run.php`
+  - `/usr/bin/php /home/u143881669/domains/mobihauss.com.br/public_html/crm-app/app/cron/run.php`
+- install.php apagado nos dois. config.php com permissão 600.
+- Testes:
+  - Fase 3, na cópia: todos OK (segurança, HTTPS, login e bloqueio, Kanban com regras, ficha, tarefas, alerta de 10 min, agenda e pedido, painéis, backup e restauração, WhatsApp simulado, telas em 390 e 1366).
+  - Fase 5, na produção: segurança, login, Kanban, painéis e cron OK.
+  - Relatório e provas: pasta do projeto, `migracao/relatorio-fases-2-3-5.md` e `migracao/fase3-5/`.
+- A cópia foi restaurada do backup anterior aos testes: está sem dados de teste. A produção não recebeu dados de teste.
+- WhatsApp e Meta estão prontos e desligados na produção. O verify token já foi gerado; o token e o app_secret estão vazios. Passo a passo: `migracao/passo-a-passo-meta.md`.
+- Na cópia, `whatsapp.app_secret` tem um valor fictício de teste e não há token da Meta: a cópia nunca chama a Meta.
+
 ## Pendências
+- **Publicação (08/12/2026), com a usuária:** senha do e-mail (`email.smtp_senha`) no config.php dos dois CRMs, para a recuperação de senha funcionar; segredos da Meta na produção quando for ligar (`migracao/passo-a-passo-meta.md`); apagar a pasta antiga `crm-apps/crm-teste`; depois do go-live, carga de 5 mil leads e o restante da bateria.
 - **Primeira publicação na Hostinger é instalação do zero (conferido em 08/12/2026):** o `install.php` só aceita banco vazio, roda todas as migrations em ordem (001 a 013) e gera o `app/config.php` já com os blocos `whatsapp`, `meta_ads` e `conversoes`. Os itens antigos abaixo do tipo "rodar a migration NNN" e "acrescentar o bloco X ao `app/config.php`" (Etapas 4 a 9) valem só para um servidor já instalado; na primeira publicação não se roda migration à mão.
 - **Etapa 9: lista completa das ressalvas do portão (gravidade, bloqueio e dono): `docs/RESSALVAS_PORTAO_ETAPA9.md`.**
 - **Etapa 9 (para o squad aprovar):**
