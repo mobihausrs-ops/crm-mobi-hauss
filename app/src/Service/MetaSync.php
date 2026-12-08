@@ -3,9 +3,12 @@
 // - Estrutura (campanhas, conjuntos, anúncios) a cada 6 h, com upsert.
 // - Insights diários por anúncio (level=ad, time_increment=1), agregados em conjunto e campanha, com upsert por
 //   (data, nível, objeto). A data é a date_start da Meta, já no fuso da conta (America/Sao_Paulo), gravada como DATE.
-// - Reprocessa sempre os últimos 3 dias (mais hoje) às 6h locais; carga inicial em lotes de 7 dias.
-// - Resolve a atribuição das oportunidades que só têm anuncio_id.
-// Tudo idempotente e sob trava (GET_LOCK): o cron e o botão nunca rodam juntos.
+// - Às 6h locais: janela de min(último dia ok − 3, hoje − 3) até hoje (no máximo 30 dias), em lotes de 7 dias, para
+//   recuperar dias perdidos depois de uma falha longa. Releitura de ontem e hoje às 8h, 11h, 14h, 17h e 20h.
+// - Carga inicial em lotes de 7 dias. Resolve a atribuição das oportunidades que só têm anuncio_id.
+// - Trava própria GET_LOCK('crm_meta_sync'), fora da trava do cron do WhatsApp (run.php): o cron, o botão e a carga
+//   nunca gravam ao mesmo tempo, e o WhatsApp nunca espera a Meta. Toda gravação de insights confere a trava.
+// - Prazo total por execução (cron 120 s, botão 240 s, lote da carga 150 s), conferido antes de cada chamada.
 declare(strict_types=1);
 
 final class MetaSync
@@ -13,10 +16,21 @@ final class MetaSync
     private const TRAVA = 'crm_meta_sync';
     public const LOTE_DIAS = 7;
     public const DIAS_REPROCESSO = 3;
+    public const JANELA_MAX_DIAS = 30;          // recuperação automática: no máximo 30 dias para trás
     public const HORA_INSIGHTS = 6;            // 6h da manhã, horário local
+    public const HORAS_RELEITURA = [8, 11, 14, 17, 20]; // releitura de ontem e hoje (horário local da loja)
     public const INTERVALO_ESTRUTURA = 21600;  // 6 h
+    public const PRAZO_CRON = 120;             // segundos por execução do cron
+    public const PRAZO_BOTAO = 240;            // "Sincronizar agora"
+    public const PRAZO_LOTE = 150;             // um lote da carga pela tela (set_time_limit 180)
+    public const PRAZO_TESTE = 30;             // "Testar token"
+    public const PRAZO_ATRIBUICAO = 15;        // atribuição manual que busca o anúncio
+    private const MINIMO_PARA_PARTE = 30;      // não começa uma parte (estrutura, lote) com menos que isso de prazo
     private const ESPERA_APOS_FALHA = 1800;    // 30 min entre tentativas que falharam
     private const PAUSA_LIMITE_MIN = 900;      // limite de uso: pausa mínima de 15 min
+    /** GET /{id}: timeout curto e sem nova tentativa (atribuição e objetos ausentes). */
+    public const OP_CURTA = ['timeout' => MetaGraph::TIMEOUT_CURTO, 'tentativas' => 1];
+    private const OP_ESTRUTURA = ['timeout' => 30];
 
     /** effective_status do anúncio (lista oficial, pesquisa seção 2): inclui pausados, arquivados e excluídos. */
     private const STATUS_ANUNCIO = ['ACTIVE', 'PAUSED', 'DELETED', 'PENDING_REVIEW', 'DISAPPROVED', 'PREAPPROVED',
@@ -29,9 +43,20 @@ final class MetaSync
     ];
     private const ARESTAS = ['campanha' => 'campaigns', 'conjunto' => 'adsets', 'anuncio' => 'ads'];
 
+    /** Relógio (troca só em teste, para provar as janelas de horário sem mudar a hora do servidor). */
+    public static $relogio = null;
+
+    private static function agoraLocal(): DateTimeImmutable
+    {
+        if (is_callable(self::$relogio)) {
+            return (self::$relogio)();
+        }
+        return new DateTimeImmutable('now', fuso_exibicao());
+    }
+
     // =========================================================== Entradas
 
-    /** Cron (run.php a cada 5 min): decide o que roda pelas janelas internas. */
+    /** Cron (run.php a cada 5 min, fora da trava do WhatsApp): decide o que roda pelas janelas internas. */
     public static function cron(): array
     {
         if (!MetaAdsConfig::configurado()) {
@@ -41,17 +66,21 @@ final class MetaSync
             return ['meta_pausado' => 1];
         }
         $r = [];
-        $trava = self::travar();
-        if (!$trava) {
+        if (!self::travar()) {
             return ['meta_ocupado' => 1];
         }
+        MetaGraph::definirPrazo(self::PRAZO_CRON);
         try {
             $alerta = MetaAdsConfig::alerta();
             // 1) Atribuição (consulta ao banco sempre; busca na Meta só sem aviso de token)
             $r['meta_atribuicoes'] = self::resolverAtribuicoes($alerta ? 0 : 10);
+            if (MetaAdsConfig::pausadoAte() !== null) {
+                return $r + ['meta_pausado' => 1];
+            }
 
             // 2) Estrutura a cada 6 h
-            if (self::venceu('meta_ads_estrutura_ok_em', self::INTERVALO_ESTRUTURA) && self::podeTentar('meta_ads_estrutura_tentativa_em')) {
+            if (self::venceu('meta_ads_estrutura_ok_em', self::INTERVALO_ESTRUTURA) && self::podeTentar('meta_ads_estrutura_tentativa_em')
+                && MetaGraph::restante() >= self::MINIMO_PARA_PARTE) {
                 $x = self::executar('estrutura', 'cron', null, null, static fn() => self::estrutura());
                 $r['meta_estrutura'] = $x['ok'] ? 1 : 0;
                 if (!$x['ok'] && self::paraTudo($x)) {
@@ -59,62 +88,192 @@ final class MetaSync
                 }
             }
 
-            // 3) Insights diários a partir das 6h locais (últimos 3 dias + hoje), uma vez por dia
-            $agoraLocal = new DateTimeImmutable('now', fuso_exibicao());
+            // 3) Insights a partir das 6h locais, uma vez por dia: recupera de min(último dia ok − 3, hoje − 3) até hoje
+            $agoraLocal = self::agoraLocal();
             $hoje = $agoraLocal->format('Y-m-d');
-            if ((int) $agoraLocal->format('G') >= self::HORA_INSIGHTS
-                && ConfiguracaoRepository::get('meta_ads_insights_dia') !== $hoje
+            $hora = (int) $agoraLocal->format('G');
+            if ($hora >= self::HORA_INSIGHTS && ConfiguracaoRepository::get('meta_ads_insights_dia') !== $hoje
                 && self::podeTentar('meta_ads_insights_tentativa_em')) {
-                [$de, $ate] = self::janelaReprocesso();
-                $x = self::executar('insights', 'cron', $de, $ate, static fn() => self::insights($de, $ate));
-                if ($x['ok']) {
-                    ConfiguracaoRepository::set('meta_ads_insights_dia', $hoje);
-                }
+                $x = self::recuperarInsights('cron');
                 $r['meta_insights'] = $x['ok'] ? 1 : 0;
+                $r['meta_insights_lotes'] = $x['lotes'];
+                if ($x['ok'] && $x['completo']) {
+                    ConfiguracaoRepository::set('meta_ads_insights_dia', $hoje);
+                    // a releitura do horário atual já está coberta por esta leitura
+                    $slot = self::slotReleitura($hora);
+                    if ($slot !== null) {
+                        ConfiguracaoRepository::set('meta_ads_releitura', $hoje . ' ' . $slot);
+                    }
+                }
                 if (!$x['ok'] && self::paraTudo($x)) {
+                    return $r;
+                }
+            } elseif (ConfiguracaoRepository::get('meta_ads_insights_dia') === $hoje
+                && ($slot = self::slotReleitura($hora)) !== null
+                && ConfiguracaoRepository::get('meta_ads_releitura') !== $hoje . ' ' . $slot
+                && self::podeTentar('meta_ads_insights_tentativa_em')
+                && MetaGraph::restante() >= self::MINIMO_PARA_PARTE) {
+                // 3b) Releitura de ontem e hoje a cada 3 h entre 8h e 20h (horário da loja)
+                $ontem = (new DateTimeImmutable($hoje))->modify('-1 day')->format('Y-m-d');
+                $x = self::executar('insights', 'cron', $ontem, $hoje, static fn() => self::insights($ontem, $hoje));
+                $r['meta_releitura'] = $x['ok'] ? 1 : 0;
+                if ($x['ok']) {
+                    ConfiguracaoRepository::set('meta_ads_releitura', $hoje . ' ' . $slot);
+                    self::marcarOkAte($hoje);
+                } elseif (self::paraTudo($x)) {
                     return $r;
                 }
             }
 
-            // 4) Carga inicial: um lote por execução
+            // 4) Carga inicial: um lote por execução, se ainda houver prazo
             $carga = self::carga();
-            if ($carga && $carga['status'] === 'andamento' && self::podeTentar('meta_ads_carga_tentativa_em', 300)) {
+            if ($carga && $carga['status'] === 'andamento' && self::podeTentar('meta_ads_carga_tentativa_em', 300)
+                && MetaGraph::restante() >= self::MINIMO_PARA_PARTE) {
                 $x = self::loteCargaSemTrava('cron');
                 $r['meta_carga_lote'] = $x['ok'] ? 1 : 0;
             }
         } finally {
+            MetaGraph::semPrazo();
             self::destravar();
         }
         return $r;
     }
 
-    /** Botão "Sincronizar agora": estrutura + insights dos últimos 3 dias e hoje + atribuição. */
+    /** Horário de releitura em vigor (8, 11, 14, 17 ou 20) ou null fora da faixa 8h–20h59. */
+    public static function slotReleitura(int $hora): ?int
+    {
+        $slot = null;
+        foreach (self::HORAS_RELEITURA as $h) {
+            if ($hora >= $h) {
+                $slot = $h;
+            }
+        }
+        return ($slot !== null && $hora <= 20) ? $slot : null;
+    }
+
+    /** Botão "Sincronizar agora": estrutura + insights da janela de recuperação (lotes de 7 dias) + atribuição. */
     public static function sincronizarAgora(?int $usuarioId): array
     {
         if (!self::travar()) {
             return ['ok' => false, 'erro' => 'Já existe uma sincronização em andamento. Aguarde um minuto e tente de novo.'];
         }
+        MetaGraph::definirPrazo(self::PRAZO_BOTAO);
         try {
             $e = self::executar('estrutura', 'botao', null, null, static fn() => self::estrutura(), $usuarioId);
             if (!$e['ok']) {
                 return $e;
             }
-            [$de, $ate] = self::janelaReprocesso();
-            $i = self::executar('insights', 'botao', $de, $ate, static fn() => self::insights($de, $ate), $usuarioId);
+            $i = self::recuperarInsights('botao', $usuarioId);
             if (!$i['ok']) {
                 return $i;
             }
-            return ['ok' => true, 'msg' => 'Sincronizado: ' . $e['resumo'] . '; ' . $i['resumo'] . '.'];
+            $msg = 'Sincronizado: ' . $e['resumo'] . '; ' . implode('; ', $i['resumos']) . '.';
+            if (!$i['completo']) {
+                $msg .= ' Parte dos dias ficou para a próxima execução automática (tempo da sincronização esgotado).';
+            }
+            return ['ok' => true, 'msg' => $msg];
         } finally {
+            MetaGraph::semPrazo();
             self::destravar();
         }
+    }
+
+    /**
+     * Janela de insights: de min(último dia ok − 3, hoje − 3) até hoje, no máximo 30 dias para trás.
+     * "Último dia ok" = meta_ads_insights_ok_ate (maior dia lido com sucesso de forma contínua pela rotina diária).
+     */
+    public static function janelaRecuperacao(): array
+    {
+        $hoje = new DateTimeImmutable(self::agoraLocal()->format('Y-m-d'));
+        $ini = $hoje->modify('-' . self::DIAS_REPROCESSO . ' day')->format('Y-m-d');
+        $ok = (string) (ConfiguracaoRepository::get('meta_ads_insights_ok_ate') ?: ConfiguracaoRepository::get('meta_ads_insights_dia') ?: '');
+        if (Periodo::dataValida($ok)) {
+            $ini = min($ini, (new DateTimeImmutable($ok))->modify('-' . self::DIAS_REPROCESSO . ' day')->format('Y-m-d'));
+        }
+        $teto = $hoje->modify('-' . self::JANELA_MAX_DIAS . ' day')->format('Y-m-d');
+        return [max($ini, $teto), $hoje->format('Y-m-d')];
+    }
+
+    /** Divide [de, ate] em lotes de 7 dias (do mais antigo para o mais novo). */
+    public static function lotes(string $de, string $ate): array
+    {
+        $r = [];
+        for ($d = new DateTimeImmutable($de); $d->format('Y-m-d') <= $ate; $d = $d->modify('+' . self::LOTE_DIAS . ' day')) {
+            $r[] = [$d->format('Y-m-d'), min($d->modify('+' . (self::LOTE_DIAS - 1) . ' day')->format('Y-m-d'), $ate)];
+        }
+        return $r;
+    }
+
+    /** Lê a janela de recuperação em lotes, dentro do prazo. Para no primeiro erro; sem prazo, deixa o resto para depois. */
+    private static function recuperarInsights(string $origem, ?int $usuarioId = null): array
+    {
+        [$ini, $fim] = self::janelaRecuperacao();
+        $resumos = [];
+        $n = 0;
+        foreach (self::lotes($ini, $fim) as [$de, $ate]) {
+            if (MetaGraph::restante() < self::MINIMO_PARA_PARTE) {
+                return ['ok' => true, 'completo' => false, 'lotes' => $n, 'resumos' => $resumos ?: ['insights ficaram para a próxima execução']];
+            }
+            $x = self::executar('insights', $origem, $de, $ate, static fn() => self::insights($de, $ate), $usuarioId);
+            if (!$x['ok']) {
+                return $x + ['completo' => false, 'lotes' => $n, 'resumos' => $resumos];
+            }
+            $n++;
+            $resumos[] = $x['resumo'];
+            self::marcarOkAte($ate);
+        }
+        return ['ok' => true, 'completo' => true, 'lotes' => $n, 'resumos' => $resumos];
+    }
+
+    private static function marcarOkAte(string $ate): void
+    {
+        $atual = (string) ConfiguracaoRepository::get('meta_ads_insights_ok_ate', '');
+        if (!Periodo::dataValida($atual) || $ate > $atual) {
+            ConfiguracaoRepository::set('meta_ads_insights_ok_ate', $ate);
+        }
+    }
+
+    /**
+     * Dias sem insights lidos entre o início da carga (ou o primeiro dia lido) e hoje (ontem antes das 7h).
+     * Usa meta_insights_dias (dia lido com sucesso, mesmo sem gasto), não a falta de linhas de gasto.
+     * Devolve null quando não há o que avisar; senão ['inicio', 'total', 'dias' (até 10), 'antigos' (fora dos 30 dias)].
+     */
+    public static function diasSemInsights(): ?array
+    {
+        $c = self::carga();
+        if ($c && $c['status'] === 'andamento') {
+            return null; // a barra de progresso da carga já mostra o que falta
+        }
+        $ini = ($c && Periodo::dataValida((string) ($c['de'] ?? ''))) ? (string) $c['de'] : (string) (Db::valor('SELECT MIN(data) FROM meta_insights_dias') ?? '');
+        if (!Periodo::dataValida($ini)) {
+            return null;
+        }
+        $agora = self::agoraLocal();
+        $fim = (int) $agora->format('G') >= self::HORA_INSIGHTS + 1 ? $agora->format('Y-m-d') : $agora->modify('-1 day')->format('Y-m-d');
+        if ($ini > $fim) {
+            return null;
+        }
+        $lidos = array_flip(array_map('strval', array_column(Db::todas('SELECT data FROM meta_insights_dias WHERE data BETWEEN ? AND ?', [$ini, $fim]), 'data')));
+        $faltam = [];
+        foreach (self::datas($ini, $fim) as $d) {
+            if (!isset($lidos[$d])) {
+                $faltam[] = $d;
+            }
+        }
+        if (!$faltam) {
+            return null;
+        }
+        $teto = $agora->modify('-' . self::JANELA_MAX_DIAS . ' day')->format('Y-m-d');
+        return ['inicio' => $ini, 'total' => count($faltam), 'dias' => array_slice($faltam, 0, 10),
+                'antigos' => count(array_filter($faltam, static fn($d) => $d < $teto))];
     }
 
     /** Testar token: lê a conta (nome, status, moeda e fuso). */
     public static function testarToken(?int $usuarioId): array
     {
+        MetaGraph::definirPrazo(self::PRAZO_TESTE);
         $x = self::executar('teste', 'botao', null, null, static function (): array {
-            $d = MetaGraph::get('/' . MetaAdsConfig::contaId(), ['fields' => 'name,account_status,currency,timezone_name']);
+            $d = MetaGraph::get('/' . MetaAdsConfig::contaId(), ['fields' => 'name,account_status,currency,timezone_name'], ['timeout' => 20, 'tentativas' => 2]);
             $info = [
                 'ok' => true, 'em' => agora_utc(),
                 'nome' => mb_substr((string) ($d['name'] ?? ''), 0, 120),
@@ -125,6 +284,7 @@ final class MetaSync
             ConfiguracaoRepository::set('meta_ads_status_token', json_encode($info, JSON_UNESCAPED_UNICODE));
             return ['resumo' => 'Conta ' . ($info['nome'] !== '' ? $info['nome'] : MetaAdsConfig::contaId()) . ' (' . ($info['fuso'] ?: 'fuso não informado') . ')'] + $info;
         }, $usuarioId);
+        MetaGraph::semPrazo();
         if (!$x['ok']) {
             ConfiguracaoRepository::set('meta_ads_status_token', json_encode(['ok' => false, 'em' => agora_utc(), 'erro' => $x['erro']], JSON_UNESCAPED_UNICODE));
         }
@@ -167,9 +327,11 @@ final class MetaSync
         if (!self::travar()) {
             return ['ok' => false, 'ocupado' => true, 'erro' => 'Outra sincronização está em andamento; o próximo lote segue em instantes.', 'carga' => self::carga()];
         }
+        MetaGraph::definirPrazo(self::PRAZO_LOTE);
         try {
             return self::loteCargaSemTrava('botao', $usuarioId);
         } finally {
+            MetaGraph::semPrazo();
             self::destravar();
         }
     }
@@ -220,7 +382,7 @@ final class MetaSync
             $itens = [];
             // Sem filtro: só os vivos; arquivados só com effective_status=["ARCHIVED"] (pesquisa, seção 2)
             foreach ([$base, $base + ['effective_status' => ['ARCHIVED']]] as $q) {
-                foreach (MetaGraph::todos('/' . $conta . '/' . $aresta, $q) as $i) {
+                foreach (MetaGraph::todos('/' . $conta . '/' . $aresta, $q, 500, self::OP_ESTRUTURA) as $i) {
                     if (self::idValido($i['id'] ?? null)) {
                         $itens[(string) $i['id']] = $i;
                     }
@@ -249,7 +411,7 @@ final class MetaSync
             }
         });
         foreach (array_keys($faltaCamp) as $cid) {
-            self::garantir('campanha', (string) $cid);
+            self::garantirOuMinimo('campanha', (string) $cid);
         }
         Db::transacao(static function () use ($lidos, $visto): void {
             foreach ($lidos['conjunto'] as $j) {
@@ -257,7 +419,7 @@ final class MetaSync
             }
         });
         foreach (array_keys($faltaConj) as $jid) {
-            self::garantir('conjunto', (string) $jid);
+            self::garantirOuMinimo('conjunto', (string) $jid);
         }
         Db::transacao(static function () use ($lidos, $visto): void {
             foreach ($lidos['anuncio'] as $a) {
@@ -354,13 +516,13 @@ final class MetaSync
      * Lê um objeto pelo ID (GET /{id}) e grava; para anúncio também os pais. Objetos excluídos continuam legíveis pelo ID.
      * Devolve true se a Meta devolveu o objeto. Erros de acesso/limite sobem; "não existe" devolve false.
      */
-    public static function garantir(string $nivel, string $id): bool
+    public static function garantir(string $nivel, string $id, array $op = self::OP_CURTA): bool
     {
         if (!self::idValido($id)) {
             return false;
         }
         try {
-            $d = MetaGraph::get('/' . $id, ['fields' => self::CAMPOS[$nivel]]);
+            $d = MetaGraph::get('/' . $id, ['fields' => self::CAMPOS[$nivel]], $op);
         } catch (MetaGraphErro $e) {
             if (in_array($e->tipo, ['parametro', 'outro'], true)) {
                 return false;
@@ -375,14 +537,14 @@ final class MetaSync
                 $pai = (string) ($d[$campo] ?? '');
                 $tabela = $nv === 'campanha' ? 'meta_campanhas' : 'meta_conjuntos';
                 if (self::idValido($pai) && !Db::valor("SELECT 1 FROM $tabela WHERE id = ? AND nome NOT LIKE ?", [$pai, ($nv === 'campanha' ? 'Campanha ' : 'Conjunto ') . $pai])) {
-                    self::garantir($nv, $pai);
+                    self::garantir($nv, $pai, $op);
                 }
             }
             self::upsertAnuncio($d, null);
         } elseif ($nivel === 'conjunto') {
             $pai = (string) ($d['campaign_id'] ?? '');
             if (self::idValido($pai) && !Db::valor('SELECT 1 FROM meta_campanhas WHERE id = ?', [$pai])) {
-                self::garantir('campanha', $pai);
+                self::garantir('campanha', $pai, $op);
             }
             self::upsertConjunto($d, null);
         } else {
@@ -391,17 +553,36 @@ final class MetaSync
         return true;
     }
 
+    /** Pai ausente na estrutura: lê pelo ID; sem prazo ou com instabilidade, fica o registro mínimo (acesso e limite sobem). */
+    private static function garantirOuMinimo(string $nivel, string $id): void
+    {
+        try {
+            if (self::garantir($nivel, $id)) {
+                return;
+            }
+        } catch (MetaGraphErro $e) {
+            if ($e->deAcesso() || $e->tipo === 'limite') {
+                throw $e;
+            }
+        }
+        self::placeholder($nivel, $id);
+    }
+
     // =========================================================== Atribuição
 
     /**
-     * Oportunidades com anuncio_id e sem campanha (ou conjunto) recebem conjunto_id e campanha_id do cadastro.
-     * Anúncio fora do banco: busca GET /{ad_id} na hora (até $limiteBuscas por execução; "não existe" espera 24 h).
+     * Oportunidades com anuncio_id e sem campanha (ou conjunto) recebem conjunto_id e campanha_id do anúncio.
+     * Coerência: só preenche quando a campanha está vazia ou é a mesma do anúncio (nunca mistura campanha de um
+     * anúncio com conjunto de outro) e nunca mexe em atribuição manual (atribuicao_tipo = 'manual').
+     * Anúncio fora do banco: busca GET /{ad_id} na hora (timeout curto, sem nova tentativa; até $limiteBuscas por
+     * execução; "não existe" espera 24 h). Limite ou token: registra (pausa/aviso) e para de buscar.
      */
     public static function resolverAtribuicoes(int $limiteBuscas): int
     {
         $ops = Db::todas(
             "SELECT id, anuncio_id, conjunto_id, campanha_id, linha_principal_id FROM oportunidades
-             WHERE anuncio_id IS NOT NULL AND anuncio_id <> '' AND (campanha_id IS NULL OR conjunto_id IS NULL) AND excluido_em IS NULL
+             WHERE anuncio_id IS NOT NULL AND anuncio_id <> '' AND (campanha_id IS NULL OR conjunto_id IS NULL)
+               AND atribuicao_tipo <> 'manual' AND excluido_em IS NULL
              ORDER BY id DESC LIMIT 300"
         );
         if (!$ops) {
@@ -422,26 +603,31 @@ final class MetaSync
             if ((!$a || $a['campanha_id'] === null) && $buscas < $limiteBuscas && !isset($naoAchados[$ad]) && MetaAdsConfig::configurado()) {
                 $buscas++;
                 try {
-                    if (!self::garantir('anuncio', $ad)) {
+                    if (!self::garantir('anuncio', $ad, self::OP_CURTA)) {
                         $naoAchados[$ad] = agora_utc();
                     }
                 } catch (MetaGraphErro $e) {
                     Log::aviso('Meta Ads: anúncio do lead não lido', ['tipo' => $e->tipo, 'codigo' => $e->codigoMeta]);
                     if ($e->deAcesso() || $e->tipo === 'limite') {
                         self::tratarErro($e);
+                    }
+                    if ($e->deAcesso() || in_array($e->tipo, ['limite', 'prazo', 'conexao'], true)) {
                         $limiteBuscas = 0; // não insiste nesta execução
                     }
                 }
                 $a = self::anuncioComPais($ad);
             }
-            if (!$a || ($a['campanha_id'] === null && $a['conjunto_id'] === null)) {
+            if (!$a || $a['campanha_id'] === null) {
                 continue;
             }
+            if ($op['campanha_id'] !== null && (string) $op['campanha_id'] !== $a['campanha_id']) {
+                continue; // campanha já gravada é de outro anúncio: não mistura (fica para correção manual)
+            }
             $st = Db::q(
-                'UPDATE oportunidades SET conjunto_id = COALESCE(conjunto_id, ?), campanha_id = COALESCE(campanha_id, ?),
-                   linha_principal_id = COALESCE(linha_principal_id, ?)
-                 WHERE id = ? AND anuncio_id = ? AND (campanha_id IS NULL OR conjunto_id IS NULL)',
-                [$a['conjunto_id'], $a['campanha_id'], $a['linha_id'], (int) $op['id'], $ad]
+                "UPDATE oportunidades SET conjunto_id = COALESCE(?, conjunto_id), campanha_id = ?, linha_principal_id = COALESCE(linha_principal_id, ?)
+                 WHERE id = ? AND anuncio_id = ? AND (campanha_id IS NULL OR conjunto_id IS NULL)
+                   AND (campanha_id IS NULL OR campanha_id = ?) AND atribuicao_tipo <> 'manual'",
+                [$a['conjunto_id'], $a['campanha_id'], $a['linha_id'], (int) $op['id'], $ad, $a['campanha_id']]
             );
             if ($st->rowCount() > 0) {
                 $n++;
@@ -452,6 +638,12 @@ final class MetaSync
         }
         ConfiguracaoRepository::set('meta_ads_nao_encontrados', $naoAchados ? json_encode(array_slice($naoAchados, -500, null, true)) : null);
         return $n;
+    }
+
+    /** Anúncio do cadastro com conjunto, campanha e linha (anúncio > conjunto > campanha). Null se não existe. */
+    public static function anuncioInfo(string $ad): ?array
+    {
+        return self::idValido($ad) ? self::anuncioComPais($ad) : null;
     }
 
     private static function anuncioComPais(string $ad): ?array
@@ -470,19 +662,31 @@ final class MetaSync
 
     // =========================================================== Insights
 
-    /** Últimos 3 dias completos e hoje, no fuso da conta. */
-    public static function janelaReprocesso(): array
-    {
-        $hoje = new DateTimeImmutable(Periodo::hojeLocal());
-        return [$hoje->modify('-' . self::DIAS_REPROCESSO . ' day')->format('Y-m-d'), $hoje->format('Y-m-d')];
-    }
-
-    /** Lê e grava os insights de [$de, $ate] (datas locais da conta, inclusivas). */
+    /**
+     * Lê e grava os insights de [$de, $ate] (datas locais da conta, inclusivas).
+     * Sempre sob a trava crm_meta_sync: se quem chamou não a tem, pega aqui (ou recusa se outra execução está gravando).
+     * Assim duas execuções nunca apagam ou sobrescrevem o período uma da outra.
+     */
     public static function insights(string $de, string $ate): array
     {
         if (!Periodo::dataValida($de) || !Periodo::dataValida($ate) || $de > $ate) {
             throw new MetaGraphErro('config', 'Período inválido.');
         }
+        if (self::temTrava()) {
+            return self::insightsSobTrava($de, $ate);
+        }
+        if (!self::travar()) {
+            throw new MetaGraphErro('ocupado', 'Outra sincronização está gravando os insights; tente de novo em instantes.');
+        }
+        try {
+            return self::insightsSobTrava($de, $ate);
+        } finally {
+            self::destravar();
+        }
+    }
+
+    private static function insightsSobTrava(string $de, string $ate): array
+    {
         $linhas = self::lerInsightsAnuncio($de, $ate);
         $acao = MetaAdsConfig::actionConversa();
         $porData = [];
@@ -518,6 +722,9 @@ final class MetaSync
             $somaCent[$data] = ($somaCent[$data] ?? 0) + self::centavos($inv);
         }
 
+        if (!self::temTrava()) {
+            throw new RuntimeException('Gravação de insights sem a trava crm_meta_sync.');
+        }
         Db::transacao(static function () use ($registros, $porData, $de, $ate): void {
             foreach ($registros as $r) {
                 self::upsertInsight($r['data'], 'anuncio', $r['ad'], $r['camp'], $r['conj'], $r);
@@ -544,6 +751,11 @@ final class MetaSync
                     self::apagarAusentes($nivel, $d, $vistos[$d] ?? []);
                 }
             }
+            // Cobertura: dias lidos com sucesso (aviso de dias sem insights e recuperação)
+            $agora = agora_utc();
+            foreach (self::datas($de, $ate) as $d) {
+                Db::q('INSERT INTO meta_insights_dias (data, lido_em) VALUES (?, ?) ON DUPLICATE KEY UPDATE lido_em = VALUES(lido_em)', [$d, $agora]);
+            }
         });
 
         // Objetos citados nos insights e ausentes no cadastro (ex.: anúncio excluído): lidos pelo ID ou registro mínimo
@@ -563,7 +775,10 @@ final class MetaSync
                     if ($e->deAcesso()) {
                         throw $e;
                     }
-                    $buscas = 20; // limite ou instabilidade: o resto fica como registro mínimo
+                    if ($e->tipo === 'limite') {
+                        self::tratarErro($e); // pausa as próximas leituras; os insights deste período já estão gravados
+                    }
+                    $buscas = 20; // limite, prazo ou instabilidade: o resto fica como registro mínimo
                 }
             }
             if (!$ok) {
@@ -693,7 +908,8 @@ final class MetaSync
         }
     }
 
-    private static function tratarErro(MetaGraphErro $e): void
+    /** Registra o erro (último erro; aviso de token/permissão; pausa por limite). Usado também pela atribuição manual. */
+    public static function tratarErro(MetaGraphErro $e): void
     {
         $info = ['em' => agora_utc(), 'msg' => $e->getMessage(), 'tipo' => $e->tipo, 'codigo' => $e->codigoMeta];
         ConfiguracaoRepository::set('meta_ads_ultimo_erro', json_encode($info, JSON_UNESCAPED_UNICODE));
@@ -713,10 +929,10 @@ final class MetaSync
         }
     }
 
-    /** Erro que deve interromper o resto do cron (acesso ou limite). */
+    /** Erro que deve interromper o resto do cron (acesso, limite ou prazo esgotado). */
     private static function paraTudo(array $x): bool
     {
-        return in_array($x['tipo'] ?? '', ['token', 'permissao', 'config', 'limite'], true);
+        return in_array($x['tipo'] ?? '', ['token', 'permissao', 'config', 'limite', 'prazo'], true);
     }
 
     private static function venceu(string $chave, int $seg): bool
@@ -733,6 +949,12 @@ final class MetaSync
     private static function travar(): bool
     {
         return (int) Db::valor('SELECT GET_LOCK(?, 0)', [self::TRAVA]) === 1;
+    }
+
+    /** Esta conexão tem a trava crm_meta_sync? */
+    private static function temTrava(): bool
+    {
+        return (int) Db::valor('SELECT IS_USED_LOCK(?) = CONNECTION_ID()', [self::TRAVA]) === 1;
     }
 
     private static function destravar(): void

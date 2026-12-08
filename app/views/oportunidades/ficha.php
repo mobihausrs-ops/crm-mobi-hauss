@@ -238,21 +238,22 @@ $suf = 'f' . $id; // sufixo para IDs únicos na página
         <?php if (Acesso::ehGestor()): ?>
         <details>
           <summary class="small py-2">Corrigir atribuição</summary>
-          <form method="post" action="<?= h($base . '/atribuicao') ?>" data-ajax class="row g-2 mt-1">
+          <form method="post" action="<?= h($base . '/atribuicao') ?>" data-ajax data-excludente class="row g-2 mt-1">
             <?= Csrf::campo() ?>
             <div class="col-12 col-sm-6">
               <label class="form-label small mb-1" for="atAnuncio<?= $suf ?>">ID do anúncio</label>
-              <input class="form-control" id="atAnuncio<?= $suf ?>" name="anuncio_id" inputmode="numeric" pattern="\d{1,32}" maxlength="32" value="<?= h((string) $op['anuncio_id']) ?>">
+              <input class="form-control" id="atAnuncio<?= $suf ?>" name="anuncio_id" inputmode="numeric" pattern="\d{1,32}" maxlength="32" value="<?= h((string) $op['anuncio_id']) ?>" data-excl>
             </div>
             <div class="col-12 col-sm-6">
               <label class="form-label small mb-1" for="atCampanha<?= $suf ?>">ID da campanha</label>
-              <input class="form-control" id="atCampanha<?= $suf ?>" name="campanha_id" inputmode="numeric" pattern="\d{1,32}" maxlength="32" value="<?= h((string) $op['campanha_id']) ?>">
+              <input class="form-control" id="atCampanha<?= $suf ?>" name="campanha_id" inputmode="numeric" pattern="\d{1,32}" maxlength="32" value="<?= h((string) $op['campanha_id']) ?>" data-excl>
             </div>
             <div class="col-12">
               <label class="form-label small mb-1" for="atOrigem<?= $suf ?>">Origem</label>
               <select class="form-select" id="atOrigem<?= $suf ?>" name="origem_id"><?php View::partial('opcoes', ['itens' => $listas['origem'], 'sel' => $op['origem_id'], 'vazio' => null]); ?></select>
             </div>
-            <div class="col-12 small text-body-secondary">Deixe os dois IDs vazios para remover a atribuição. A alteração fica registrada na auditoria.</div>
+            <div class="col-12 small text-body-secondary">Informe o anúncio (a campanha e o conjunto vêm dele) <strong>ou</strong> a campanha, não os dois. Deixe os dois vazios para remover a atribuição. A alteração fica registrada na auditoria.</div>
+            <p class="col-12 small mb-0 text-body-secondary" data-excl-aviso role="status"></p>
             <div class="col-12"><button class="btn btn-outline-primary" type="submit">Salvar atribuição</button></div>
           </form>
         </details>

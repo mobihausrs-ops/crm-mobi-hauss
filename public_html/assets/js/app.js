@@ -161,3 +161,25 @@
     });
   });
 })();
+
+/* Etapa 5: campos excludentes na atribuição (campanha OU anúncio). Ao preencher um, o outro é limpo:
+   com anúncio, campanha e conjunto vêm do próprio anúncio (o servidor recusa campanha diferente).
+   Delegação no documento: vale também para a ficha carregada depois na tela de Conversas. */
+(function () {
+  'use strict';
+  function limparOutros(ev) {
+    var campo = ev.target;
+    if (!campo || !campo.matches || !campo.matches('[data-excl]')) { return; }
+    var form = campo.closest('form[data-excludente]');
+    if (!form || String(campo.value).trim() === '') { return; }
+    form.querySelectorAll('[data-excl]').forEach(function (outro) {
+      if (outro !== campo && outro.value !== '') {
+        outro.value = '';
+        var aviso = form.querySelector('[data-excl-aviso]');
+        if (aviso) { aviso.textContent = 'Use a campanha ou o anúncio, não os dois: o outro campo foi limpo.'; }
+      }
+    });
+  }
+  document.addEventListener('input', limparOutros);
+  document.addEventListener('change', limparOutros);
+})();

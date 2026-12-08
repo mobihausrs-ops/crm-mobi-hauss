@@ -1,7 +1,8 @@
 <?php
 // Cron principal (Hostinger: a cada 5 minutos). Exemplo no hPanel > Avançado > Cron Jobs:
 //   */5 * * * *  /usr/bin/php /home/USUARIO/domains/crm.mobihauss.com.br/app/cron/run.php
-// Trava contra execução dupla: GET_LOCK no banco + flock em arquivo.
+// Trava contra execução dupla: GET_LOCK no banco + flock em arquivo (WhatsApp e automações).
+// A parte da Meta roda depois, já sem essa trava, com trava própria (MetaSync::cron).
 // Tudo o que roda aqui é idempotente: rodar duas vezes seguidas não duplica tarefa, notificação nem e-mail.
 declare(strict_types=1);
 
@@ -29,10 +30,11 @@ if ((int) Db::valor("SELECT GET_LOCK('crm_cron_run', 0)") !== 1) {
 }
 
 $inicio = microtime(true);
+$r = [];
+$falhou = false;
 try {
     // Etapa 4: fila do webhook do WhatsApp primeiro (mensagens novas entram antes dos alertas), depois mídia.
     // Cada parte em try/catch: uma falha não impede as automações.
-    $r = [];
     foreach ([
         'whatsapp' => static fn() => WhatsappWebhook::processarPendentes(),
         'whatsapp_enviando' => static fn() => ['enviando_expiradas' => WhatsappEnvio::expirarEnviando()],
@@ -48,28 +50,32 @@ try {
     }
     $r += Automacoes::executar();
     ConfiguracaoRepository::set('cron_ultima_execucao', agora_utc());
-    // Etapa 5: Meta Marketing API por último (chamadas de rede não atrasam o WhatsApp nem as automações).
-    // Janelas internas: estrutura a cada 6 h; insights uma vez por dia a partir das 6h locais; um lote da carga inicial por execução.
-    try {
-        $r += MetaSync::cron();
-    } catch (Throwable $e) {
-        Log::erro('Falha no cron (meta_ads)', ['tipo' => get_class($e), 'msg' => $e->getMessage(), 'arquivo' => basename($e->getFile()) . ':' . $e->getLine()]);
-    }
-    $tempo = round(microtime(true) - $inicio, 2);
-    $resumo = [];
-    foreach ($r as $k => $v) {
-        $resumo[] = "$k=$v";
-    }
-    echo 'OK em ' . $tempo . "s: " . implode(', ', $resumo) . PHP_EOL;
-    if (array_sum($r) > 0) {
-        Log::info('Cron executado', $r + ['segundos' => $tempo]);
-    }
 } catch (Throwable $e) {
     Log::erro('Falha no cron', ['tipo' => get_class($e), 'msg' => $e->getMessage(), 'arquivo' => basename($e->getFile()) . ':' . $e->getLine()]);
     fwrite(STDERR, "Falha no cron. Veja o log.\n");
-    exit(1);
+    $falhou = true;
 } finally {
+    // Solta a trava do WhatsApp/automações ANTES da Meta: o próximo cron (5 min) roda o WhatsApp mesmo que a Meta demore.
     Db::valor("SELECT RELEASE_LOCK('crm_cron_run')");
     flock($fp, LOCK_UN);
     fclose($fp);
 }
+
+// Etapa 5: Meta Marketing API fora da trava do cron, com trava própria (GET_LOCK 'crm_meta_sync') e prazo de 120 s.
+// Janelas internas: estrutura a cada 6 h; insights às 6h (recuperando dias perdidos) e releitura de ontem e hoje
+// às 8h, 11h, 14h, 17h e 20h; um lote da carga inicial por execução.
+try {
+    $r += MetaSync::cron();
+} catch (Throwable $e) {
+    Log::erro('Falha no cron (meta_ads)', ['tipo' => get_class($e), 'msg' => $e->getMessage(), 'arquivo' => basename($e->getFile()) . ':' . $e->getLine()]);
+}
+$tempo = round(microtime(true) - $inicio, 2);
+$resumo = [];
+foreach ($r as $k => $v) {
+    $resumo[] = "$k=$v";
+}
+echo 'OK em ' . $tempo . "s: " . implode(', ', $resumo) . PHP_EOL;
+if (array_sum($r) > 0) {
+    Log::info('Cron executado', $r + ['segundos' => $tempo]);
+}
+exit($falhou ? 1 : 0);
