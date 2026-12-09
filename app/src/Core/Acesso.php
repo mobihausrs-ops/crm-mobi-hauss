@@ -51,7 +51,10 @@ final class Acesso
     /**
      * Tarefas (Etapa 9, troca de vendedor): tarefa de lead segue o lead. O vendedor vê todas as tarefas dos leads
      * que são dele hoje (pendentes e concluídas, inclusive as que o vendedor anterior concluiu) e as próprias sem lead.
-     * Lead que passou para outro vendedor some para o anterior (mesma regra das conversas).
+     * Lead que passou para outro vendedor some para o anterior (mesma regra das conversas), exceto as tarefas
+     * atribuídas a ele: o usuário sempre vê as tarefas que são dele, mesmo em lead de outro vendedor (item 16 das
+     * ressalvas da Etapa 9, decisão da usuária). Nesses casos a tela mostra só nome e etapa do lead
+     * (TarefaRepository::restringir); a ficha, a conversa e o telefone do lead continuam fechados para ele.
      */
     public static function escopoTarefas(string $alias = 't'): array
     {
@@ -61,7 +64,7 @@ final class Acesso
         }
         $id = (int) Auth::id();
         return [
-            "(($alias.oportunidade_id IS NULL AND $alias.usuario_id = ?) OR $alias.oportunidade_id IN (SELECT id FROM oportunidades WHERE vendedor_id = ?))",
+            "($alias.usuario_id = ? OR $alias.oportunidade_id IN (SELECT id FROM oportunidades WHERE vendedor_id = ?))",
             [$id, $id],
         ];
     }

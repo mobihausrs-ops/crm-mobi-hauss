@@ -19,7 +19,12 @@ $dadosEdicao = [
         <span class="<?= $atrasada ? 'text-danger fw-semibold' : 'text-body-secondary' ?>">
           <?= $concluida ? 'Concluída em ' . h(data_br($t['concluida_em'])) : 'Vence ' . h(data_br($t['vence_em'])) ?>
         </span>
-        <?php if (empty($semOportunidade) && $t['oportunidade_id'] !== null && $t['contato_nome'] !== null): ?>
+        <?php if (empty($semOportunidade) && !empty($t['lead_restrito']) && $t['contato_nome'] !== null): ?>
+        <span class="text-body-secondary">·</span>
+        <span><?= h($t['contato_nome']) ?></span>
+        <?php if (!empty($t['lead_etapa'])): ?><span class="badge text-bg-light border"><?= h($t['lead_etapa']) ?></span><?php endif; ?>
+        <span class="text-body-secondary">(lead de outro vendedor)</span>
+        <?php elseif (empty($semOportunidade) && $t['oportunidade_id'] !== null && $t['contato_nome'] !== null): ?>
         <span class="text-body-secondary">·</span>
         <a href="<?= h(url('/oportunidades/' . (int) $t['oportunidade_id'])) ?>" data-abrir-ficha-id="<?= (int) $t['oportunidade_id'] ?>" class="link-alvo"><?= h($t['contato_nome']) ?></a>
         <?php endif; ?>

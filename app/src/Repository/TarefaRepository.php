@@ -14,10 +14,12 @@ final class TarefaRepository
 
     private const SELECT = "SELECT t.id, t.oportunidade_id, t.usuario_id, t.titulo, t.descricao, t.tipo, t.vence_em, t.concluida_em, t.cancelada_em,
                 t.origem, t.automacao, t.criado_em, c.nome AS contato_nome, c.whatsapp, u.nome AS responsavel,
+                o.vendedor_id AS lead_vendedor_id, e.nome AS lead_etapa,
                 (SELECT cv.id FROM conversas cv WHERE cv.oportunidade_id = t.oportunidade_id ORDER BY cv.ultima_msg_em DESC, cv.id DESC LIMIT 1) AS conversa_id
          FROM tarefas t
          LEFT JOIN oportunidades o ON o.id = t.oportunidade_id
          LEFT JOIN contatos c ON c.id = o.contato_id
+         LEFT JOIN etapas e ON e.id = o.etapa_id
          LEFT JOIN usuarios u ON u.id = t.usuario_id";
 
     /** Limites (UTC) do dia local de hoje: [inicio, fim]. */
@@ -45,12 +47,35 @@ final class TarefaRepository
      * Escopo da tela: nunca de oportunidade excluída.
      * Etapa 8 (segurança): o vendedor só enxerga tarefa de lead que é dele hoje. Etapa 9 (troca de vendedor):
      * a regra está toda em Acesso::escopoTarefas: tarefa de lead segue o lead (o novo responsável vê também as
-     * concluídas pelo anterior; o anterior deixa de ver todas); tarefa sem lead, só a do próprio usuário.
+     * concluídas pelo anterior; o anterior deixa de ver as outras) e o usuário sempre vê as tarefas atribuídas a ele
+     * (item 16: em lead de outro vendedor, só nome e etapa, ver restringir); tarefa sem lead, só a do próprio usuário.
      */
     private static function escopo(): array
     {
         [$esc, $p] = Acesso::escopoTarefas('t');
         return ["($esc) AND (t.oportunidade_id IS NULL OR o.excluido_em IS NULL)", $p];
+    }
+
+    /**
+     * Item 16 da Etapa 9: tarefa atribuída ao vendedor em lead de outro vendedor aparece só com nome e etapa do lead.
+     * Telefone, conversa e o vínculo para abrir a ficha saem da linha (lead_restrito = true). O gestor vê tudo.
+     */
+    public static function restringir(?array $t): ?array
+    {
+        if ($t === null) {
+            return null;
+        }
+        $restrito = !Acesso::ehGestor() && $t['oportunidade_id'] !== null
+            && ($t['lead_vendedor_id'] === null || (int) $t['lead_vendedor_id'] !== (int) Auth::id());
+        $t['lead_restrito'] = $restrito;
+        if ($restrito) {
+            $t['whatsapp'] = null;
+            $t['conversa_id'] = null;
+        } else {
+            $t['lead_etapa'] = null;
+        }
+        unset($t['lead_vendedor_id']);
+        return $t;
     }
 
     public static function listar(string $aba, string $tipo, int $pagina, int $porPagina = 50): array
@@ -65,7 +90,7 @@ final class TarefaRepository
         }
         $total = (int) Db::valor("SELECT COUNT(*) FROM tarefas t LEFT JOIN oportunidades o ON o.id = t.oportunidade_id WHERE $w", $p);
         $linhas = Db::todas(self::SELECT . " WHERE $w ORDER BY $ordem, t.id LIMIT $porPagina OFFSET " . max(0, ($pagina - 1) * $porPagina), $p);
-        return [$linhas, $total];
+        return [array_map([self::class, 'restringir'], $linhas), $total];
     }
 
     /** Quantidade por aba (pendentes) para os contadores. */
@@ -83,18 +108,18 @@ final class TarefaRepository
     public static function buscar(int $id): ?array
     {
         [$esc, $p] = self::escopo();
-        return Db::linha(self::SELECT . " WHERE t.id = ? AND $esc", array_merge([$id], $p));
+        return self::restringir(Db::linha(self::SELECT . " WHERE t.id = ? AND $esc", array_merge([$id], $p)));
     }
 
     /** Tarefas de uma oportunidade (aba Tarefas da ficha): pendentes primeiro. */
     public static function daOportunidade(int $oportunidadeId): array
     {
         [$esc, $p] = self::escopo();
-        return Db::todas(
+        return array_map([self::class, 'restringir'], Db::todas(
             self::SELECT . " WHERE t.oportunidade_id = ? AND t.cancelada_em IS NULL AND $esc
              ORDER BY t.concluida_em IS NOT NULL, t.vence_em, t.id LIMIT 100",
             array_merge([$oportunidadeId], $p)
-        );
+        ));
     }
 
     public static function criar(array $d): int

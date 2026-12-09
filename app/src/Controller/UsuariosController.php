@@ -1,5 +1,5 @@
 <?php
-// Usuários (só gestor). Pronta no código, mas oculta no menu na v1.
+// Usuários (só gestor). Oculta no menu na v1; liberada no menu do gestor em 09/12/2026.
 declare(strict_types=1);
 
 final class UsuariosController
@@ -7,14 +7,14 @@ final class UsuariosController
     public static function index(): void
     {
         Acesso::exigirGestor();
-        View::render('usuarios/index', ['titulo' => 'Usuários', 'menuAtivo' => 'configuracoes', 'usuarios' => UsuarioRepository::todos()]);
+        View::render('usuarios/index', ['titulo' => 'Usuários', 'menuAtivo' => 'usuarios', 'usuarios' => UsuarioRepository::todos()]);
     }
 
     public static function novo(): void
     {
         Acesso::exigirGestor();
         $antigos = Flash::antigos();
-        View::render('usuarios/form', ['titulo' => 'Novo usuário', 'menuAtivo' => 'configuracoes', 'u' => $antigos + ['id' => null, 'nome' => '', 'email' => '', 'perfil' => 'vendedor', 'ativo' => 1]]);
+        View::render('usuarios/form', ['titulo' => 'Novo usuário', 'menuAtivo' => 'usuarios', 'u' => $antigos + ['id' => null, 'nome' => '', 'email' => '', 'perfil' => 'vendedor', 'ativo' => 1]]);
     }
 
     public static function editar(int $id): void
@@ -26,7 +26,7 @@ final class UsuariosController
             return;
         }
         unset($u['senha_hash']);
-        View::render('usuarios/form', ['titulo' => 'Editar usuário', 'menuAtivo' => 'configuracoes', 'u' => Flash::antigos() + $u]);
+        View::render('usuarios/form', ['titulo' => 'Editar usuário', 'menuAtivo' => 'usuarios', 'u' => Flash::antigos() + $u]);
     }
 
     public static function salvar(): void
