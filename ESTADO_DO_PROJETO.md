@@ -672,7 +672,7 @@ A interface foi conferida em 390x844, 1366x768 e 1366x625: sem rolagem lateral, 
 - config.php da produção (`public_html/crm-app/app/config.php`):
   - `meta_ads.token` e `conversoes.token` estão preenchidos com o mesmo token.
   - `conversoes.dataset_id` = 844428660518456.
-  - O bloco `whatsapp` está vazio: o WhatsApp não foi ligado.
+  - O bloco `whatsapp` foi preenchido pela usuária em 09/12/2026 (ver seção abaixo).
 - Correções no config.php em 09/12/2026:
   - Faltavam vírgulas depois de `dataset_id` e de `meta_ads.token`, e havia uma linha solta antes do `<?php`. O CRM ficou com erro 500 até a correção.
   - Há uma cópia de antes da última correção em `config.php.bak-20261209`, com permissão 600. Pode ser apagada.
@@ -693,6 +693,28 @@ A interface foi conferida em 390x844, 1366x768 e 1366x625: sem rolagem lateral, 
   - Verificar o portfólio Deivid Meirelles.
   - Ligar o WhatsApp para as conversões funcionarem.
   - As conversões do site (pixel e API do site) são outro trabalho.
+
+## WhatsApp na produção com o número de teste da Meta (09/12/2026)
+- Feito na Meta (portfólio Deivid Meirelles 2627339280752568, app 1724685832499210):
+  - Termos do WhatsApp Business Platform aceitos pela usuária. A Meta criou a conta de teste "Test Messaging Account" (WABA 1869076074300829) com o número +1 555-646-5035 (Phone number ID 1515759324960087).
+  - Usuário do sistema 61597507015889 com acesso total à WABA de teste.
+  - Webhook do app: `https://crm.mobihauss.com.br/webhooks/whatsapp.php`, validado com o verify token do CRM (colado pela usuária). Campos assinados: messages, smb_message_echoes, history, smb_app_state_sync, account_update (e outros que a Meta assinou sozinha).
+  - App inscrito na WABA de teste (`POST /1869076074300829/subscribed_apps`). Sem isso a Meta não repassava nada ao CRM.
+  - App publicado (modo ao vivo) em 09/12/2026. Para voltar, despublicar em Publicar.
+  - Política de privacidade cadastrada: https://mobihauss.com.br/privacidade/
+- CRM (Configurações > WhatsApp): Phone number ID, WABA ID e App ID do número de teste salvos. `whatsapp.token` e `whatsapp.app_secret` colados pela usuária no config.php.
+- Testes na produção:
+  - Testar conexão: OK (Test Number, VERIFIED).
+  - Aviso de teste account_update: recebido, assinatura aceita, 0 erros na fila.
+  - Mensagem real do celular para o número de teste: chegou em Conversas, criou contato e lead "Novo lead" (dados de teste, podem ser apagados).
+  - Resposta pelo CRM: chegou à Meta e foi recusada com 131030 (número fora da lista de teste; o WhatsApp identifica celulares do Brasil sem o 9) e depois com 131031 "Business account locked".
+  - Causa do 131031 (health_status da WABA): sem forma de pagamento (141006) e negócio não verificado (141010).
+- Decisão da usuária (09/12/2026): esperar a verificação do negócio antes de ligar o número real +55 51 99735-8647.
+- Pendências do WhatsApp:
+  - Usuária: verificar o portfólio e cadastrar forma de pagamento na conta de WhatsApp. A Meta exige pagamento para qualquer envio.
+  - Coexistência: pela documentação da Meta, só via Tech Provider/parceiro (Embedded Signup). Decidir depois da verificação.
+  - No WhatsApp da loja há um convite "Connect to the Business Platform" (17:43) e, no login do app, uma WABA "unknown" 953736267795784 fora do portfólio. Origem desconhecida; não clicar em Connect.
+  - Conversões (passo 8) continuam dependendo do número real.
 
 ## Pendências
 - **Publicação (08/12/2026), com a usuária:** senha do e-mail (`email.smtp_senha`) no config.php dos dois CRMs, para a recuperação de senha funcionar; segredos da Meta na produção quando for ligar (`migracao/passo-a-passo-meta.md`); apagar a pasta antiga `crm-apps/crm-teste`; depois do go-live, carga de 5 mil leads e o restante da bateria.
