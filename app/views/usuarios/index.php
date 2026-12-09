@@ -1,5 +1,5 @@
 <div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mb-3">
-  <p class="mb-0 text-body-secondary">Página oculta no menu na v1. O perfil vendedor vê só os próprios leads.</p>
+  <p class="mb-0 text-body-secondary">O perfil vendedor vê só os próprios leads e as tarefas atribuídas a ele. O gestor vê tudo.</p>
   <a class="btn btn-primary" href="<?= h(url('/usuarios/novo')) ?>"><i class="bi bi-plus-lg" aria-hidden="true"></i> Novo usuário</a>
 </div>
 

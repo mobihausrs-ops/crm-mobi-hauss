@@ -126,8 +126,8 @@ final class PainelAtendimento
 
     private static function followupsAtrasados(array $f): int
     {
-        // Mesma regra da tela de Tarefas (Acesso::escopoTarefas, Etapa 9): tarefa de lead segue o lead; a de lead que
-        // passou para outro vendedor não conta para o anterior e conta para o novo
+        // Mesma regra da tela de Tarefas (Acesso::escopoTarefas, Etapa 9): tarefa de lead segue o lead e o usuário
+        // sempre conta as tarefas atribuídas a ele, mesmo em lead de outro vendedor (item 16)
         [$escT, $pt] = Acesso::escopoTarefas('t');
         [$w, $p] = PainelFiltro::where($f);
         $filtrosLead = $f['funil'] !== null || $f['linha'] !== null || $f['origem'] !== null || $f['campanha'] !== null;

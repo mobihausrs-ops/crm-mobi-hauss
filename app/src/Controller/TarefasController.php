@@ -82,8 +82,9 @@ final class TarefasController
             PosVenda::aoConcluirTarefa($id); // Etapa 9: "Pedir avaliação" e "Pedir foto" marcam o pedido
         }
         Retorno::ok('Tarefa concluída.', '/tarefas', [
-            'follow_up' => $t['tipo'] === 'follow_up' && $t['oportunidade_id'] !== null,
-            'oportunidade_id' => $t['oportunidade_id'] !== null ? (int) $t['oportunidade_id'] : null,
+            // Lead de outro vendedor (item 16): sem "Registrar anotação" nem "Agendar próximo", que exigem acesso ao lead
+            'follow_up' => $t['tipo'] === 'follow_up' && $t['oportunidade_id'] !== null && !$t['lead_restrito'],
+            'oportunidade_id' => $t['oportunidade_id'] !== null && !$t['lead_restrito'] ? (int) $t['oportunidade_id'] : null,
             'nome' => (string) ($t['contato_nome'] ?? ''),
         ]);
     }
