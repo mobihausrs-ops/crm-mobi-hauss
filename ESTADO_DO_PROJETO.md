@@ -659,6 +659,41 @@ A interface foi conferida em 390x844, 1366x768 e 1366x625: sem rolagem lateral, 
 - WhatsApp e Meta estão prontos e desligados na produção. O verify token já foi gerado; o token e o app_secret estão vazios. Passo a passo: `migracao/passo-a-passo-meta.md`.
 - Na cópia, `whatsapp.app_secret` tem um valor fictício de teste e não há token da Meta: a cópia nunca chama a Meta.
 
+## Ligação da Meta na produção (09/12/2026)
+- IDs (nenhum token fica registrado aqui nem no Git):
+  - Portfólio da Meta usado: Deivid Meirelles, 2627339280752568 (não verificado). Outro portfólio: Mobi Hauss, 2025402591491194.
+  - App: CRM Mobi Hauss, 1724685832499210. Tipo Negócios, em desenvolvimento, casos de uso Marketing API e WhatsApp, acesso Marketing API "Limited".
+  - Usuário do sistema: CRM Mobi Hauss, 61597507015889 (admin). O token é de validade "Nunca", com as permissões `ads_read`, `business_management`, `whatsapp_business_management`, `whatsapp_business_messaging` e `whatsapp_business_manage_events`. Os tokens anteriores foram revogados em 09/12/2026.
+  - Conta de anúncios: act_3131376827060493.
+    - É uma conta pessoal do perfil Deivid Meirelles. O portfólio tem acesso compartilhado a ela (pedido aprovado em 09/12/2026, sem mudar o dono).
+    - O usuário do sistema tem só "Ver desempenho" nela.
+    - Atenção: o "CA01" do portfólio é outra conta (1062280191852797), e o usuário do sistema ainda tem "Ver desempenho" nela.
+  - Conjunto de dados (pixel) "deivid meirelles": 844428660518456. O usuário do sistema tem acesso total a ele.
+- config.php da produção (`public_html/crm-app/app/config.php`):
+  - `meta_ads.token` e `conversoes.token` estão preenchidos com o mesmo token.
+  - `conversoes.dataset_id` = 844428660518456.
+  - O bloco `whatsapp` está vazio: o WhatsApp não foi ligado.
+- Correções no config.php em 09/12/2026:
+  - Faltavam vírgulas depois de `dataset_id` e de `meta_ads.token`, e havia uma linha solta antes do `<?php`. O CRM ficou com erro 500 até a correção.
+  - Há uma cópia de antes da última correção em `config.php.bak-20261209`, com permissão 600. Pode ser apagada.
+  - O SSH foi ligado só para achar o erro e desligado em seguida.
+- Testes na produção (09/12/2026):
+  - Testar token: OK. Conta Deivid Meirelles, ativa, BRL, America/Sao_Paulo.
+  - Sincronização: 9 campanhas, 15 conjuntos, 16 anúncios. Carga de 25/11 a 09/12/2026 concluída.
+  - Investimento de 29/11 a 06/12/2026, CRM igual ao Gerenciador de Anúncios no mesmo dia:
+    - Quartos: R$ 150,80
+    - Cozinhas: R$ 159,23
+    - Cama: R$ 145,66
+    - Total: R$ 455,69
+    - Os valores anotados antes pela usuária (R$ 150,77, R$ 159,22 e R$ 145,64) eram de alguns centavos a menos.
+  - Conversões (API de Conversões): PENDENTE. O CRM só envia eventos de leads de anúncio de clique para o WhatsApp e precisa do ID da conta do WhatsApp Business, que ainda não existe. Não houve envio de evento de teste.
+- Pendências desta ligação:
+  - Trocar a senha do banco da produção e atualizá-la no config.php: o arquivo foi colado no chat.
+  - Criar a página de política de privacidade no site (exigida para publicar o app).
+  - Verificar o portfólio Deivid Meirelles.
+  - Ligar o WhatsApp para as conversões funcionarem.
+  - As conversões do site (pixel e API do site) são outro trabalho.
+
 ## Pendências
 - **Publicação (08/12/2026), com a usuária:** senha do e-mail (`email.smtp_senha`) no config.php dos dois CRMs, para a recuperação de senha funcionar; segredos da Meta na produção quando for ligar (`migracao/passo-a-passo-meta.md`); apagar a pasta antiga `crm-apps/crm-teste`; depois do go-live, carga de 5 mil leads e o restante da bateria.
 - **Primeira publicação na Hostinger é instalação do zero (conferido em 08/12/2026):** o `install.php` só aceita banco vazio, roda todas as migrations em ordem (001 a 013) e gera o `app/config.php` já com os blocos `whatsapp`, `meta_ads` e `conversoes`. Os itens antigos abaixo do tipo "rodar a migration NNN" e "acrescentar o bloco X ao `app/config.php`" (Etapas 4 a 9) valem só para um servidor já instalado; na primeira publicação não se roda migration à mão.
