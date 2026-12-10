@@ -214,58 +214,7 @@ $proximosOp = count(array_filter($compromissosOp ?? [], static fn($c) => $c['sta
       </section>
 
       <!-- Propostas -->
-      <section class="mb-4" aria-labelledby="prop<?= $suf ?>">
-        <h3 class="h6" id="prop<?= $suf ?>">Propostas <span class="text-body-secondary fw-normal">· orçamento atual <?= h(moeda($op['valor_orcamento'])) ?></span></h3>
-        <?php if ($propostas): ?>
-        <ul class="list-group mb-2">
-          <?php foreach ($propostas as $p): ?>
-          <li class="list-group-item small d-flex flex-wrap gap-2 align-items-center">
-            <span class="fw-semibold">v<?= (int) $p['versao'] ?></span>
-            <span class="badge text-bg-light border"><?= h(ucfirst($p['status'])) ?></span>
-            <span><?= h(moeda($p['valor_final'])) ?><?= (float) $p['desconto'] > 0 ? ' (desconto ' . h(moeda($p['desconto'])) . ')' : '' ?></span>
-            <span class="text-body-secondary"><?= $p['enviada_em'] ? 'enviada ' . h(data_br($p['enviada_em'], 'd/m/Y')) : 'não enviada' ?><?= $p['valida_ate'] ? ' · válida até ' . h(date('d/m/Y', strtotime($p['valida_ate']))) : '' ?></span>
-            <?php if ($p['arquivo']): ?><a class="ms-auto link-alvo" href="<?= h($base . '/propostas/' . (int) $p['id'] . '/arquivo') ?>" target="_blank" rel="noopener"><i class="bi bi-file-earmark-pdf" aria-hidden="true"></i> PDF</a><?php endif; ?>
-          </li>
-          <?php endforeach; ?>
-        </ul>
-        <?php endif; ?>
-        <details>
-          <summary class="link-alvo">Nova versão da proposta</summary>
-          <form method="post" action="<?= h($base . '/propostas/salvar') ?>" data-ajax enctype="multipart/form-data" class="row g-2 mt-1">
-            <?= Csrf::campo() ?>
-            <div class="col-6 col-sm-3">
-              <label class="form-label small mb-1" for="pValor<?= $suf ?>">Valor</label>
-              <input class="form-control" id="pValor<?= $suf ?>" name="valor" inputmode="decimal" maxlength="20" required placeholder="0,00">
-            </div>
-            <div class="col-6 col-sm-3">
-              <label class="form-label small mb-1" for="pDesc<?= $suf ?>">Desconto</label>
-              <input class="form-control" id="pDesc<?= $suf ?>" name="desconto" inputmode="decimal" maxlength="20" placeholder="0,00">
-            </div>
-            <div class="col-6 col-sm-3">
-              <label class="form-label small mb-1" for="pVal<?= $suf ?>">Válida até</label>
-              <input type="date" class="form-control" id="pVal<?= $suf ?>" name="valida_ate">
-            </div>
-            <div class="col-6 col-sm-3">
-              <label class="form-label small mb-1" for="pStatus<?= $suf ?>">Situação</label>
-              <select class="form-select" id="pStatus<?= $suf ?>" name="status">
-                <option value="enviada">Enviada</option>
-                <option value="rascunho">Rascunho</option>
-                <option value="aceita">Aceita</option>
-                <option value="recusada">Recusada</option>
-              </select>
-            </div>
-            <div class="col-12">
-              <label class="form-label small mb-1" for="pArq<?= $suf ?>">Arquivo PDF (até 10 MB)</label>
-              <input type="file" class="form-control" id="pArq<?= $suf ?>" name="arquivo" accept="application/pdf,.pdf">
-            </div>
-            <div class="col-12">
-              <label class="form-label small mb-1" for="pObs<?= $suf ?>">Observação</label>
-              <input class="form-control" id="pObs<?= $suf ?>" name="observacao" maxlength="2000">
-            </div>
-            <div class="col-12"><button class="btn btn-outline-primary" type="submit">Salvar proposta</button></div>
-          </form>
-        </details>
-      </section>
+      <?= View::capturar('oportunidades/_propostas', compact('op', 'propostas', 'base', 'suf')) /* Lote 2 (2.1, 2.2, 2.4) */ ?>
 
       <!-- Origem do anúncio -->
       <section aria-labelledby="orig<?= $suf ?>">

@@ -15,6 +15,7 @@ $menu = [
 ];
 if (Acesso::ehGestor()) {
     $menu[] = ['conferencia', '/painel/conferencia', 'bi-clipboard-data', 'Conferência de leads'];
+    $menu[] = ['aprovacoes', '/propostas/aprovacoes', 'bi-percent', 'Aprovação de descontos']; // Lote 2 (2.4)
     $menu[] = ['campanhas', '/campanhas', 'bi-megaphone', 'Campanhas'];
     $menu[] = ['conversoes', '/conversoes', 'bi-bullseye', 'Conversões'];
     $menu[] = ['usuarios', '/usuarios', 'bi-person-gear', 'Usuários'];

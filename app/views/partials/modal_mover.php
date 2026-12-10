@@ -45,12 +45,19 @@
         <div class="mb-3 d-none" data-campo="motivo_id">
           <label class="form-label" for="mvMotivo">Motivo</label>
           <select class="form-select" id="mvMotivo" name="motivo_id"></select>
+          <?php $adiouId = CicloLongo::motivoAdiouId(); /* Lote 2 (2.3) */ ?>
           <?php foreach ($motivos as $tipo => $itens): ?>
           <template data-motivos="<?= h($tipo) ?>">
             <option value="">Escolha o motivo</option>
-            <?php foreach ($itens as $m): ?><option value="<?= (int) $m['id'] ?>" data-outro="<?= mb_strtolower($m['valor']) === 'outro' ? '1' : '0' ?>"><?= h($m['valor']) ?></option><?php endforeach; ?>
+            <?php foreach ($itens as $m): ?><option value="<?= (int) $m['id'] ?>" data-outro="<?= mb_strtolower($m['valor']) === 'outro' ? '1' : '0' ?>"<?= $tipo === 'motivo_perda' && (int) $m['id'] === $adiouId ? ' data-adiou="1"' : '' ?>><?= h($m['valor']) ?></option><?php endforeach; ?>
           </template>
           <?php endforeach; ?>
+        </div>
+
+        <div class="mb-3 d-none" data-campo="data_retorno">
+          <label class="form-label" for="mvRetorno">Data de retorno</label>
+          <input type="date" class="form-control" id="mvRetorno" name="data_retorno" aria-describedby="mvRetornoAjuda">
+          <div class="form-text" id="mvRetornoAjuda">Lead adiado: vira a tarefa "Retomar contato" nesse dia e aparece em Leads mornos.</div>
         </div>
 
         <div class="mb-3 d-none" data-campo="motivo_obs">

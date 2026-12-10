@@ -17,13 +17,17 @@ $rota = Requisicao::caminho();
 $r = new Roteador();
 
 // ---- Rotas públicas (sem login) ----
-$publicas = ['/login', '/esqueci-senha', '/redefinir-senha'];
+$publicas = ['/login', '/esqueci-senha', '/redefinir-senha', '/proposta', '/proposta/responder', '/proposta/imagem'];
 $r->get('/login', [AuthController::class, 'loginForm']);
 $r->post('/login', [AuthController::class, 'login']);
 $r->get('/esqueci-senha', [AuthController::class, 'esqueciForm']);
 $r->post('/esqueci-senha', [AuthController::class, 'esqueci']);
 $r->get('/redefinir-senha', [AuthController::class, 'redefinirForm']);
 $r->post('/redefinir-senha', [AuthController::class, 'redefinir']);
+// Lote 2 (2.2): proposta pelo link do cliente (token no endereço; limite por IP e CSRF da sessão)
+$r->get('/proposta', [PropostaPublicaController::class, 'ver']);
+$r->post('/proposta/responder', [PropostaPublicaController::class, 'responder']);
+$r->get('/proposta/imagem', [PropostaPublicaController::class, 'imagem']);
 
 // ---- Rotas com login ----
 $r->post('/sair', [AuthController::class, 'sair']);
@@ -47,7 +51,7 @@ $r->post('/oportunidades/{id}/qualificacao', [OportunidadesController::class, 's
 $r->post('/oportunidades/{id}/mover', [OportunidadesController::class, 'mover']);
 $r->post('/oportunidades/{id}/ambientes/salvar', [OportunidadesController::class, 'salvarAmbiente']);
 $r->post('/oportunidades/{id}/ambientes/apagar', [OportunidadesController::class, 'apagarAmbiente']);
-$r->post('/oportunidades/{id}/propostas/salvar', [OportunidadesController::class, 'salvarProposta']);
+$r->post('/oportunidades/{id}/propostas/salvar', [PropostasController::class, 'salvar']); // Lote 2: desconto, condições, ambientes
 $r->get('/oportunidades/{id}/propostas/{id}/arquivo', [OportunidadesController::class, 'arquivoProposta']);
 $r->post('/oportunidades/{id}/anotacoes', [OportunidadesController::class, 'anotar']);
 $r->get('/kanban', [KanbanController::class, 'index']);
@@ -119,6 +123,19 @@ $r->get('/painel/posvenda', [PaineisController::class, 'posvenda']);
 // Lote 1 (v1.1.0): conferência diária de leads (só gestor) e padrões de venda
 $r->get('/painel/conferencia', [ConferenciaController::class, 'index']);
 $r->post('/configuracoes/vendas/salvar', [PadroesVendaController::class, 'salvar']);
+
+// Lote 2 (v1.2.0): proposta com a marca (2.1), link do cliente (2.2), leads mornos (2.3) e aprovação de desconto (2.4)
+$r->get('/oportunidades/{id}/propostas/{id}', [PropostasController::class, 'ver']);
+$r->get('/oportunidades/{id}/propostas/{id}/imprimir', [PropostasController::class, 'imprimir']);
+$r->get('/oportunidades/{id}/propostas/{id}/imagens/{id}', [PropostasController::class, 'imagem']);
+$r->post('/oportunidades/{id}/propostas/{id}/imagens', [PropostasController::class, 'enviarImagens']);
+$r->post('/oportunidades/{id}/propostas/{id}/imagens/apagar', [PropostasController::class, 'apagarImagem']);
+$r->post('/oportunidades/{id}/propostas/{id}/link', [PropostasController::class, 'gerarLink']);
+$r->post('/oportunidades/{id}/propostas/{id}/situacao', [PropostasController::class, 'situacao']);
+$r->post('/oportunidades/{id}/propostas/{id}/aprovar', [PropostasController::class, 'aprovar']);
+$r->post('/oportunidades/{id}/propostas/{id}/recusar', [PropostasController::class, 'recusar']);
+$r->get('/propostas/aprovacoes', [PropostasController::class, 'aprovacoes']);
+$r->get('/leads/mornos', [LeadsMornosController::class, 'index']);
 
 // Configurações (só gestor; a checagem fica em cada ação)
 $r->get('/configuracoes', [ConfiguracoesController::class, 'index']);
