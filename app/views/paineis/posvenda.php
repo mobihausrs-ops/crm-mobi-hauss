@@ -35,5 +35,6 @@ $graficos = ['pedidos_status' => array_map(static fn($x) => ['rotulo' => $x['rot
   </div>
 </section>
 
+<?= Acesso::ehGestor() ? View::capturar('paineis/_custo_assistencia', ['f' => $f]) : '' /* Lote 4 (4.4): só gestor */ ?>
 <p class="small text-body-secondary">Fonte: pedidos, assistências e compromissos do CRM. "—" = sem dado para calcular. Para ver um pedido, abra <a href="<?= h(url('/pedidos')) ?>">Pedidos</a>.</p>
 <script type="application/json" id="dadosPainel"><?= json_encode($graficos, JSON_HEX_TAG | JSON_HEX_AMP | JSON_HEX_APOS | JSON_HEX_QUOT | JSON_UNESCAPED_UNICODE) ?></script>

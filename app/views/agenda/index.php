@@ -42,6 +42,7 @@ $voltarAgenda = '/agenda?' . http_build_query(['vista' => $vista, 'data' => $dat
         <?php foreach (CompromissoRepository::TIPOS as $k => $rot): ?><option value="<?= h($k) ?>"<?= $f['tipo'] === $k ? ' selected' : '' ?>><?= h($rot) ?></option><?php endforeach; ?>
       </select>
     </div>
+    <?= View::capturar('equipes/_filtro_agenda') /* Lote 4 (4.2) */ ?>
     <div class="col-12 col-lg-4 d-flex gap-2">
       <button class="btn btn-primary flex-grow-1" type="submit">Aplicar filtros</button>
       <a class="btn btn-outline-secondary" href="<?= h(url('/agenda?' . http_build_query(['vista' => $vista, 'data' => $data]))) ?>">Limpar</a>

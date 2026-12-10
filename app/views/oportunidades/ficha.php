@@ -333,6 +333,7 @@ $proximosOp = count(array_filter($compromissosOp ?? [], static fn($c) => $c['sta
         <?php foreach ($compromissosOp as $c): echo View::capturar('agenda/item', ['c' => $c, 'voltar' => '/oportunidades/' . $id, 'semCliente' => true, 'comData' => true, 'ajax' => true]); endforeach; ?>
       </ul>
       <?php endif; ?>
+      <?= View::capturar('medicoes/_ficha', ['opId' => $id]) /* Lote 4 (4.1) */ ?>
       <h3 class="h6 mt-3">Pedido</h3>
       <?php if (!empty($pedidoOp)): ?>
       <div class="d-flex flex-wrap align-items-center gap-2">

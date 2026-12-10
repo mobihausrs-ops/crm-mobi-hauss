@@ -1,4 +1,5 @@
 <?php
+if (Auth::perfil() === 'montador') { echo View::capturar('montagem/layout', get_defined_vars()); return; } // Lote 4 (4.3): sem menu do CRM
 $usuario = Auth::usuario();
 $menuAtivo = $menuAtivo ?? '';
 $menu = [
@@ -20,6 +21,7 @@ if (Acesso::ehGestor()) {
     $menu[] = ['aprovacoes', '/propostas/aprovacoes', 'bi-percent', 'Aprovação de descontos']; // Lote 2 (2.4)
     $menu[] = ['campanhas', '/campanhas', 'bi-megaphone', 'Campanhas'];
     $menu[] = ['conversoes', '/conversoes', 'bi-bullseye', 'Conversões'];
+    $menu[] = ['equipes', '/equipes', 'bi-tools', 'Equipes de montagem']; // Lote 4 (4.2)
     $menu[] = ['usuarios', '/usuarios', 'bi-person-gear', 'Usuários'];
     $menu[] = ['configuracoes', '/configuracoes', 'bi-gear', 'Configurações'];
 }

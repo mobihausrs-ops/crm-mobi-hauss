@@ -125,7 +125,7 @@ final class CompromissoRepository
     /** Usuários ativos que podem ser responsáveis. */
     public static function responsaveis(): array
     {
-        return Db::todas("SELECT id, nome, perfil FROM usuarios WHERE ativo = 1 ORDER BY nome");
+        return Db::todas("SELECT id, nome, perfil FROM usuarios WHERE ativo = 1 AND perfil <> 'montador' ORDER BY nome"); // Lote 4: montador usa a equipe
     }
 
     /** Endereço do contato em uma linha (padrão do compromisso). */

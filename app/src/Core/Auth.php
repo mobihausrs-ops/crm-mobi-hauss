@@ -54,6 +54,7 @@ final class Auth
             }
             redirecionar('/login');
         }
+        AcessoMontador::filtrar(); // Lote 4 (4.3): perfil montador só nas rotas da montagem do dia
     }
 
     /**

@@ -48,8 +48,14 @@ final class UsuariosController
         } elseif (UsuarioRepository::emailEmUso($email, $id)) {
             $erros[] = 'este e-mail já está em uso';
         }
-        if (!in_array($perfil, ['gestor', 'vendedor'], true)) {
+        if (!in_array($perfil, EquipesMontagem::disponivel() ? ['gestor', 'vendedor', 'montador'] : ['gestor', 'vendedor'], true)) { // Lote 4: montador
             $erros[] = 'escolha um perfil válido';
+        }
+        // Lote 4 (revisão): o montador não vê leads nem tarefas; não pode ficar com leads ativos, tarefas abertas nem ser o vendedor padrão
+        if ($id && $perfil === 'montador' && (VendedorPadrao::configurado() === $id
+            || Db::valor("SELECT 1 FROM oportunidades o JOIN etapas e ON e.id = o.etapa_id WHERE o.vendedor_id = ? AND o.excluido_em IS NULL AND e.tipo NOT IN ('perdido','nao_qualificado','cancelado') LIMIT 1", [$id])
+            || Db::valor('SELECT 1 FROM tarefas WHERE usuario_id = ? AND concluida_em IS NULL AND cancelada_em IS NULL LIMIT 1', [$id]))) {
+            $erros[] = 'para virar montador, o usuário não pode ter leads ativos ou vendidos, tarefas abertas nem ser o vendedor padrão: transfira antes';
         }
         if (!$id || $senha !== '') {
             $p = Senha::problemas($senha);
