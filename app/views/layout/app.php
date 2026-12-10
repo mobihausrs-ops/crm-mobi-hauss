@@ -41,13 +41,14 @@ $notificacoes = NotificacaoRepository::ultimas((int) Auth::id(), 10);
 
 <aside class="offcanvas-lg offcanvas-start menu-lateral" tabindex="-1" id="menuLateral" aria-labelledby="menuLateralTitulo">
   <div class="offcanvas-header">
-    <span class="offcanvas-title marca" id="menuLateralTitulo">Mobi Hauss</span>
+    <span class="offcanvas-title marca d-flex align-items-center gap-2" id="menuLateralTitulo"><img class="marca-simbolo" src="<?= h(asset('img/marca/simbolo-mh.webp')) ?>" alt="" width="40" height="40"><span class="marca-sistema">CRM</span><span class="visually-hidden">Mobi Hauss</span></span>
     <button type="button" class="btn-close btn-close-white" data-bs-dismiss="offcanvas" data-bs-target="#menuLateral" aria-label="Fechar menu"></button>
   </div>
   <div class="offcanvas-body d-flex flex-column p-0">
-    <div class="marca d-none d-lg-flex align-items-center px-3">
-      <span class="marca-texto">Mobi Hauss</span>
-    </div>
+    <a class="marca marca-bloco d-none d-lg-flex px-3 text-decoration-none" href="<?= h(url('/')) ?>" title="Mobi Hauss · Início">
+      <img class="marca-simbolo" src="<?= h(asset('img/marca/simbolo-mh.webp')) ?>" alt="Mobi Hauss" width="40" height="40">
+      <span class="marca-texto marca-sistema">CRM</span>
+    </a>
     <nav aria-label="Menu principal">
       <ul class="nav flex-column">
         <?php foreach ($menu as [$chave, $link, $icone, $rotulo]): ?>

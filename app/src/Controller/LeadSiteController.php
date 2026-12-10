@@ -142,7 +142,7 @@ final class LeadSiteController
         $volta = FormularioSite::origens()[0] ?? '';
         echo '<!doctype html><html lang="pt-BR"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">'
             . '<meta name="robots" content="noindex"><title>' . h($titulo) . ' · Mobi Hauss</title>'
-            . '<style>body{font:16px/1.5 system-ui,sans-serif;max-width:560px;margin:15vh auto;padding:0 20px;color:#191919}a{display:inline-block;min-height:44px;line-height:44px;color:#2f5f94}</style></head>'
+            . '<style>body{font:16px/1.5 system-ui,sans-serif;max-width:560px;margin:15vh auto;padding:0 20px;color:#101B20;background:#F2EEE5}a{display:inline-block;min-height:44px;line-height:44px;color:#101B20}</style></head>'
             . '<body><h1>' . h($titulo) . '</h1><p>' . h($msg) . '</p>'
             . ($volta !== '' ? '<p><a href="' . h($volta) . '">Voltar para o site</a></p>' : '') . '</body></html>';
         exit;

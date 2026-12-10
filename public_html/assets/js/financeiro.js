@@ -17,7 +17,7 @@
       labels: d.rotulos,
       datasets: [
         { label: 'Previsto', data: d.previsto, backgroundColor: '#c77f00', borderRadius: 4, maxBarThickness: 24 },
-        { label: 'Recebido', data: d.recebido, backgroundColor: '#2f5f94', borderRadius: 4, maxBarThickness: 24 }
+        { label: 'Recebido', data: d.recebido, backgroundColor: '#101B20', borderRadius: 4, maxBarThickness: 24 }
       ]
     },
     options: {

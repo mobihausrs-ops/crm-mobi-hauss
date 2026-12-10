@@ -9,9 +9,9 @@ $montador = Auth::perfil() === 'montador';
 <head>
 <?php View::partial('head', ['titulo' => $titulo ?? 'Montagem']); ?>
 <style nonce="<?= h(Resposta::nonce()) ?>">
-  body.app-montagem { background: #f4f5f7; }
-  .barra-montagem { background: #1f3a5f; color: #fff; min-height: 56px; position: sticky; top: 0; z-index: 1020; }
-  .barra-montagem a, .barra-montagem button { color: #fff; }
+  body.app-montagem { background: var(--mh-marfim); }
+  .barra-montagem { background: var(--mh-carbono); color: var(--mh-marfim); border-bottom: 2px solid var(--mh-ouro); min-height: 56px; position: sticky; top: 0; z-index: 1020; }
+  .barra-montagem a, .barra-montagem button { color: var(--mh-marfim); }
   .barra-montagem .btn { min-height: 44px; }
   .conteudo-montagem { max-width: 760px; margin: 0 auto; padding: 12px 12px 96px; }
   .alvo { min-height: 44px; }
