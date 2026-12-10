@@ -36,11 +36,11 @@ $inicio = microtime(true);
 $r = [];
 $falhou = false;
 try {
+    // Lote 1 (v1.1.0): migrations novas primeiro (backup completo antes; sem backup, não aplica). Uma falha fica no
+    // log e nas notificações dos gestores, espera 6 h para tentar de novo e não impede o resto do cron.
+    $r += AtualizacaoBanco::executar();
     // Etapa 4: fila do webhook do WhatsApp primeiro (mensagens novas entram antes dos alertas), depois mídia.
     // Cada parte em try/catch: uma falha não impede as automações.
-    // Lote 1 (v1.1.0): migrations novas primeiro (backup completo antes; sem backup, não aplica). Se falhar, o resto
-    // do cron não roda nesta execução (o código novo pode depender da mudança no banco).
-    $r += AtualizacaoBanco::executar();
     foreach ([
         'whatsapp' => static fn() => WhatsappWebhook::processarPendentes(),
         'whatsapp_enviando' => static fn() => ['enviando_expiradas' => WhatsappEnvio::expirarEnviando()],
