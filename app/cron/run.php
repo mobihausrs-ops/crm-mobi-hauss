@@ -63,6 +63,8 @@ try {
         'posvenda' => static fn() => PosVenda::executar(),
         // Lote 1 (1.1): leads abertos sem vendedor recebem o vendedor padrão (Configurações > Padrões de venda)
         'vendedor_padrao' => static fn() => ['vendedor_padrao' => VendedorPadrao::aplicarSemVendedor()],
+        // Lote 2 (2.3): follow-up mensal dos leads em ciclo longo (depois do +15 dias, até o prazo previsto)
+        'ciclo_longo' => static fn() => CicloLongo::cron(),
     ] as $parte => $fn) {
         try {
             $r += $fn();

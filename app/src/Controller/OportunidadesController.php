@@ -78,7 +78,9 @@ final class OportunidadesController
             $etapaId = is_scalar($j['etapa_id'] ?? null) ? (int) $j['etapa_id'] : 0;
             // Etapa 9 (ajuste): desfazer a venda com o pedido Em produção ou Pronto exige confirmado = 1 (o servidor confere)
             $confirmado = in_array($j['confirmado'] ?? null, [1, '1', true], true);
+            CicloLongo::validarMover($etapaId, $extras); // Lote 2 (2.3): "Adiou" exige a data de retorno
             OportunidadeService::moverEtapa($id, $etapaId, $extras, (int) Auth::id(), $confirmado);
+            CicloLongo::aposMover($id, $etapaId, $extras, (int) Auth::id());
         } catch (ErroValidacao $e) {
             if ($e->exige === ['confirmado']) {
                 Resposta::json(['ok' => false, 'erro' => $e->getMessage(), 'confirmar' => true], 409);

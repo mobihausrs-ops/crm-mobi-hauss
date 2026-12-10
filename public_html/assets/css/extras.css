@@ -6,3 +6,34 @@
 .linha-check .form-check-label { min-height: 44px; display: flex; align-items: center; cursor: pointer; }
 /* Lote 1 (1.3): conferência diária */
 .linha-alerta-diferenca { background: #fff3cd; }
+/* Lote 2 (2.1/2.2): documento da proposta (impressão "Salvar como PDF" e link do cliente) */
+.pagina-proposta { background: #f1f3f5; }
+.barra-doc { display: flex; flex-wrap: wrap; align-items: center; gap: .5rem; max-width: 860px; margin: 1rem auto .5rem; padding: 0 .75rem; }
+.doc-aviso { max-width: 860px; margin: .5rem auto; }
+.caixa-proposta { max-width: 860px; }
+.doc-proposta { background: #fff; max-width: 860px; margin: 0 auto 1.5rem; padding: 1.5rem; border-radius: 8px; box-shadow: 0 .125rem .5rem rgba(0,0,0,.08); color: #212529; }
+.doc-cabecalho { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 1rem; padding-bottom: 1rem; border-bottom: 3px solid var(--cor-marca, #1f3a5f); }
+.doc-logo { max-height: 72px; max-width: 220px; object-fit: contain; }
+.doc-nome-loja { font-weight: 700; font-size: 1.6rem; letter-spacing: .02em; color: var(--cor-marca, #1f3a5f); }
+.doc-loja { text-align: right; color: #495057; }
+.doc-titulo { margin: 1rem 0; }
+.doc-secao { margin-top: 1.25rem; padding-bottom: .25rem; border-bottom: 1px solid #dee2e6; text-transform: uppercase; letter-spacing: .04em; font-size: .85rem; color: #495057; }
+.doc-tabela td, .doc-tabela th, .doc-totais td, .doc-totais th { padding: .45rem .25rem; }
+.doc-totais { max-width: 420px; margin-left: auto; margin-top: .75rem; }
+.doc-totais .doc-total th, .doc-totais .doc-total td { font-size: 1.15rem; font-weight: 700; border-top: 2px solid #212529; }
+.doc-texto { white-space: normal; }
+.doc-imagens { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: .75rem; }
+.doc-figura { margin: 0; break-inside: avoid; page-break-inside: avoid; }
+.doc-figura img { width: 100%; height: auto; border-radius: 4px; border: 1px solid #dee2e6; }
+.doc-rodape { margin-top: 1.5rem; padding-top: .75rem; border-top: 1px solid #dee2e6; }
+.grade-imagens { display: grid; grid-template-columns: repeat(auto-fill, minmax(140px, 1fr)); gap: .5rem; }
+.grade-imagens img { width: 100%; height: 110px; object-fit: cover; border-radius: 4px; border: 1px solid #dee2e6; }
+@media (max-width: 575.98px) { .doc-proposta { padding: 1rem; border-radius: 0; } .doc-loja { text-align: left; } .doc-totais { max-width: none; } }
+@media print {
+  .no-print, .barra-doc, .btn-lead-rapido { display: none !important; }
+  .pagina-proposta, body { background: #fff !important; }
+  .doc-proposta { box-shadow: none; max-width: none; margin: 0; padding: 0; border-radius: 0; }
+  .doc-imagens { grid-template-columns: repeat(2, 1fr); }
+  .caixa-proposta { max-width: none; padding: 0 !important; }
+  @page { margin: 14mm; }
+}
