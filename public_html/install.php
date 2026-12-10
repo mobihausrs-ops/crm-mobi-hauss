@@ -251,14 +251,15 @@ function pagina(string $titulo, string $corpo): void
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
-<link rel="icon" href="data:,">
+<link rel="icon" type="image/png" sizes="32x32" href="assets/img/marca/icone-32.png">
 <title><?= h($titulo) ?> · CRM Mobi Hauss</title>
 <link rel="stylesheet" href="<?= h(cdn_base()) ?>/bootstrap@5.3.9/dist/css/bootstrap.min.css" integrity="sha384-yEPZ7jP9S0QKiUQ0m3jjsO4ProIW7wvR9gXkI7JOGa2XVsw53Yke2bsdkBbjmmiX" crossorigin="anonymous">
 <link rel="stylesheet" href="assets/css/app.css">
+<link rel="stylesheet" href="assets/css/marca.css">
 </head>
 <body>
 <main class="container py-4 caixa-instalador">
-  <div class="text-center mb-4"><div class="marca">Mobi Hauss</div><h1 class="h4"><?= h($titulo) ?></h1></div>
+  <div class="text-center mb-4"><img class="marca-assinatura mb-3" src="assets/img/marca/assinatura-marfim.webp" alt="Mobi Hauss · Móveis planejados" width="382" height="294"><h1 class="h4"><?= h($titulo) ?></h1></div>
   <?= $corpo ?>
 </main>
 </body>

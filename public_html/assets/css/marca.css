@@ -1,0 +1,180 @@
+/* CRM Mobi Hauss - identidade visual (Apresentação "Identidade Visual MOBI HAUSS | Grupo Fortis", dez/2026).
+   Fonte única das cores e fontes da marca. Carregado depois do app.css e do extras.css.
+   Paleta oficial (página 05): Carbono profundo #101B20 (base e contraste), Fortis Gold #C79B52 (assinatura e detalhes),
+   Marfim elegante #F2EEE5 (respiro e fundos claros).
+   Tipografia (página 06): Playfair Display nos títulos e Montserrat nos textos. Arquivos locais (licença SIL OFL 1.1,
+   em assets/fonts), sem chamar o Google Fonts: não muda a CSP e não envia o IP de quem usa o CRM para terceiros.
+   Diretriz 02 (página 11): ouro no carbono e carbono no marfim. Contraste medido (WCAG 2.2):
+   ouro sobre carbono 6,87:1; carbono sobre marfim 15,12:1; ouro sobre branco 2,55:1 e sobre marfim 2,2:1, por isso
+   o ouro nunca é cor de texto em fundo claro: lá ele só aparece em linhas, bordas e detalhes. */
+
+@font-face {
+  font-family: "Montserrat";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 100 900;
+  src: url("../fonts/montserrat-latin-wght-normal.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+@font-face {
+  font-family: "Playfair Display";
+  font-style: normal;
+  font-display: swap;
+  font-weight: 400 900;
+  src: url("../fonts/playfair-display-latin-wght-normal.woff2") format("woff2");
+  unicode-range: U+0000-00FF, U+0131, U+0152-0153, U+02BB-02BC, U+02C6, U+02DA, U+02DC, U+0304, U+0308, U+0329, U+2000-206F, U+20AC, U+2122, U+2191, U+2193, U+2212, U+2215, U+FEFF, U+FFFD;
+}
+
+:root {
+  --mh-carbono: #101B20;
+  --mh-carbono-rgb: 16, 27, 32;
+  --mh-ouro: #C79B52;
+  --mh-ouro-rgb: 199, 155, 82;
+  --mh-marfim: #F2EEE5;
+  --mh-marfim-rgb: 242, 238, 229;
+  --mh-fonte-titulo: "Playfair Display", Georgia, "Times New Roman", serif;
+  --mh-fonte-texto: "Montserrat", system-ui, -apple-system, "Segoe UI", Roboto, Arial, sans-serif;
+
+  /* Cor de marca usada pelo app.css e pelo extras.css */
+  --cor-marca: var(--mh-carbono);
+  --cor-marca-escura: var(--mh-carbono);
+
+  /* Bootstrap 5.3 */
+  --bs-body-font-family: var(--mh-fonte-texto);
+  --bs-body-color: var(--mh-carbono);
+  --bs-body-color-rgb: var(--mh-carbono-rgb);
+  --bs-emphasis-color: var(--mh-carbono);
+  --bs-secondary-color: rgba(16, 27, 32, .75);   /* 7,14:1 no marfim e 7,73:1 no branco */
+  --bs-primary: var(--mh-carbono);
+  --bs-primary-rgb: var(--mh-carbono-rgb);
+  --bs-link-color: var(--mh-carbono);
+  --bs-link-color-rgb: var(--mh-carbono-rgb);
+  --bs-link-hover-color: var(--mh-carbono);
+  --bs-link-hover-color-rgb: var(--mh-carbono-rgb);
+  --bs-heading-color: var(--mh-carbono);
+  --bs-border-color: #ddd6c8;                    /* linha neutra no tom do marfim (só borda decorativa) */
+  --bs-focus-ring-color: rgba(var(--mh-ouro-rgb), .45);
+  --bs-primary-bg-subtle: #e7e8e9;
+  --bs-primary-text-emphasis: var(--mh-carbono);
+  --bs-primary-border-subtle: #b7bbbd;
+}
+
+/* O fundo da página é marfim; cartões, campos, menus suspensos e janelas continuam brancos (--bs-body-bg do Bootstrap) */
+body { background: var(--mh-marfim); font-family: var(--mh-fonte-texto); color: var(--mh-carbono); }
+
+/* Títulos: Playfair Display (página 06). Subtítulos menores continuam na Montserrat, que lê melhor em tamanho pequeno. */
+h1, h2, h3, .h1, .h2, .h3, .modal-title, .offcanvas-title, .card-title, .titulo-marca { font-family: var(--mh-fonte-titulo); font-weight: 600; letter-spacing: 0; }
+h4, h5, h6, .h4, .h5, .h6 { font-weight: 600; }
+.cabecalho h1 { font-family: var(--mh-fonte-titulo); font-size: 1.35rem; font-weight: 600; }
+/* Rótulos pequenos dos cartões ficam na fonte de texto */
+.cartao-rotulo, .card-title.small, .card-title.cartao-rotulo { font-family: var(--mh-fonte-texto); font-weight: 600; }
+
+/* Foco: carbono em fundo claro (15:1 no marfim) e ouro em fundo carbono (6,87:1) */
+:focus-visible,
+.btn:focus-visible,
+.nav-link:focus-visible,
+.btn-close:focus-visible,
+.form-check-input:focus-visible,
+.list-group-item-action:focus-visible,
+.dropdown-item:focus-visible,
+.btn-ordenar:focus-visible, .btn-expandir:focus-visible, .tabela-rolavel:focus-visible { outline: 3px solid var(--mh-carbono) !important; outline-offset: 2px; box-shadow: none; }
+.menu-lateral :focus-visible, .menu-lateral .nav-link:focus-visible, .menu-lateral .recolher:focus-visible, .menu-lateral .btn-close:focus-visible,
+.barra-montagem :focus-visible { outline-color: var(--mh-ouro) !important; }
+
+/* Botões. Primário: carbono com texto marfim; ao passar o mouse vira ouro com texto carbono (6,87:1). */
+.btn-primary {
+  --bs-btn-color: var(--mh-marfim); --bs-btn-bg: var(--mh-carbono); --bs-btn-border-color: var(--mh-carbono);
+  --bs-btn-hover-color: var(--mh-carbono); --bs-btn-hover-bg: var(--mh-ouro); --bs-btn-hover-border-color: var(--mh-ouro);
+  --bs-btn-active-color: var(--mh-carbono); --bs-btn-active-bg: var(--mh-ouro); --bs-btn-active-border-color: var(--mh-ouro);
+  --bs-btn-disabled-color: var(--mh-marfim); --bs-btn-disabled-bg: var(--mh-carbono); --bs-btn-disabled-border-color: var(--mh-carbono);
+  font-weight: 600;
+}
+.btn-outline-primary {
+  --bs-btn-color: var(--mh-carbono); --bs-btn-border-color: var(--mh-carbono);
+  --bs-btn-hover-color: var(--mh-marfim); --bs-btn-hover-bg: var(--mh-carbono); --bs-btn-hover-border-color: var(--mh-carbono);
+  --bs-btn-active-color: var(--mh-marfim); --bs-btn-active-bg: var(--mh-carbono); --bs-btn-active-border-color: var(--mh-carbono);
+  --bs-btn-disabled-color: var(--mh-carbono); --bs-btn-disabled-border-color: var(--mh-carbono);
+}
+.btn-check:checked + .btn-outline-primary, .btn-check:checked + .btn-outline-secondary { color: var(--mh-marfim); background-color: var(--mh-carbono); border-color: var(--mh-carbono); }
+.btn-link { --bs-btn-color: var(--mh-carbono); --bs-btn-hover-color: var(--mh-carbono); --bs-btn-active-color: var(--mh-carbono); }
+
+/* Formulários: campo em foco com borda ouro (detalhe) e o contorno do teclado em carbono */
+.form-control:focus, .form-select:focus { border-color: var(--mh-ouro); box-shadow: 0 0 0 .25rem rgba(var(--mh-ouro-rgb), .35); }
+.form-check-input:checked { background-color: var(--mh-carbono); border-color: var(--mh-carbono); }
+.form-check-input:focus { border-color: var(--mh-ouro); box-shadow: 0 0 0 .25rem rgba(var(--mh-ouro-rgb), .35); }
+.form-switch .form-check-input:focus:not(:checked) { --bs-form-switch-bg: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='-4 -4 8 8'%3e%3ccircle r='3' fill='%23101B20'/%3e%3c/svg%3e"); }
+
+/* Componentes do Bootstrap que vêm com o azul padrão compilado */
+.nav-tabs { --bs-nav-tabs-link-active-color: var(--mh-carbono); --bs-nav-tabs-link-active-border-color: var(--bs-border-color) var(--bs-border-color) #fff; --bs-nav-tabs-border-color: var(--bs-border-color); }
+.nav-tabs .nav-link.active { box-shadow: inset 0 3px 0 var(--mh-ouro); font-weight: 600; }
+.nav-link { --bs-nav-link-color: var(--mh-carbono); --bs-nav-link-hover-color: var(--mh-carbono); }
+.nav-pills { --bs-nav-pills-link-active-bg: var(--mh-carbono); --bs-nav-pills-link-active-color: var(--mh-marfim); }
+.dropdown-menu { --bs-dropdown-link-active-bg: var(--mh-carbono); --bs-dropdown-link-active-color: var(--mh-marfim); --bs-dropdown-border-color: var(--bs-border-color); }
+.pagination { --bs-pagination-color: var(--mh-carbono); --bs-pagination-hover-color: var(--mh-carbono); --bs-pagination-focus-color: var(--mh-carbono); --bs-pagination-active-bg: var(--mh-carbono); --bs-pagination-active-border-color: var(--mh-carbono); --bs-pagination-active-color: var(--mh-marfim); --bs-pagination-focus-box-shadow: none; }
+.progress { --bs-progress-bar-bg: var(--mh-carbono); }
+.list-group { --bs-list-group-active-bg: var(--mh-carbono); --bs-list-group-active-border-color: var(--mh-carbono); --bs-list-group-active-color: var(--mh-marfim); }
+.list-group-item.active { background: var(--mh-carbono); border-color: var(--mh-carbono); color: var(--mh-marfim); }
+.text-bg-primary { color: var(--mh-marfim) !important; background-color: var(--mh-carbono) !important; }
+.link-primary { color: var(--mh-carbono) !important; }
+.card { --bs-card-border-color: var(--bs-border-color); --bs-card-cap-bg: #fbf9f5; }
+
+/* Menu lateral: carbono com detalhes em ouro (diretriz 02) */
+.menu-lateral { background-color: var(--mh-carbono) !important; color: var(--mh-marfim); }
+.menu-lateral .marca, .menu-lateral .offcanvas-title { color: var(--mh-marfim); min-height: 64px; }
+/* A Montserrat é mais larga que a fonte do sistema: menu com 256px e texto em 15px para os rótulos longos caberem */
+:root { --largura-menu: 256px; }
+.menu-lateral .nav-link { color: rgba(var(--mh-marfim-rgb), .88); font-size: .9375rem; padding-left: 1rem; padding-right: 1rem; }
+.menu-lateral .nav-link:hover { background: rgba(var(--mh-marfim-rgb), .07); color: var(--mh-marfim); }
+.menu-lateral .nav-link.active { background: rgba(var(--mh-ouro-rgb), .14); color: var(--mh-ouro); border-left-color: var(--mh-ouro); }
+.menu-lateral .recolher { color: rgba(var(--mh-marfim-rgb), .8); border-top-color: rgba(var(--mh-ouro-rgb), .35); }
+.menu-lateral .recolher:hover { color: var(--mh-marfim); background: rgba(var(--mh-marfim-rgb), .07); }
+
+/* Assinatura compacta (símbolo isolado, página 04: "avatar, assinatura compacta"). O lettering não é refeito em fonte:
+   ao lado do símbolo vai só o nome do sistema. */
+.marca-bloco { display: flex; align-items: center; gap: .65rem; min-height: 64px; border-bottom: 1px solid rgba(var(--mh-ouro-rgb), .35); }
+.marca-simbolo { width: 40px; height: 40px; flex-shrink: 0; border-radius: 50%; display: block; }
+.marca-sistema { font-family: var(--mh-fonte-texto); font-size: .75rem; font-weight: 600; letter-spacing: .28em; text-transform: uppercase; color: var(--mh-ouro); }
+@media (min-width: 992px) {
+  body.menu-recolhido .menu-lateral .marca-bloco { justify-content: center; padding-left: 0 !important; padding-right: 0 !important; }
+}
+
+/* Cabeçalho branco com fio ouro embaixo (mesmo fio das páginas da apresentação) */
+.cabecalho { background: #fff; border-bottom: 1px solid var(--mh-ouro); }
+.btn-icone, .btn-usuario { color: var(--mh-carbono); }
+
+/* Páginas públicas (login, senha, instalador): fundo marfim e assinatura oficial (aplicação em marfim, página 07) */
+.pagina-publica { background: var(--mh-marfim); }
+.marca-assinatura { display: block; width: 100%; max-width: 180px; height: auto; margin: 0 auto; border-radius: 8px; }
+.marca-publica-sistema { margin-top: .75rem; font-size: .75rem; font-weight: 600; letter-spacing: .28em; text-transform: uppercase; color: var(--bs-secondary-color); }
+.pagina-publica .card { border-top: 3px solid var(--mh-ouro); }
+@media (max-height: 700px) { .marca-assinatura { max-width: 120px; } .marca-publica-sistema { margin-top: .4rem; } }
+.marca { color: var(--mh-carbono); }
+
+/* Conteúdo: cartões brancos sobre o marfim */
+.kanban-coluna { background: #e8e2d6; }
+.kanban-cabeca { background: #fbf9f5; }
+.sortable-ghost { background: #e8e2d6 !important; }
+.ce-item[aria-current="true"], .ce-sugestao[aria-selected="true"], .ce-sugestao:hover { background: #f4efe4; }
+.ce-avatar { background: var(--mh-marfim); color: var(--mh-carbono); }
+.funil-passos li { background: #f7f4ee; }
+.agenda-hoje { border-color: var(--mh-ouro); box-shadow: inset 0 3px 0 var(--mh-ouro); }
+.agenda-mes-celula.agenda-hoje .agenda-mes-num { background: var(--mh-carbono); color: var(--mh-marfim); }
+.doc-cabecalho { border-bottom-color: var(--mh-ouro); }
+.doc-nome-loja { color: var(--mh-carbono); }
+.doc-proposta h1, .doc-proposta h2 { font-family: var(--mh-fonte-titulo); }
+.pagina-proposta { background: var(--mh-marfim); }
+
+/* Painéis: série 1 em carbono; mapa de calor em tons do carbono sobre o branco (número sempre escrito na célula).
+   Texto carbono nos níveis 1 a 4 (>= 5,2:1) e branco nos níveis 5 e 6 (>= 6,9:1). */
+:root { --painel-serie-1: #101B20; }
+.calor-1 { --bs-table-bg: #e2e4e4; --bs-table-color: #101B20; background: #e2e4e4; color: #101B20; }
+.calor-2 { --bs-table-bg: #c3c6c7; --bs-table-color: #101B20; background: #c3c6c7; color: #101B20; }
+.calor-3 { --bs-table-bg: #a4a8aa; --bs-table-color: #101B20; background: #a4a8aa; color: #101B20; }
+.calor-4 { --bs-table-bg: #888d90; --bs-table-color: #101B20; background: #888d90; color: #101B20; }
+.calor-5 { --bs-table-bg: #535b5e; --bs-table-color: #fff; background: #535b5e; color: #fff; }
+.calor-6 { --bs-table-bg: #101B20; --bs-table-color: #fff; background: #101B20; color: #fff; }
+
+/* Avisos fixos na cor da marca */
+.aviso-ordem { background: var(--mh-carbono); color: var(--mh-marfim); }
+.btn-lead-rapido { box-shadow: 0 .25rem .75rem rgba(var(--mh-carbono-rgb), .3); }
+@media (max-width: 575.98px) { .cabecalho h1 { font-size: 1.15rem; } }

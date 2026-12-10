@@ -1,4 +1,5 @@
-/* CRM Mobi Hauss - estilos próprios sobre o Bootstrap 5 */
+/* CRM Mobi Hauss - estilos próprios sobre o Bootstrap 5.
+   Cores e fontes da identidade visual ficam em marca.css (carregado depois deste arquivo e sobrepõe as cores daqui). */
 :root {
   --cor-marca: #1f3a5f;
   --cor-marca-escura: #162a45;

@@ -6,7 +6,7 @@
 (function () {
   'use strict';
 
-  var COR = { serie1: '#2f5f94', serie2: '#c77f00', grade: '#e7e7e7', eixo: '#c2c2c2', texto: '#666666', tinta: '#191919' };
+  var COR = { serie1: '#101B20', serie2: '#c77f00', grade: '#e7e7e7', eixo: '#c2c2c2', texto: '#666666', tinta: '#101B20' }; // série 1 = Carbono profundo (identidade visual)
   var reduzir = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   var nf0 = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 0 });
   var nf1 = new Intl.NumberFormat('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
@@ -90,13 +90,13 @@
   var dados;
   try { dados = JSON.parse(fonte.textContent || '{}'); } catch (e) { return; }
   var Chart = window.Chart;
-  Chart.defaults.font.family = 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif';
+  Chart.defaults.font.family = 'Montserrat, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif'; // fonte de texto da identidade visual
   Chart.defaults.font.size = 13;
   Chart.defaults.color = COR.texto;
   Chart.defaults.locale = 'pt-BR';
   Chart.defaults.animation = reduzir ? false : Chart.defaults.animation;
   Chart.defaults.maintainAspectRatio = false;
-  Chart.defaults.plugins.tooltip.backgroundColor = '#191919';
+  Chart.defaults.plugins.tooltip.backgroundColor = '#101B20';
   Chart.defaults.plugins.tooltip.padding = 10;
 
   function eixo(extra) {
