@@ -11,6 +11,8 @@
 --     "Meta Ads (Formulário)".
 -- Compatível com MySQL 8 e MariaDB 10.6+ (modelo da 011/014/015). Pode rodar de novo sem erro.
 
+SET NAMES utf8mb4 COLLATE utf8mb4_unicode_ci; -- mesma conexão do sistema (Db); import manual não estraga os acentos
+
 CREATE TABLE IF NOT EXISTS financeiro_parcelas (
   id INT UNSIGNED NOT NULL AUTO_INCREMENT,
   pedido_id INT UNSIGNED NOT NULL,

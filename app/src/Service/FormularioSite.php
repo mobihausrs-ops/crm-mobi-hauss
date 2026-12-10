@@ -53,10 +53,10 @@ final class FormularioSite
         return $esq . '://' . $host . (isset($u['port']) ? ':' . (int) $u['port'] : '');
     }
 
-    public static function origemPermitida(string $origem): bool
+    public static function origemPermitida(string $origem, ?array $lista = null): bool
     {
         $n = $origem !== '' ? self::normalizar($origem) : null;
-        return $n !== null && in_array($n, self::origens(), true);
+        return $n !== null && in_array($n, $lista ?? self::origens(), true);
     }
 
     /** Origem da requisição pelo cabeçalho Origin; sem ele, pelo Referer. null se nenhum dos dois. */
@@ -79,14 +79,14 @@ final class FormularioSite
         return $u !== '' && self::urlDoSite($u) ? $u : '';
     }
 
-    /** URL https completa de uma origem permitida (página de obrigado). */
-    public static function urlDoSite(string $u): bool
+    /** URL https completa de uma origem permitida (página de obrigado). $lista: origens a usar (padrão: as gravadas). */
+    public static function urlDoSite(string $u, ?array $lista = null): bool
     {
         $p = parse_url($u);
         if (!is_array($p) || !isset($p['scheme'], $p['host']) || isset($p['user']) || strlen($u) > 300 || preg_match('/[\s"<>\\\\]/', $u)) {
             return false;
         }
-        return self::origemPermitida($p['scheme'] . '://' . $p['host'] . (isset($p['port']) ? ':' . $p['port'] : ''));
+        return self::origemPermitida($p['scheme'] . '://' . $p['host'] . (isset($p['port']) ? ':' . $p['port'] : ''), $lista);
     }
 
     /** Endereço público que recebe o formulário. */
@@ -112,11 +112,11 @@ final class FormularioSite
         if (count($lista) > 10) {
             throw new ErroValidacao('Formulário do site: no máximo 10 endereços permitidos.');
         }
-        ConfiguracaoRepository::set('site_origens', implode("\n", $lista));
         $obrigado = trim($obrigado);
-        if ($obrigado !== '' && !self::urlDoSite($obrigado)) {
+        if ($obrigado !== '' && !self::urlDoSite($obrigado, array_values($lista))) {
             throw new ErroValidacao('Formulário do site: a página de obrigado precisa começar com um dos endereços permitidos (https).');
         }
+        ConfiguracaoRepository::set('site_origens', implode("\n", $lista)); // só grava depois de conferir tudo
         ConfiguracaoRepository::set('site_obrigado_url', $obrigado);
         ConfiguracaoRepository::set('site_form_ativo', (string) $ativo);
     }

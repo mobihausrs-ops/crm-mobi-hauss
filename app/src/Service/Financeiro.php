@@ -200,7 +200,7 @@ final class Financeiro
             if ($valor > $venda - $recebido) {
                 throw new ErroValidacao('O valor passa do saldo da venda (' . Dinheiro::br($venda - $recebido) . ').', ['valor']);
             }
-            $parcela = Db::valor("SELECT id FROM financeiro_parcelas WHERE pedido_id = ? AND status = 'aberta' ORDER BY numero > 0, vencimento, id LIMIT 1", [$id]);
+            $parcela = Db::valor("SELECT id FROM financeiro_parcelas WHERE pedido_id = ? AND status = 'aberta' ORDER BY id LIMIT 1", [$id]);
             Db::q(
                 'INSERT INTO financeiro_recebimentos (pedido_id, parcela_id, data_recebimento, valor, forma, observacao, criado_por, criado_em) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
                 [$id, $parcela !== null ? (int) $parcela : null, $data, Dinheiro::paraBanco($valor), $d['forma'], ($d['observacao'] ?? '') !== '' ? $d['observacao'] : null, $usuario, agora_utc()]
@@ -223,6 +223,7 @@ final class Financeiro
             throw new ErroValidacao('Informe o motivo do estorno.', ['motivo']);
         }
         Db::transacao(static function () use ($id, $recId, $motivo, $usuario): void {
+            Db::linha('SELECT id FROM pedidos WHERE id = ? FOR UPDATE', [$id]); // mesma trava do recebimento e do plano
             $r = Db::linha('SELECT id, estornado_em FROM financeiro_recebimentos WHERE id = ? AND pedido_id = ? FOR UPDATE', [$recId, $id]);
             if (!$r) {
                 throw new ErroValidacao('Recebimento não encontrado.');
@@ -239,8 +240,9 @@ final class Financeiro
     }
 
     /**
-     * Distribui os recebimentos (em ordem de data) pelas parcelas não canceladas (entrada primeiro, depois vencimento)
-     * e grava recebido, status e paga_em de cada uma. Chamar dentro da transação, com o pedido travado.
+     * Distribui os recebimentos (em ordem de data) pelas parcelas não canceladas na ordem em que foram lançadas (id):
+     * dentro de um plano é entrada e depois vencimento; as pagas de um plano anterior vêm antes do plano refeito, para
+     * que refazer o plano nunca reabra parcela já paga. Grava recebido, status e paga_em. Chamar na transação, com o pedido travado.
      */
     public static function recalcular(int $pedidoId): void
     {
@@ -251,7 +253,7 @@ final class Financeiro
         }
         $i = 0;
         $sobra = $fila[0][0] ?? 0;
-        foreach (Db::todas("SELECT id, valor, recebido, status, paga_em FROM financeiro_parcelas WHERE pedido_id = ? AND status <> 'cancelada' ORDER BY numero > 0, vencimento, numero, id", [$pedidoId]) as $x) {
+        foreach (Db::todas("SELECT id, valor, recebido, status, paga_em FROM financeiro_parcelas WHERE pedido_id = ? AND status <> 'cancelada' ORDER BY id", [$pedidoId]) as $x) {
             $precisa = Dinheiro::doBanco($x['valor']);
             $cobriu = 0;
             $ultimaData = null;

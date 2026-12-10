@@ -61,7 +61,7 @@ $pendentes = array_filter($e['linhas'], static fn($l) => $l['status'] === 'pende
     <li class="list-group-item">
       <div class="d-flex align-items-start gap-2">
         <?php if ($gestor && $pend): ?>
-        <input class="form-check-input flex-shrink-0 m-0 caixa-grande" type="checkbox" name="ids[]" value="<?= $id ?>" id="com<?= $id ?>" aria-label="Marcar comissão de <?= h($l['cliente']) ?> como paga">
+        <label class="alvo-caixa flex-shrink-0" for="com<?= $id ?>"><input class="form-check-input m-0 caixa-grande" type="checkbox" name="ids[]" value="<?= $id ?>" id="com<?= $id ?>" aria-label="Marcar comissão de <?= h($l['cliente']) ?> como paga"></label>
         <?php endif; ?>
         <div class="flex-grow-1 min-w-0">
           <a class="fw-semibold link-alvo" href="<?= h(url('/pedidos/' . (int) $l['pedido_id'])) ?>#financeiro"><?= h($l['cliente']) ?></a><?= $l['tipo'] === 'estorno' ? ' <span class="badge text-bg-danger">Desconto</span>' : '' ?>

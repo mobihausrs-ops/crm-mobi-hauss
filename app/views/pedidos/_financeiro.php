@@ -18,7 +18,7 @@ $n = $fin['numParcelas'];
   <div class="card-body">
     <div class="d-flex flex-wrap align-items-center gap-2 mb-2">
       <h2 class="h6 mb-0 flex-grow-1" id="tFinanceiro"><i class="bi bi-cash-coin" aria-hidden="true"></i> Financeiro</h2>
-      <a class="small" href="<?= h(url('/financeiro')) ?>">Ver todas as parcelas</a>
+      <a class="small link-alvo" href="<?= h(url('/financeiro')) ?>">Ver todas as parcelas</a>
     </div>
     <p class="small text-body-secondary">Aqui você só <strong>registra</strong> a entrada, as parcelas combinadas e o que o cliente já pagou. O CRM não cobra, não emite boleto e não envia mensagem.</p>
     <div class="row g-2 mb-3 text-center">
