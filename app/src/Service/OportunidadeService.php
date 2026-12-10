@@ -78,7 +78,8 @@ final class OportunidadeService
                     'contato_id' => $contatoId,
                     'funil_id' => (int) $funil['id'],
                     'etapa_id' => (int) $primeira['id'],
-                    'vendedor_id' => $usuarioId,
+                    // Lote 1 (1.1): o gestor cria para o vendedor padrão; o vendedor que cria fica com o lead
+                    'vendedor_id' => VendedorPadrao::paraCriacaoManual($usuarioId),
                     'linha_principal_id' => $linhaId,
                     'origem_id' => $origemId,
                     'tipo_produto_id' => self::idDaLista($d['tipo_produto_id'] ?? null, 'tipo_produto') ?? ($funil['tipo_produto_id'] !== null ? (int) $funil['tipo_produto_id'] : null),
@@ -220,6 +221,12 @@ final class OportunidadeService
                     }
                     $mud['motivo_obs'] = mb_substr($obs, 0, 255);
                 }
+        }
+
+        // Lote 1 (1.4): passar para etapa que marca qualificado (aberta) exige o checklist de qualificação completo.
+        // Venda fechada (ganho) não é barrada. Lead já qualificado também não. Nada é gravado (controller responde 409).
+        if ($tipo === 'aberta' && self::etapaQualifica($para) && (string) $op['qualificado'] !== '1' && !Qualificacao::completo($op)) {
+            throw new ErroValidacao(Qualificacao::mensagemBloqueio($op), ['qualificacao']);
         }
 
         // Qualificado: etapa com marcador ou qualquer etapa de ordem maior (aberta ou ganho), nos dois funis
@@ -369,6 +376,10 @@ final class OportunidadeService
         if (array_key_exists('qualificado', $d) && $op['etapa_tipo'] !== 'nao_qualificado') {
             $q = (string) $d['qualificado'];
             $mud['qualificado'] = $q === '1' ? 1 : ($q === '0' ? 0 : null);
+            // Lote 1 (1.4): "Sim" na ficha exige o checklist completo (quem já era qualificado continua)
+            if ($mud['qualificado'] === 1 && (string) $op['qualificado'] !== '1' && !Qualificacao::completo($op)) {
+                throw new ErroValidacao(Qualificacao::mensagemBloqueio($op), ['qualificado']);
+            }
         }
         OportunidadeRepository::atualizar($oportunidadeId, $mud);
         $dadosAud = ['campos' => array_keys($mud)];

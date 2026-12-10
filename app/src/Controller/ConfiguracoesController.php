@@ -4,7 +4,7 @@ declare(strict_types=1);
 
 final class ConfiguracoesController
 {
-    public const ABAS = ['funis' => 'Funis e etapas', 'listas' => 'Listas', 'horario' => 'Horário comercial', 'empresa' => 'Dados da empresa', 'automacoes' => 'Automações', 'whatsapp' => 'WhatsApp', 'meta' => 'Anúncios Meta', 'conversoes' => 'Conversões', 'metas' => 'Metas e painéis', 'posvenda' => 'Pós-venda', 'saude' => 'Saúde do sistema'];
+    public const ABAS = ['funis' => 'Funis e etapas', 'listas' => 'Listas', 'horario' => 'Horário comercial', 'empresa' => 'Dados da empresa', 'automacoes' => 'Automações', 'vendas' => 'Padrões de venda', 'whatsapp' => 'WhatsApp', 'meta' => 'Anúncios Meta', 'conversoes' => 'Conversões', 'metas' => 'Metas e painéis', 'posvenda' => 'Pós-venda', 'saude' => 'Saúde do sistema'];
     public const DIAS = ['seg' => 'Segunda', 'ter' => 'Terça', 'qua' => 'Quarta', 'qui' => 'Quinta', 'sex' => 'Sexta', 'sab' => 'Sábado', 'dom' => 'Domingo'];
     public const FUSOS = [
         'America/Sao_Paulo' => 'Brasília (America/Sao_Paulo)',
@@ -77,6 +77,9 @@ final class ConfiguracoesController
             $dados += ConversoesController::dadosAba();
         } elseif ($aba === 'metas') {
             $dados += PaineisController::dadosAba();
+        } elseif ($aba === 'vendas') {
+            // Lote 1 (v1.1.0): padrões de negócio (vendedor padrão, checklist de qualificação)
+            $dados += PadroesVendaController::dadosAba();
         } elseif ($aba === 'posvenda') {
             // Etapa 9: link de avaliação do Google usado nas tarefas da pós-montagem e na ficha do pedido
             $dados += ['linkGoogle' => (string) ConfiguracaoRepository::get('posvenda_link_google', '')];

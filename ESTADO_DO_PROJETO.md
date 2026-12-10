@@ -716,6 +716,16 @@ A interface foi conferida em 390x844, 1366x768 e 1366x625: sem rolagem lateral, 
   - No WhatsApp da loja há um convite "Connect to the Business Platform" (17:43) e, no login do app, uma WABA "unknown" 953736267795784 fora do portfólio. Origem desconhecida; não clicar em Connect.
   - Conversões (passo 8) continuam dependendo do número real.
 
+## Execução noturna de 09-10/12/2026 (Lotes 1 a 4, v1.1.0 a v1.4.0)
+Progresso item a item (status: DESENVOLVIDO = pronto e testado na cópia local; PUBLICADO = no ar em produção; PULADO / VOLTOU ATRÁS com o motivo). Para retomar: seguir a ordem dos lotes e o primeiro item que não estiver PUBLICADO.
+- Infra (v1.1.0): `AtualizacaoBanco` no início do `app/cron/run.php`: com migration pendente, faz o backup completo (BackupExecucao) e só aplica as migrations se o backup deu certo (log "Migrations aplicadas pelo cron"). `Migrador::pendentes()`. Publicar: migration + Migrador + AtualizacaoBanco + run.php primeiro, esperar o cron (5 min), conferir o log, depois o resto. DESENVOLVIDO.
+- 1.1 Vendedor padrão (`VendedorPadrao`; chave `vendedor_padrao_id`; Configurações > Padrões de venda): WhatsApp e cadastro do gestor entram com o padrão; vendedor que cadastra fica com o lead; leads sem vendedor recebem o padrão (cron `vendedor_padrao` e ao salvar). DESENVOLVIDO.
+- 1.2 Cadastro rápido `/leads/rapido` + botão fixo "+ Lead" no celular (`LeadRapido`, `AtribuicaoFrase`, `LeadRapidoController`): frase inicial → campanha, origem Meta Ads (WhatsApp), atribuicao_tipo frase; dedup com e sem 9º dígito; 1ª mensagem vira anotação que não conta como resposta. DESENVOLVIDO.
+- 1.3 Conferência diária `/painel/conferencia` (só gestor; `ConferenciaLeads`, `ConferenciaController`): conversas Meta × leads por campanha, destaque > 20%, leads sem origem. DESENVOLVIDO.
+- 1.4 Checklist de qualificação (`Qualificacao`; chave `qualificacao_itens`; colunas `oportunidades.qualificacao_json`/`qualificacao_em`; partial `oportunidades/_qualificacao`): etapa que marca qualificado (aberta) e "Sim" na ficha exigem o checklist (409 `qualificacao`); completar marca qualificado e dispara QualifiedLead. DESENVOLVIDO.
+- 1.5 Etapa "Visita ao showroom" no funil Planejados depois de Qualificado (migration 014, `etapas.marca_visita`); indicador lead → visita por campanha na conferência. DESENVOLVIDO.
+- 1.6 Textos dos anúncios de WhatsApp: Claude Doc https://claude.ai/artifact/FtDsTVmSWsFy7pUXFJryqq (nada alterado na Meta). CONCLUÍDO.
+
 ## Pendências
 - **Publicação (08/12/2026), com a usuária:** senha do e-mail (`email.smtp_senha`) no config.php dos dois CRMs, para a recuperação de senha funcionar; segredos da Meta na produção quando for ligar (`migracao/passo-a-passo-meta.md`); apagar a pasta antiga `crm-apps/crm-teste`; depois do go-live, carga de 5 mil leads e o restante da bateria.
 - **Primeira publicação na Hostinger é instalação do zero (conferido em 08/12/2026):** o `install.php` só aceita banco vazio, roda todas as migrations em ordem (001 a 013) e gera o `app/config.php` já com os blocos `whatsapp`, `meta_ads` e `conversoes`. Os itens antigos abaixo do tipo "rodar a migration NNN" e "acrescentar o bloco X ao `app/config.php`" (Etapas 4 a 9) valem só para um servidor já instalado; na primeira publicação não se roda migration à mão.

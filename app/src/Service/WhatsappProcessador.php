@@ -623,7 +623,7 @@ final class WhatsappProcessador
             'contato_id' => (int) $contato['id'],
             'funil_id' => $funilId,
             'etapa_id' => (int) $etapa['id'],
-            'vendedor_id' => null,
+            'vendedor_id' => VendedorPadrao::id(), // Lote 1 (1.1): todo lead novo entra com o vendedor padrão
             'linha_principal_id' => $attr['linha_id'],
             'origem_id' => self::origemId($attr['tipo'] !== 'nenhuma'),
             'tipo_produto_id' => Db::valor('SELECT tipo_produto_id FROM funis WHERE id = ?', [$funilId]),
@@ -664,28 +664,17 @@ final class WhatsappProcessador
             }
             return $r;
         }
-        $t = ' ' . texto_normalizado($texto) . ' ';
-        if (trim($t) === '') {
-            return $r;
-        }
-        $melhor = null;
-        foreach (Db::todas("SELECT id, linha_id, frase_inicial FROM meta_campanhas WHERE frase_inicial IS NOT NULL AND frase_inicial <> ''") as $c) {
-            $f = texto_normalizado((string) $c['frase_inicial']);
-            // Frase curta gravada antes da regra da Etapa 5 (ex.: "Olá!!!") é ignorada: atribuiria conversas erradas
-            if ($f !== '' && frase_inicial_suficiente($f) && str_contains($t, ' ' . $f . ' ') && ($melhor === null || mb_strlen($f) > $melhor[0])) {
-                $melhor = [mb_strlen($f), $c];
-            }
-        }
-        if ($melhor !== null) {
+        $f = AtribuicaoFrase::detectar($texto);
+        if ($f !== null) {
             $r['tipo'] = 'frase';
-            $r['campanha_id'] = (string) $melhor[1]['id'];
-            $r['linha_id'] = $melhor[1]['linha_id'] !== null ? (int) $melhor[1]['linha_id'] : null;
+            $r['campanha_id'] = $f['campanha_id'];
+            $r['linha_id'] = $f['linha_id'];
         }
         return $r;
     }
 
     /** Origem da lista: "Meta Ads (WhatsApp)" com anúncio; "Outro" sem. Se o item não existir, usa o que houver e registra. */
-    private static function origemId(bool $anuncio): ?int
+    public static function origemId(bool $anuncio): ?int
     {
         $itens = ListaRepository::doTipo('origem', true);
         $norm = array_map(static fn($i) => texto_normalizado((string) $i['valor']), $itens);

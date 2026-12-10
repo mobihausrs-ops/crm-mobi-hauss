@@ -43,6 +43,7 @@ $r->post('/oportunidades/criar', [OportunidadesController::class, 'criar']);
 $r->get('/oportunidades/buscar', [TarefasController::class, 'buscarOportunidades']);
 $r->get('/oportunidades/{id}', [OportunidadesController::class, 'ficha']);
 $r->post('/oportunidades/{id}/dados', [OportunidadesController::class, 'salvarDados']);
+$r->post('/oportunidades/{id}/qualificacao', [OportunidadesController::class, 'salvarQualificacao']);
 $r->post('/oportunidades/{id}/mover', [OportunidadesController::class, 'mover']);
 $r->post('/oportunidades/{id}/ambientes/salvar', [OportunidadesController::class, 'salvarAmbiente']);
 $r->post('/oportunidades/{id}/ambientes/apagar', [OportunidadesController::class, 'apagarAmbiente']);
@@ -52,6 +53,8 @@ $r->post('/oportunidades/{id}/anotacoes', [OportunidadesController::class, 'anot
 $r->get('/kanban', [KanbanController::class, 'index']);
 $r->get('/kanban/atualizacoes', [KanbanController::class, 'atualizacoes']);
 $r->get('/leads', [LeadsController::class, 'index']);
+$r->get('/leads/rapido', [LeadRapidoController::class, 'form']);
+$r->post('/leads/rapido', [LeadRapidoController::class, 'salvar']);
 $r->get('/leads/exportar', [LeadsController::class, 'csv']);
 $r->get('/leads/finalizados', [LeadsController::class, 'finalizados']);
 $r->get('/tarefas', [TarefasController::class, 'index']);
@@ -112,6 +115,10 @@ $r->post('/oportunidades/{id}/pedido', [PedidosController::class, 'criar']);
 $r->post('/oportunidades/{id}/vendedor', [OportunidadesController::class, 'trocarVendedor']);
 $r->post('/oportunidades/{id}/reabrir-venda', [OportunidadesController::class, 'reabrirVenda']);
 $r->get('/painel/posvenda', [PaineisController::class, 'posvenda']);
+
+// Lote 1 (v1.1.0): conferência diária de leads (só gestor) e padrões de venda
+$r->get('/painel/conferencia', [ConferenciaController::class, 'index']);
+$r->post('/configuracoes/vendas/salvar', [PadroesVendaController::class, 'salvar']);
 
 // Configurações (só gestor; a checagem fica em cada ação)
 $r->get('/configuracoes', [ConfiguracoesController::class, 'index']);

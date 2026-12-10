@@ -29,6 +29,14 @@ final class Migrador
         }
     }
 
+    /** Nomes das migrations ainda não aplicadas (sem aplicar nada). Lote 1: usado pela atualização automática do cron. */
+    public function pendentes(): array
+    {
+        $existe = (int) $this->pdo->query("SELECT COUNT(*) FROM information_schema.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_NAME = 'migrations'")->fetchColumn();
+        $feitas = $existe ? $this->pdo->query('SELECT arquivo FROM migrations')->fetchAll(PDO::FETCH_COLUMN) : [];
+        return array_values(array_diff(array_map('basename', $this->arquivos()), $feitas));
+    }
+
     private function aplicar(): array
     {
         $this->pdo->exec(

@@ -108,6 +108,7 @@ $proximosOp = count(array_filter($compromissosOp ?? [], static fn($c) => $c['sta
         </details>
         <?php endif; ?>
       </section>
+      <?= View::capturar('oportunidades/_qualificacao', compact('op', 'base', 'suf')) /* Lote 1 (1.4) */ ?>
       <form method="post" action="<?= h($base . '/dados') ?>" data-ajax class="mb-4">
         <?= Csrf::campo() ?>
         <input type="hidden" name="_marcadores" value="1">
