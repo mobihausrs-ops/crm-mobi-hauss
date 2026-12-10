@@ -872,3 +872,15 @@ Progresso item a item (status: DESENVOLVIDO = pronto e testado na cópia local; 
 - Regressão independente (skill 08): 10 de 10 itens aprovados (ex-vendedor sem acesso, lote com item ruim, encerrar mantém alerta, BSUID simultâneo, mídia, custo, regras A/B/G, testes mínimos, telas em 390x844/1366x768/1366x625 com axe sem violações, smoke das etapas 1 a 3). Prints `crm-etapa4/testes/r_*.png`.
 - Ajustes depois da regressão: mídia com endereço fora da Meta vira falha definitiva na 1ª tentativa; conversa que deixou de ser da pessoa sai da lista ao ser clicada ou quando o polling avisa.
 - Melhoria aceita: em 390 px o título da página no topo fica cortado (o menu mostra a página ativa).
+
+## Coexistência do número 99922-5098 (10/12/2026)
+- Decisão da usuária (10/12/2026): ligar o (51) 99922-5098 em Coexistência (continua no app WhatsApp Business do celular e entra no CRM).
+- Situação na Meta (lida em 10/12/2026): conta de desenvolvedor confirmada; app "CRM Mobi Hauss" (1724685832499210) ao vivo, no portfólio Deivid Meirelles (2627339280752568); webhooks configurados; nenhum número real registrado.
+- A Meta exige, para a Coexistência, que o app seja Tech Provider: verificação do negócio + App Review (2 vídeos: envio de mensagem e criação de modelo). Fonte: developers.facebook.com/documentation/business-messaging/whatsapp/solution-providers/get-started-for-tech-providers.
+- Pendente com a usuária: qual empresa será verificada (portfólio Deivid Meirelles, ligado ao app, ou Mobi Hauss 2025402591491194).
+- CRM (DESENVOLVIDO, testado na cópia local com Graph API falsa; não publicado):
+  - Configurações > WhatsApp: campo "ID da configuração do cadastro" (`configuracoes.whatsapp_es_config_id`) e cartão "Conectar número do WhatsApp Business (Coexistência)".
+  - `public_html/assets/js/coexistencia.js`: carrega o SDK da Meta só ao clicar, abre o Embedded Signup v4 com `featureType: whatsapp_business_app_onboarding`, só aceita mensagens de *.facebook.com e só conclui no evento FINISH_WHATSAPP_BUSINESS_APP_ONBOARDING.
+  - `WhatsappCoexistencia::concluir` (POST JSON `/configuracoes/whatsapp/coexistencia`, só gestor, CSRF): troca o código pelo token do negócio (só em memória), grava os IDs novos (anteriores em `whatsapp_ids_anteriores`), `POST /{waba}/subscribed_apps`, `POST /{phone}/smb_app_data` (contatos e histórico, uma vez só, em até 24 h) e confere `is_on_biz_app`/`platform_type`. Resultado (sem token) em `configuracoes.whatsapp_coexistencia` e na auditoria.
+  - CSP: o SDK da Meta (connect.facebook.net, frames *.facebook.com) só é liberado na aba WhatsApp.
+  - Depois do cadastro, o CRM continua usando o token do `app/config.php`: o usuário do sistema precisa receber acesso total à conta nova do WhatsApp.

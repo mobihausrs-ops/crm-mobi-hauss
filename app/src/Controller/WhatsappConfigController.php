@@ -16,6 +16,7 @@ final class WhatsappConfigController
                 'phone_number_id' => WhatsappConfig::phoneNumberId(),
                 'waba_id' => WhatsappConfig::wabaId(),
                 'app_id' => WhatsappConfig::appId(),
+                'es_config_id' => WhatsappConfig::esConfigId(),
                 'versao' => WhatsappConfig::versao(),
                 'verify_token' => WhatsappConfig::verifyToken(),
                 'templates' => WhatsappConfig::templatesAtivos(),
@@ -40,6 +41,7 @@ final class WhatsappConfigController
             'historicoSoContatos' => WhatsappConfig::historicoSoContatos(),
             'espacoMb' => round(WhatsappMidia::espacoUsadoBytes() / 1048576, 1),
             'usoCota' => WhatsappEnvio::usoCotaMes(),
+            'coexistencia' => WhatsappCoexistencia::ultimo(),
             'respostas' => Db::todas('SELECT id, atalho, texto, ativo FROM respostas_rapidas ORDER BY atalho'),
         ];
     }
@@ -49,7 +51,7 @@ final class WhatsappConfigController
         Acesso::exigirGestor();
         $volta = '/configuracoes?aba=whatsapp';
         $ids = [];
-        foreach (['phone_number_id' => 'Phone number ID', 'waba_id' => 'WABA ID', 'app_id' => 'App ID'] as $c => $rot) {
+        foreach (['phone_number_id' => 'Phone number ID', 'waba_id' => 'WABA ID', 'app_id' => 'App ID', 'es_config_id' => 'ID da configuração do cadastro'] as $c => $rot) {
             $v = post_texto($c, 30);
             if ($v !== '' && !preg_match('/^\d{5,25}$/', $v)) {
                 Retorno::erro("$rot: use só os números do ID (Meta).", $volta);
@@ -85,6 +87,19 @@ final class WhatsappConfigController
             'templates' => post_bool('templates'), 'cota' => $cota, 'retencao' => $ret, 'versao' => $versao,
         ]);
         Retorno::ok('Configurações do WhatsApp salvas.', $volta);
+    }
+
+    /**
+     * Fim do cadastro da Coexistência (chamado pela tela, em JSON): recebe o código e os IDs devolvidos pela Meta
+     * ao navegador e faz no servidor a troca do código e os pedidos de sincronização (WhatsappCoexistencia).
+     */
+    public static function coexistencia(): void
+    {
+        Acesso::exigirGestor();
+        $j = Requisicao::json();
+        $str = static fn(string $c, int $max): string => is_string($j[$c] ?? null) ? mb_substr(trim($j[$c]), 0, $max) : '';
+        $r = WhatsappCoexistencia::concluir($str('code', 4096), $str('waba_id', 25), $str('phone_number_id', 25));
+        Resposta::json($r, $r['ok'] || $r['passos'] !== [] ? 200 : 422);
     }
 
     /** Devolve à fila os avisos da Meta que esgotaram as tentativas (o que já entrou não duplica). */
