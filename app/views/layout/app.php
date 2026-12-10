@@ -14,6 +14,7 @@ $menu = [
     ['posvenda', '/painel/posvenda', 'bi-clipboard-check', 'Painel de pós-venda'],
 ];
 if (Acesso::ehGestor()) {
+    $menu[] = ['conferencia', '/painel/conferencia', 'bi-clipboard-data', 'Conferência de leads'];
     $menu[] = ['campanhas', '/campanhas', 'bi-megaphone', 'Campanhas'];
     $menu[] = ['conversoes', '/conversoes', 'bi-bullseye', 'Conversões'];
     $menu[] = ['usuarios', '/usuarios', 'bi-person-gear', 'Usuários'];
@@ -136,6 +137,9 @@ $notificacoes = NotificacaoRepository::ultimas((int) Auth::id(), 10);
   </main>
 </div>
 
+<?php if (empty($semBotaoLead) && $menuAtivo !== 'conversas'): /* Lote 1 (1.2): botão fixo de cadastro rápido no celular */ ?>
+<a class="btn btn-primary btn-lead-rapido d-lg-none" href="<?= h(url('/leads/rapido')) ?>"><i class="bi bi-plus-lg" aria-hidden="true"></i> Lead</a>
+<?php endif; ?>
 <?php View::partial('nova_oportunidade'); ?>
 <?php View::partial('tarefas_modais'); ?>
 <?php View::partial('compromisso_modal'); ?>

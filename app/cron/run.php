@@ -38,6 +38,9 @@ $falhou = false;
 try {
     // Etapa 4: fila do webhook do WhatsApp primeiro (mensagens novas entram antes dos alertas), depois mídia.
     // Cada parte em try/catch: uma falha não impede as automações.
+    // Lote 1 (v1.1.0): migrations novas primeiro (backup completo antes; sem backup, não aplica). Se falhar, o resto
+    // do cron não roda nesta execução (o código novo pode depender da mudança no banco).
+    $r += AtualizacaoBanco::executar();
     foreach ([
         'whatsapp' => static fn() => WhatsappWebhook::processarPendentes(),
         'whatsapp_enviando' => static fn() => ['enviando_expiradas' => WhatsappEnvio::expirarEnviando()],
@@ -58,6 +61,8 @@ try {
         // Etapa 9: pós-venda e agenda, toda execução (idempotente por chave única): pedido das vendas novas, tarefa de
         // confirmação 1 dia antes do compromisso, tarefas da pós-montagem e alertas de prazo de pedido (7 dias e atraso)
         'posvenda' => static fn() => PosVenda::executar(),
+        // Lote 1 (1.1): leads abertos sem vendedor recebem o vendedor padrão (Configurações > Padrões de venda)
+        'vendedor_padrao' => static fn() => ['vendedor_padrao' => VendedorPadrao::aplicarSemVendedor()],
     ] as $parte => $fn) {
         try {
             $r += $fn();

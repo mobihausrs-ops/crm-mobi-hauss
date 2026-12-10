@@ -52,6 +52,22 @@ final class OportunidadesController
         Retorno::ok('Dados salvos.', "/oportunidades/$id");
     }
 
+    /** Lote 1 (1.4): checklist de qualificação da ficha (itens[] marcados). */
+    public static function salvarQualificacao(int $id): void
+    {
+        self::oportunidade($id);
+        if (AtualizacaoBanco::pendente()) {
+            Retorno::erro('O banco está sendo atualizado para a nova versão. Tente de novo em alguns minutos.', "/oportunidades/$id", 503);
+        }
+        $marcados = isset($_POST['itens']) && is_array($_POST['itens']) ? array_filter($_POST['itens'], 'is_string') : [];
+        try {
+            $qualificou = Qualificacao::salvar($id, array_slice($marcados, 0, Qualificacao::MAX_ITENS));
+        } catch (ErroValidacao $e) {
+            Retorno::erro($e->getMessage(), "/oportunidades/$id");
+        }
+        Retorno::ok($qualificou ? 'Checklist completo: lead marcado como qualificado.' : 'Checklist salvo.', "/oportunidades/$id");
+    }
+
     /** POST JSON { etapa_id, extras... } (Kanban e ficha). */
     public static function mover(int $id): void
     {
@@ -74,6 +90,10 @@ final class OportunidadesController
             // Ressalva 27: de cancelado para o funil (aberta, perdido, não qualificado) só o gestor (nada foi gravado)
             if ($e->exige === ['cancelado_so_gestor']) {
                 Resposta::json(['ok' => false, 'erro' => $e->getMessage(), 'cancelado_so_gestor' => true], 409);
+            }
+            // Lote 1 (1.4): etapa que marca qualificado exige o checklist de qualificação (nada foi gravado)
+            if ($e->exige === ['qualificacao']) {
+                Resposta::json(['ok' => false, 'erro' => $e->getMessage(), 'qualificacao' => true], 409);
             }
             Resposta::json(['ok' => false, 'erro' => $e->getMessage(), 'exige' => $e->exige], 422);
         }
