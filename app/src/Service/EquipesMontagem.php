@@ -1,8 +1,9 @@
 <?php
 // Lote 4 (4.2): equipes de montagem (própria ou terceirizada), membros e a agenda da equipe.
 // Regra de horário: a mesma equipe não pode ter dois compromissos AGENDADOS que se sobrepõem (bloqueio, não aviso).
-// A conferência roda numa transação que trava a linha do compromisso e depois a da equipe (SELECT ... FOR UPDATE),
-// sempre nessa ordem, e lê os outros compromissos da equipe com leitura travada: duas pessoas atribuindo ao mesmo
+// A conferência roda numa transação que trava PRIMEIRO a linha da equipe e depois a do compromisso (SELECT ... FOR
+// UPDATE), sempre nessa ordem (a ordem inversa travava em impasse com a leitura travada dos outros compromissos da
+// equipe), e lê os outros compromissos da equipe com leitura travada: duas pessoas atribuindo ou editando ao mesmo
 // tempo ficam em fila e a segunda recebe o conflito. Fim vazio vale 60 min (mesma regra da agenda).
 declare(strict_types=1);
 
@@ -129,20 +130,23 @@ final class EquipesMontagem
     public static function atribuir(int $compromissoId, ?int $equipeId): string
     {
         return Db::transacao(static function () use ($compromissoId, $equipeId): string {
+            $e = null;
+            if ($equipeId !== null) { // equipe antes do compromisso (ordem única das travas)
+                $e = Db::linha('SELECT id, nome FROM equipes_montagem WHERE id = ? AND ativo = 1 FOR UPDATE', [$equipeId]);
+                if (!$e) {
+                    throw new ErroValidacao('Escolha uma equipe ativa.');
+                }
+            }
             $c = Db::linha('SELECT id, tipo, inicio, fim, status, equipe_id FROM compromissos WHERE id = ? FOR UPDATE', [$compromissoId]);
             if (!$c) {
                 throw new ErroValidacao('Compromisso não encontrado.');
             }
-            if ($equipeId === null) {
+            if ($e === null) {
                 Db::q('UPDATE compromissos SET equipe_id = NULL, atualizado_em = ? WHERE id = ?', [agora_utc(), $compromissoId]);
                 return 'Equipe retirada do compromisso.';
             }
             if (!in_array($c['tipo'], self::TIPOS_COMPROMISSO, true)) {
                 throw new ErroValidacao('Só compromisso de montagem recebe equipe.');
-            }
-            $e = Db::linha('SELECT id, nome FROM equipes_montagem WHERE id = ? AND ativo = 1 FOR UPDATE', [$equipeId]);
-            if (!$e) {
-                throw new ErroValidacao('Escolha uma equipe ativa.');
             }
             if ($c['status'] === 'agendado') {
                 self::exigirLivre((int) $e['id'], (string) $e['nome'], (string) $c['inicio'], $c['fim'], $compromissoId);
@@ -162,18 +166,21 @@ final class EquipesMontagem
             CompromissoRepository::atualizar($id, $d);
             return;
         }
+        $equipeAntes = Db::valor('SELECT equipe_id FROM compromissos WHERE id = ?', [$id]); // fora da transação: só para a ordem das travas
         try {
-            Db::transacao(static function () use ($id, $d): void {
+            Db::transacao(static function () use ($id, $d, $equipeAntes): void {
+                // Equipe antes do compromisso (mesma ordem de atribuir)
+                $e = $equipeAntes !== null ? Db::linha('SELECT id, nome FROM equipes_montagem WHERE id = ? FOR UPDATE', [(int) $equipeAntes]) : null;
                 $c = Db::linha('SELECT id, tipo, inicio, fim, status, equipe_id FROM compromissos WHERE id = ? FOR UPDATE', [$id]);
+                if ($c && (string) $c['equipe_id'] !== (string) $equipeAntes) {
+                    throw new ErroValidacao('A equipe deste compromisso mudou agora há pouco. Atualize a tela e tente de novo.');
+                }
                 if ($c && $c['equipe_id'] !== null) {
                     $novo = $d + $c;
                     if (!in_array($novo['tipo'], self::TIPOS_COMPROMISSO, true)) {
                         $d['equipe_id'] = null; // deixou de ser montagem: sai da agenda da equipe
-                    } elseif ($novo['status'] === 'agendado') {
-                        $e = Db::linha('SELECT id, nome FROM equipes_montagem WHERE id = ? FOR UPDATE', [(int) $c['equipe_id']]);
-                        if ($e) {
-                            self::exigirLivre((int) $e['id'], (string) $e['nome'], (string) $novo['inicio'], $novo['fim'], $id);
-                        }
+                    } elseif ($novo['status'] === 'agendado' && $e) {
+                        self::exigirLivre((int) $e['id'], (string) $e['nome'], (string) $novo['inicio'], $novo['fim'], $id);
                     }
                 }
                 CompromissoRepository::atualizar($id, array_diff_key($d, ['equipe_id' => 1]));

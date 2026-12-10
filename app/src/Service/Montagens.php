@@ -202,8 +202,9 @@ final class Montagens
                 if ($agora !== null) {
                     throw new ErroValidacao('Esta montagem já foi concluída.');
                 }
-                Db::q('UPDATE montagens SET assinatura_arquivo = ?, assinatura_nome = ?, concluida_em = ?, concluida_por = ?, pedido_id = COALESCE(pedido_id, ?), atualizado_em = ? WHERE id = ?',
-                    [$rel, $nome, agora_utc(), Auth::id(), self::pedidoId($c), agora_utc(), (int) $m['id']]);
+                // equipe_id: a do compromisso na conclusão (o registro pode ter sido criado antes de o gestor escolher a equipe)
+                Db::q('UPDATE montagens SET assinatura_arquivo = ?, assinatura_nome = ?, concluida_em = ?, concluida_por = ?, pedido_id = COALESCE(pedido_id, ?), equipe_id = COALESCE(?, equipe_id), atualizado_em = ? WHERE id = ?',
+                    [$rel, $nome, agora_utc(), Auth::id(), self::pedidoId($c), $c['equipe_id'] !== null ? (int) $c['equipe_id'] : null, agora_utc(), (int) $m['id']]);
                 Db::q("UPDATE compromissos SET status = 'realizado', status_em = ?, status_por = ?, status_motivo = NULL, atualizado_em = ? WHERE id = ? AND status = 'agendado'",
                     [agora_utc(), Auth::id(), agora_utc(), (int) $c['id']]);
             });

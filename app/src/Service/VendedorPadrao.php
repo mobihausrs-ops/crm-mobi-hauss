@@ -14,7 +14,7 @@ final class VendedorPadrao
     public static function id(): ?int
     {
         $cfg = (int) ConfiguracaoRepository::get(self::CHAVE, '0');
-        if ($cfg > 0 && (int) Db::valor('SELECT ativo FROM usuarios WHERE id = ?', [$cfg]) === 1) {
+        if ($cfg > 0 && (int) Db::valor("SELECT ativo FROM usuarios WHERE id = ? AND perfil <> 'montador'", [$cfg]) === 1) { // Lote 4: montador não recebe lead
             return $cfg;
         }
         $g = Db::valor("SELECT id FROM usuarios WHERE perfil = 'gestor' AND ativo = 1 ORDER BY id LIMIT 1");

@@ -185,13 +185,10 @@ final class FotosObra
         if (!$im) {
             throw new ErroValidacao('Não foi possível ler a foto. Envie JPG, PNG ou WebP.');
         }
+        $giro = 0;
         if ($mime === 'image/jpeg' && function_exists('exif_read_data')) {
             $exif = @exif_read_data($arquivo);
             $giro = [3 => 180, 6 => -90, 8 => 90][(int) ($exif['Orientation'] ?? 1)] ?? 0;
-            if ($giro !== 0 && ($r = imagerotate($im, $giro, 0))) {
-                imagedestroy($im);
-                $im = $r;
-            }
         }
         $w = imagesx($im);
         $h = imagesy($im);
@@ -202,6 +199,11 @@ final class FotosObra
         imagefill($novo, 0, 0, imagecolorallocate($novo, 255, 255, 255)); // PNG transparente fica com fundo branco
         imagecopyresampled($novo, $im, 0, 0, 0, 0, $nw, $nh, $w, $h);
         imagedestroy($im);
+        // Gira depois de reduzir: girar a foto inteira (até 50 MP) dobrava a memória usada pelo GD
+        if ($giro !== 0 && ($r = imagerotate($novo, $giro, 0))) {
+            imagedestroy($novo);
+            $novo = $r;
+        }
         ob_start();
         imagejpeg($novo, null, 82);
         $jpeg = (string) ob_get_clean();
