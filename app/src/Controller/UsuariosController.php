@@ -48,7 +48,7 @@ final class UsuariosController
         } elseif (UsuarioRepository::emailEmUso($email, $id)) {
             $erros[] = 'este e-mail já está em uso';
         }
-        if (!in_array($perfil, ['gestor', 'vendedor'], true)) {
+        if (!in_array($perfil, EquipesMontagem::disponivel() ? ['gestor', 'vendedor', 'montador'] : ['gestor', 'vendedor'], true)) { // Lote 4: montador
             $erros[] = 'escolha um perfil válido';
         }
         if (!$id || $senha !== '') {

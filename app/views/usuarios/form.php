@@ -17,6 +17,7 @@
           <select class="form-select" id="perfil" name="perfil">
             <option value="gestor"<?= $u['perfil'] === 'gestor' ? ' selected' : '' ?>>Gestor (vê tudo)</option>
             <option value="vendedor"<?= $u['perfil'] === 'vendedor' ? ' selected' : '' ?>>Vendedor (só os próprios leads)</option>
+            <?php if (EquipesMontagem::disponivel()): /* Lote 4 (4.3) */ ?><option value="montador"<?= $u['perfil'] === 'montador' ? ' selected' : '' ?>>Montador (só as montagens do dia da equipe; ligue à equipe em Equipes de montagem)</option><?php endif; ?>
           </select>
         </div>
         <div class="mb-3">

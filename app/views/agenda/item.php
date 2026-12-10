@@ -35,6 +35,7 @@ $ajax = !empty($ajax);
       <?php if ($c['observacao']): ?><div class="small texto-anotacao"><?= nl2br(h($c['observacao'])) ?></div><?php endif; ?>
     </div>
     <div class="d-flex flex-wrap gap-1 acoes-compromisso">
+      <?= View::capturar('montagem/_item_agenda', ['c' => $c, 'voltar' => $voltar ?? '/agenda']) /* Lote 4: ficha de medição e equipe */ ?>
       <button class="btn btn-outline-secondary" type="button" data-editar-compromisso='<?= h(json_encode($edicao, JSON_UNESCAPED_UNICODE)) ?>' aria-label="Editar compromisso: <?= h($tipoRot . ' ' . $horario) ?>" title="Editar"><i class="bi bi-pencil" aria-hidden="true"></i></button>
       <?php if ($agendado): ?>
       <form method="post" action="<?= h($acao) ?>" class="d-flex flex-wrap gap-1"<?= $ajax ? ' data-ajax' : '' ?>>

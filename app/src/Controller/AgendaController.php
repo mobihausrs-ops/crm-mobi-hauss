@@ -30,7 +30,7 @@ final class AgendaController
             $gradeFim = $fim->modify('+' . (7 - (int) $fim->format('N')) . ' days');
         }
         [$deUtc, $ateUtc] = Periodo::intervaloUtc($gradeIni->format('Y-m-d'), $gradeFim->format('Y-m-d'));
-        $itens = CompromissoRepository::noPeriodo((string) $deUtc, (string) $ateUtc, $f);
+        $itens = EquipesMontagem::filtrarAgenda(CompromissoRepository::noPeriodo((string) $deUtc, (string) $ateUtc, $f), $_GET['equipe'] ?? null); // Lote 4
         $porDia = [];
         foreach ($itens as $c) {
             $porDia[data_br($c['inicio'], 'Y-m-d')][] = $c;
@@ -164,7 +164,7 @@ final class AgendaController
                 // status_motivo (012) é só do sistema (ex.: venda desfeita); mudança manual limpa
                 $d += ['status' => $status, 'status_em' => $status === 'agendado' ? null : agora_utc(), 'status_por' => $status === 'agendado' ? null : (int) Auth::id(), 'status_motivo' => null];
             }
-            CompromissoRepository::atualizar($id, $d);
+            EquipesMontagem::atualizarCompromisso($id, $d, $voltar); // Lote 4 (4.2): bloqueio de horário da equipe
             Auditoria::registrar('compromisso_editado', 'compromissos', $id, ['status' => $status, 'oportunidade' => $opId]);
             $novoId = $id;
         } else {
@@ -194,8 +194,8 @@ final class AgendaController
             Retorno::erro('Só dá para marcar depois do horário de início.', self::voltar('/agenda'));
         }
         if ($status !== $c['status']) {
-            CompromissoRepository::atualizar($id, ['status' => $status, 'status_em' => $status === 'agendado' ? null : agora_utc(),
-                'status_por' => $status === 'agendado' ? null : (int) Auth::id(), 'status_motivo' => null]);
+            EquipesMontagem::atualizarCompromisso($id, ['status' => $status, 'status_em' => $status === 'agendado' ? null : agora_utc(),
+                'status_por' => $status === 'agendado' ? null : (int) Auth::id(), 'status_motivo' => null], self::voltar('/agenda'));
             Auditoria::registrar('compromisso_status', 'compromissos', $id, ['de' => $c['status'], 'para' => $status]);
             self::depoisDeSalvar($id);
         }

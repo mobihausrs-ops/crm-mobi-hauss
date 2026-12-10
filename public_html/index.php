@@ -152,6 +152,32 @@ $r->get('/comissoes', [FinanceiroController::class, 'comissoes']);
 $r->post('/comissoes/pagar', [FinanceiroController::class, 'pagar']);
 $r->get('/painel/financeiro', [FinanceiroController::class, 'painel']);
 
+// Lote 4 (v1.4.0): ficha de medição (4.1), equipes de montagem (4.2), tela do montador e termo de entrega (4.3) e custo
+// da assistência (4.4). O perfil montador só usa as rotas /montagem (lista em AcessoMontador, chamada pelo exigirLogin).
+$r->post('/medicoes/criar', [MedicoesController::class, 'criar']);
+$r->get('/medicoes/{id}', [MedicoesController::class, 'ver']);
+$r->post('/medicoes/{id}/salvar', [MedicoesController::class, 'salvar']);
+$r->post('/medicoes/{id}/ambientes/salvar', [MedicoesController::class, 'salvarAmbiente']);
+$r->post('/medicoes/{id}/ambientes/{id}/apagar', [MedicoesController::class, 'apagarAmbiente']);
+$r->post('/medicoes/{id}/ambientes/{id}/fotos', [MedicoesController::class, 'enviarFotos']);
+$r->get('/medicoes/{id}/fotos/{id}', [MedicoesController::class, 'foto']);
+$r->post('/medicoes/{id}/fotos/{id}/apagar', [MedicoesController::class, 'apagarFoto']);
+$r->get('/equipes', [EquipesController::class, 'index']);
+$r->post('/equipes/salvar', [EquipesController::class, 'salvar']);
+$r->post('/equipes/{id}/membros', [EquipesController::class, 'adicionarMembro']);
+$r->post('/equipes/membros/{id}/apagar', [EquipesController::class, 'removerMembro']);
+$r->post('/equipes/checklist', [EquipesController::class, 'salvarChecklist']);
+$r->post('/agenda/{id}/equipe', [EquipesController::class, 'atribuir']);
+$r->get('/montagem', [MontagemController::class, 'hoje']);
+$r->get('/montagem/{id}', [MontagemController::class, 'ver']);
+$r->post('/montagem/{id}/checklist', [MontagemController::class, 'checklist']);
+$r->post('/montagem/{id}/fotos', [MontagemController::class, 'fotos']);
+$r->post('/montagem/{id}/fotos/apagar', [MontagemController::class, 'apagarFoto']);
+$r->get('/montagem/{id}/fotos/{id}', [MontagemController::class, 'foto']);
+$r->post('/montagem/{id}/concluir', [MontagemController::class, 'concluir']);
+$r->get('/montagem/{id}/termo', [MontagemController::class, 'termo']);
+$r->post('/assistencias/{id}/custos', [AssistenciaCustosController::class, 'salvar']);
+
 // Configurações (só gestor; a checagem fica em cada ação)
 $r->get('/configuracoes', [ConfiguracoesController::class, 'index']);
 $r->post('/configuracoes/funis/salvar', [ConfiguracoesController::class, 'salvarFunil']);
