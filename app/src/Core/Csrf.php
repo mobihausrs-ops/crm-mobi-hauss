@@ -30,6 +30,9 @@ final class Csrf
     {
         if (!self::valido()) {
             Log::aviso('CSRF recusado', ['rota' => $_SERVER['REQUEST_URI'] ?? '']);
+            if (Requisicao::caminho() === '/proposta/responder') {
+                PropostaPublicaController::sessaoExpirada(); // Lote 2: o cliente volta para a proposta (sem página de erro do CRM)
+            }
             http_response_code(403);
             if (Requisicao::querJson()) {
                 Resposta::json(['ok' => false, 'erro' => 'Sessão expirada. Recarregue a página.'], 403);

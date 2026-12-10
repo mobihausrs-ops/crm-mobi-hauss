@@ -56,6 +56,20 @@ final class PropostaPublicaController
         redirecionar($volta);
     }
 
+    /**
+     * POST com o CSRF da sessão vencido (página aberta por muitas horas ou navegador que perdeu o cookie): nada é gravado;
+     * volta para a mesma proposta com um aviso, para o cliente clicar de novo (chamado por Csrf::exigir).
+     */
+    public static function sessaoExpirada(): void
+    {
+        $token = post_texto('t', 64);
+        if (!preg_match('/^[a-f0-9]{64}$/', $token)) {
+            return; // segue para a página 403 comum
+        }
+        Flash::erro('A página ficou aberta por muito tempo e nada foi registrado. Confira a proposta e clique de novo.');
+        redirecionar('/proposta?t=' . $token);
+    }
+
     /** Imagem da proposta pelo link (só enquanto a proposta aparece para o cliente). */
     public static function imagem(): void
     {

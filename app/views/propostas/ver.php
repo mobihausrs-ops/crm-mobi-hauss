@@ -108,16 +108,18 @@ $bloqueada = DescontoAprovacao::bloqueada($p);
             <img src="<?= h($base . '/imagens/' . (int) $img['id']) ?>" alt="<?= h($img['legenda'] ?: 'Imagem do projeto') ?>" loading="lazy">
             <figcaption class="d-flex align-items-center gap-1">
               <span class="small text-truncate flex-grow-1"><?= h($img['legenda'] ?? '') ?></span>
+              <?php if (empty($p['aceite_em'])): ?>
               <form method="post" action="<?= h($base . '/imagens/apagar') ?>" data-confirmar="Remover esta imagem da proposta?">
                 <?= Csrf::campo() ?><input type="hidden" name="imagem_id" value="<?= (int) $img['id'] ?>">
                 <button class="btn btn-icone text-danger" type="submit" aria-label="Remover imagem"><i class="bi bi-trash" aria-hidden="true"></i></button>
               </form>
+              <?php endif; ?>
             </figcaption>
           </figure>
           <?php endforeach; ?>
         </div>
         <?php endif; ?>
-        <?php if ($p['status'] !== 'substituida' && count($imagens) < PropostaImagens::MAX_POR_PROPOSTA): ?>
+        <?php if ($p['status'] !== 'substituida' && empty($p['aceite_em']) && count($imagens) < PropostaImagens::MAX_POR_PROPOSTA): ?>
         <form method="post" action="<?= h($base . '/imagens') ?>" enctype="multipart/form-data" class="row g-2">
           <?= Csrf::campo() ?>
           <div class="col-12">

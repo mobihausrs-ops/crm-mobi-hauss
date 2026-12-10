@@ -153,6 +153,9 @@ final class PropostasController
         if ($p['status'] === 'substituida') {
             Retorno::erro('Esta versão foi substituída: envie as imagens na versão atual.', $volta);
         }
+        if (!empty($p['aceite_em'])) {
+            Retorno::erro('O cliente já aceitou esta versão: as imagens ficam como ele viu. Para mudar, faça uma nova versão.', $volta, 409);
+        }
         try {
             $n = PropostaImagens::receber($pid, $_FILES['imagens'] ?? [], post_texto('legenda', 150) ?: null, (int) Auth::id());
         } catch (ErroValidacao $e) {
@@ -164,8 +167,11 @@ final class PropostasController
 
     public static function apagarImagem(int $id, int $pid): void
     {
-        self::contexto($id, $pid);
+        [, $p] = self::contexto($id, $pid);
         $volta = "/oportunidades/$id/propostas/$pid";
+        if (!empty($p['aceite_em'])) {
+            Retorno::erro('O cliente já aceitou esta versão: as imagens ficam como ele viu. Para mudar, faça uma nova versão.', $volta, 409);
+        }
         $img = PropostaImagens::buscar((int) post_int('imagem_id'), $pid);
         if (!$img) {
             Retorno::erro('Imagem não encontrada.', $volta, 404);
