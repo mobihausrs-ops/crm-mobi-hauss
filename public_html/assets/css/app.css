@@ -408,3 +408,4 @@ th[aria-sort="descending"] .btn-ordenar::after { content: "\2193"; color: #21252
 @media (max-width: 991.98px) { body.app .conteudo { padding-bottom: 5.5rem !important; } }
 /* Lote 1 (1.3): conferência diária */
 .linha-alerta-diferenca { background: #fff3cd; }
+.linha-check .form-check-label { min-height: 44px; display: flex; align-items: center; cursor: pointer; }

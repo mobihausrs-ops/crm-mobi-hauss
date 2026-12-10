@@ -19,7 +19,7 @@ final class PadroesVendaController
     {
         Acesso::exigirGestor();
         $vend = (int) ($_POST['vendedor_padrao_id'] ?? 0);
-        if ($vend !== 0 && (int) Db::valor('SELECT ativo FROM usuarios WHERE id = ?', [$vend]) !== 1) {
+        if ($vend !== 0 && $vend !== VendedorPadrao::configurado() && (int) Db::valor('SELECT ativo FROM usuarios WHERE id = ?', [$vend]) !== 1) {
             Flash::erro('Escolha um usuário ativo para vendedor padrão.');
             redirecionar('/configuracoes?aba=vendas');
         }

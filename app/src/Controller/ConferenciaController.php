@@ -7,6 +7,10 @@ final class ConferenciaController
     public static function index(): void
     {
         Acesso::exigirGestor();
+        if (AtualizacaoBanco::pendente()) {
+            View::erro(503, 'Atualização em andamento', 'O banco está sendo atualizado para a nova versão. Tente de novo em alguns minutos.');
+            return;
+        }
         $hoje = Periodo::hojeLocal();
         $ontem = (new DateTimeImmutable($hoje))->modify('-1 day')->format('Y-m-d');
         $dia = is_string($_GET['dia'] ?? null) && Periodo::dataValida($_GET['dia']) && $_GET['dia'] <= $hoje ? $_GET['dia'] : $ontem;

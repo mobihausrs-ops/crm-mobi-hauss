@@ -39,16 +39,28 @@ final class VendedorPadrao
     }
 
     /**
-     * Oportunidades sem vendedor (não excluídas) recebem o padrão. Idempotente; roda no cron e ao salvar a configuração.
-     * Registra na auditoria só a quantidade.
+     * Leads ABERTOS sem vendedor recebem o padrão, um a um (OportunidadeRepository::atualizar ajusta a conversa).
+     * Só roda depois que o gestor escolheu o vendedor padrão em Configurações: antes disso, os antigos continuam sem
+     * responsável (o gestor vê todos) e não vão por engano para o gestor. Leads fechados, perdidos e cancelados não
+     * mudam (o painel por vendedor do passado continua igual). Até 500 por execução; idempotente.
      */
     public static function aplicarSemVendedor(): int
     {
+        if (self::configurado() <= 0) {
+            return 0;
+        }
         $id = self::id();
         if ($id === null) {
             return 0;
         }
-        $n = Db::q('UPDATE oportunidades SET vendedor_id = ?, atualizado_em = ? WHERE vendedor_id IS NULL AND excluido_em IS NULL', [$id, agora_utc()])->rowCount();
+        $n = 0;
+        foreach (Db::todas(
+            "SELECT o.id FROM oportunidades o JOIN etapas e ON e.id = o.etapa_id
+             WHERE o.vendedor_id IS NULL AND o.excluido_em IS NULL AND e.tipo = 'aberta' ORDER BY o.id LIMIT 500"
+        ) as $l) {
+            OportunidadeRepository::atualizar((int) $l['id'], ['vendedor_id' => $id]);
+            $n++;
+        }
         if ($n > 0) {
             Auditoria::registrar('vendedor_padrao_aplicado', 'oportunidades', null, ['quantidade' => $n, 'vendedor_id' => $id], null);
         }

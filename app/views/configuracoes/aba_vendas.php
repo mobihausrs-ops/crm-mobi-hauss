@@ -10,6 +10,10 @@
       <label class="form-label" for="vendedorPadrao">Vendedor padrão (a atendente)</label>
       <select class="form-select" id="vendedorPadrao" name="vendedor_padrao_id" aria-describedby="vendedorPadraoAjuda">
         <option value="0"<?= $vendedorPadrao === 0 ? ' selected' : '' ?>>Ninguém escolhido (vai para o gestor)</option>
+        <?php $ativoIds = array_map(static fn($u) => (int) $u['id'], $usuariosAtivos); ?>
+        <?php if ($vendedorPadrao > 0 && !in_array($vendedorPadrao, $ativoIds, true)): ?>
+        <option value="<?= $vendedorPadrao ?>" selected>Usuário escolhido está desativado (vale o gestor)</option>
+        <?php endif; ?>
         <?php foreach ($usuariosAtivos as $u): ?>
         <option value="<?= (int) $u['id'] ?>"<?= (int) $u['id'] === $vendedorPadrao ? ' selected' : '' ?>><?= h($u['nome']) ?> (<?= h($u['perfil'] === 'gestor' ? 'gestor' : 'vendedor') ?>)</option>
         <?php endforeach; ?>

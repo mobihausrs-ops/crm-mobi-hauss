@@ -17,9 +17,9 @@ $faltamQ = Qualificacao::faltam($op);
     <?php foreach ($itensQ as $i => $item): ?>
     <div class="form-check linha-check mb-1">
       <input class="form-check-input" type="checkbox" name="itens[]" value="<?= h($item) ?>" id="q<?= $suf . '_' . $i ?>"<?= in_array($item, $marcadosQ, true) ? ' checked' : '' ?>>
-      <label class="form-check-label" for="q<?= $suf . '_' . $i ?>"><?= h($item) ?></label>
+      <label class="form-check-label flex-grow-1 py-2" for="q<?= $suf . '_' . $i ?>"><?= h($item) ?></label>
     </div>
     <?php endforeach; ?>
-    <button class="btn btn-outline-primary btn-sm mt-1" type="submit">Salvar checklist</button>
+    <button class="btn btn-outline-primary mt-1" type="submit">Salvar checklist</button>
   </form>
 </section>

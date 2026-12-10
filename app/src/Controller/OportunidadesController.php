@@ -56,6 +56,9 @@ final class OportunidadesController
     public static function salvarQualificacao(int $id): void
     {
         self::oportunidade($id);
+        if (AtualizacaoBanco::pendente()) {
+            Retorno::erro('O banco está sendo atualizado para a nova versão. Tente de novo em alguns minutos.', "/oportunidades/$id", 503);
+        }
         $marcados = isset($_POST['itens']) && is_array($_POST['itens']) ? array_filter($_POST['itens'], 'is_string') : [];
         try {
             $qualificou = Qualificacao::salvar($id, array_slice($marcados, 0, Qualificacao::MAX_ITENS));
