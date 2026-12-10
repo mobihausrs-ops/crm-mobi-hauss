@@ -9,9 +9,11 @@ $menu = [
     ['tarefas', '/tarefas', 'bi-check2-square', 'Tarefas'],
     ['agenda', '/agenda', 'bi-calendar3', 'Agenda'],
     ['pedidos', '/pedidos', 'bi-box-seam', 'Pedidos'],
+    ['financeiro', '/financeiro', 'bi-cash-coin', 'Financeiro'], ['comissoes', '/comissoes', 'bi-percent', 'Comissões'], // Lote 3
     ['trafego', '/painel/trafego', 'bi-graph-up-arrow', 'Painel de tráfego'],
     ['atendimento', '/painel/atendimento', 'bi-headset', 'Painel de atendimento'],
     ['posvenda', '/painel/posvenda', 'bi-clipboard-check', 'Painel de pós-venda'],
+    ['painel_financeiro', '/painel/financeiro', 'bi-bar-chart-line', 'Painel financeiro'], // Lote 3 (3.5)
 ];
 if (Acesso::ehGestor()) {
     $menu[] = ['conferencia', '/painel/conferencia', 'bi-clipboard-data', 'Conferência de leads'];

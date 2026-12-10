@@ -37,3 +37,8 @@
   .caixa-proposta { max-width: none; padding: 0 !important; }
   @page { margin: 14mm; }
 }
+
+/* Lote 3 (v1.3.0): financeiro, comissões e formulário do site */
+.caixa-grande { width: 1.5rem; height: 1.5rem; }
+.grafico-financeiro { height: 260px; margin-bottom: 1rem; }
+.codigo-formulario { font-family: var(--bs-font-monospace); font-size: .8rem; }
