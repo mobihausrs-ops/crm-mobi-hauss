@@ -61,7 +61,7 @@ final class LeadRapido
                     'etapa_id' => (int) $etapa['id'],
                     'vendedor_id' => VendedorPadrao::paraCriacaoManual($usuarioId),
                     'linha_principal_id' => $linhaId,
-                    'origem_id' => WhatsappProcessador::origemId($attr !== null),
+                    'origem_id' => self::origemId($attr !== null),
                     'tipo_produto_id' => Db::valor('SELECT tipo_produto_id FROM funis WHERE id = ?', [$funilId]),
                     'primeira_mensagem_em' => $agora,
                     'campanha_id' => $attr['campanha_id'] ?? null,
@@ -80,5 +80,26 @@ final class LeadRapido
         } finally {
             Telefone::destravar($whats);
         }
+    }
+
+    /** Origem "Meta Ads (WhatsApp)" quando a campanha foi reconhecida; "Outro" quando não (mesma regra do WhatsApp). */
+    private static function origemId(bool $anuncio): ?int
+    {
+        $itens = ListaRepository::doTipo('origem', true);
+        $alvos = $anuncio ? ['meta ads whatsapp', 'meta ads'] : ['outro'];
+        foreach ($alvos as $alvo) {
+            foreach ($itens as $i) {
+                $n = texto_normalizado((string) $i['valor']);
+                if ($n === $alvo || ($alvo === 'meta ads' && str_starts_with($n, 'meta ads'))) {
+                    return (int) $i['id'];
+                }
+            }
+        }
+        foreach ($itens as $i) {
+            if (texto_normalizado((string) $i['valor']) === 'outro') {
+                return (int) $i['id'];
+            }
+        }
+        return isset($itens[0]) ? (int) $itens[0]['id'] : null;
     }
 }

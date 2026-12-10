@@ -1,7 +1,9 @@
 <?php
 // Lote 1 (v1.1.0), item 1.1: vendedor padrão de todo lead novo (WhatsApp, cadastro rápido, formulários).
 // Padrão de negócio da usuária: a atendente escolhida em Configurações > Padrões de venda; enquanto não houver
-// (ou se ela for desativada), o gestor ativo mais antigo. Leads abertos sem vendedor recebem o padrão (cron).
+// (ou se ela for desativada), o gestor ativo mais antigo. Leads abertos sem vendedor recebem o padrão (cron, a cada
+// 5 min e antes do alerta de 10 min, que roda depois na mesma execução). O lead do WhatsApp entra sem vendedor e o
+// cron o passa para a atendente; o cadastro manual já entra com o responsável certo.
 declare(strict_types=1);
 
 final class VendedorPadrao
