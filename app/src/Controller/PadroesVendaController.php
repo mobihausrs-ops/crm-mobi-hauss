@@ -34,6 +34,7 @@ final class PadroesVendaController
             Flash::erro('Informe o desconto máximo entre 0 e 100%.');
             redirecionar('/configuracoes?aba=vendas');
         }
+        PadroesLote3::salvar(); // Lote 3: aviso de parcela, comissão por vendedor e formulário do site (confere e grava; erro volta)
         try {
             $logo = isset($_POST['remover_logo']) ? null : PropostaImagens::salvarLogo($_FILES['logo'] ?? null);
         } catch (ErroValidacao $e) {

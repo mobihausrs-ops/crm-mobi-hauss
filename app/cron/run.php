@@ -65,6 +65,8 @@ try {
         'vendedor_padrao' => static fn() => ['vendedor_padrao' => VendedorPadrao::aplicarSemVendedor()],
         // Lote 2 (2.3): follow-up mensal dos leads em ciclo longo (depois do +15 dias, até o prazo previsto)
         'ciclo_longo' => static fn() => CicloLongo::cron(),
+        // Lote 3: financeiro (venda cancelada, tarefas de parcela a vencer/atrasada; 1 vez por hora) e Lead Ads (só ligado)
+        'financeiro' => static fn() => Financeiro::cron() + LeadAds::cron(),
     ] as $parte => $fn) {
         try {
             $r += $fn();

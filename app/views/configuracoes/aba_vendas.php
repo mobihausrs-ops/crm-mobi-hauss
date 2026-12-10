@@ -58,6 +58,7 @@
       <label class="form-check-label" for="followupMensal">Follow-up mensal depois do último follow-up do orçamento, até o prazo previsto do lead (sem prazo: <?= CicloLongo::MESES_SEM_PRAZO ?> meses)</label>
     </div>
     <?php endif; ?>
+    <?= AtualizacaoBanco::pendente() ? '' : View::capturar('configuracoes/_lote3', PadroesLote3::dados($usuariosAtivos)) /* Lote 3: financeiro, comissões e formulário do site */ ?>
     <button class="btn btn-primary" type="submit">Salvar</button>
   </div>
 </form>

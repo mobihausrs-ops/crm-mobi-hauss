@@ -1,0 +1,90 @@
+<!-- Formulário de orçamento da Mobi Hauss: envia o lead direto para o CRM (não envia mensagem a ninguém). -->
+<style>
+  .mh-lead{max-width:480px;font:inherit}
+  .mh-lead .mh-campo{margin:0 0 14px}
+  .mh-lead label{display:block;font-weight:600;margin:0 0 6px}
+  .mh-lead input[type=text],.mh-lead input[type=tel],.mh-lead input[type=email],.mh-lead textarea{box-sizing:border-box;width:100%;min-height:44px;padding:10px 12px;font-size:16px;border:1px solid #8a8a8a;border-radius:6px;background:#fff;color:#191919}
+  .mh-lead textarea{min-height:88px}
+  .mh-lead input:focus,.mh-lead textarea:focus,.mh-lead button:focus{outline:3px solid #2f5f94;outline-offset:2px}
+  .mh-lead .mh-consent{display:flex;gap:10px;align-items:flex-start;font-size:14px;line-height:1.4}
+  .mh-lead .mh-consent input{width:24px;height:24px;flex:0 0 24px;margin:0}
+  .mh-lead .mh-consent label{font-weight:400;margin:0}
+  .mh-lead button{min-height:48px;min-width:44px;width:100%;padding:12px 20px;font-size:16px;font-weight:700;border:0;border-radius:6px;background:#191919;color:#fff;cursor:pointer}
+  .mh-lead button[disabled]{opacity:.6;cursor:wait}
+  .mh-lead .mh-hp{position:absolute!important;left:-10000px!important;width:1px;height:1px;overflow:hidden}
+  .mh-lead .mh-status{margin:12px 0 0;font-size:15px}
+  .mh-lead .mh-status.mh-erro{color:#b3261e}
+  .mh-lead .mh-status.mh-ok{color:#1e6b3a;font-weight:600}
+  .mh-lead .mh-obs{font-size:13px;color:#555;margin:6px 0 0}
+</style>
+<form id="mh-lead-form" class="mh-lead" action="{{ENDPOINT}}" method="post" novalidate>
+  <div class="mh-campo">
+    <label for="mh-nome">Nome *</label>
+    <input type="text" id="mh-nome" name="nome" required maxlength="150" autocomplete="name">
+  </div>
+  <div class="mh-campo">
+    <label for="mh-whatsapp">WhatsApp com DDD *</label>
+    <input type="tel" id="mh-whatsapp" name="whatsapp" required maxlength="20" inputmode="tel" autocomplete="tel" placeholder="(11) 99999-9999">
+  </div>
+  <div class="mh-campo">
+    <label for="mh-email">E-mail (opcional)</label>
+    <input type="email" id="mh-email" name="email" maxlength="190" autocomplete="email">
+  </div>
+  <div class="mh-campo">
+    <label for="mh-cidade">Cidade (opcional)</label>
+    <input type="text" id="mh-cidade" name="cidade" maxlength="100" autocomplete="address-level2">
+  </div>
+  <div class="mh-campo">
+    <label for="mh-mensagem">Conte sobre o seu projeto (opcional)</label>
+    <textarea id="mh-mensagem" name="mensagem" maxlength="1000" rows="3"></textarea>
+  </div>
+  <div class="mh-hp" aria-hidden="true">
+    <label for="mh-site">Deixe este campo vazio</label>
+    <input type="text" id="mh-site" name="site_url" tabindex="-1" autocomplete="off">
+  </div>
+  <input type="hidden" name="versao_consentimento" value="{{VERSAO}}">
+  <input type="hidden" name="pagina" value="">
+  <input type="hidden" name="utm_source" value="">
+  <input type="hidden" name="utm_medium" value="">
+  <input type="hidden" name="utm_campaign" value="">
+  <div class="mh-campo mh-consent">
+    <input type="checkbox" id="mh-consent" name="consentimento" value="1" required>
+    <label for="mh-consent">{{CONSENTIMENTO}} *</label>
+  </div>
+  <button type="submit">Quero meu orçamento</button>
+  <p class="mh-obs">* Campos obrigatórios. Respondemos pelo WhatsApp em horário comercial.</p>
+  <p class="mh-status" role="status" aria-live="polite"></p>
+</form>
+<script>
+(function () {
+  var f = document.getElementById('mh-lead-form');
+  if (!f || !window.fetch || !window.FormData) { return; }
+  var st = f.querySelector('.mh-status'), bt = f.querySelector('button[type=submit]');
+  var q = new URLSearchParams(window.location.search);
+  f.pagina.value = window.location.href.split('#')[0].slice(0, 250);
+  ['utm_source', 'utm_medium', 'utm_campaign'].forEach(function (k) { if (q.get(k)) { f[k].value = q.get(k).slice(0, 100); } });
+  function aviso(t, ok) { st.textContent = t; st.className = 'mh-status ' + (ok ? 'mh-ok' : 'mh-erro'); }
+  f.addEventListener('submit', function (ev) {
+    ev.preventDefault();
+    var nome = f.nome.value.trim(), tel = f.whatsapp.value.replace(/\D/g, '');
+    if (nome.length < 2) { aviso('Informe o seu nome.'); f.nome.focus(); return; }
+    if (tel.length < 10 || tel.length > 13) { aviso('Informe o WhatsApp com DDD.'); f.whatsapp.focus(); return; }
+    if (!f.consentimento.checked) { aviso('Para enviar, marque a autorização de uso dos dados.'); f.consentimento.focus(); return; }
+    bt.disabled = true; aviso('Enviando...', true);
+    fetch(f.action, { method: 'POST', body: new FormData(f), headers: { 'Accept': 'application/json' }, credentials: 'omit' })
+      .then(function (r) { return r.json().catch(function () { return { ok: false }; }); })
+      .then(function (d) {
+        bt.disabled = false;
+        if (d && d.ok) {
+          (window.dataLayer = window.dataLayer || []).push({ event: 'lead_form' });
+          f.reset();
+          aviso(d.msg || 'Recebemos seus dados! Em breve falamos com você pelo WhatsApp.', true);
+          if (d.redirecionar) { window.location.href = d.redirecionar; }
+        } else {
+          aviso((d && d.erro) || 'Não foi possível enviar agora. Tente de novo em alguns minutos ou chame a gente no WhatsApp.');
+        }
+      })
+      .catch(function () { bt.disabled = false; aviso('Sem conexão com o servidor. Tente de novo ou chame a gente no WhatsApp.'); });
+  });
+})();
+</script>

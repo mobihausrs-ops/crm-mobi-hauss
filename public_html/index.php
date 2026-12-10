@@ -12,12 +12,17 @@ if (!Config::instalado()) {
     exit;
 }
 
+// Lote 3 (3.3): formulário do site, antes da sessão e do Roteador (sem login e sem CSRF; origem, isca e limite por IP)
+if (Requisicao::caminho() === '/api/lead-site') {
+    LeadSiteController::receber();
+}
+
 Sessao::iniciar();
 $rota = Requisicao::caminho();
 $r = new Roteador();
 
 // ---- Rotas públicas (sem login) ----
-$publicas = ['/login', '/esqueci-senha', '/redefinir-senha', '/proposta', '/proposta/responder', '/proposta/imagem'];
+$publicas = ['/login', '/esqueci-senha', '/redefinir-senha', '/proposta', '/proposta/responder', '/proposta/imagem', '/api/lead-site'];
 $r->get('/login', [AuthController::class, 'loginForm']);
 $r->post('/login', [AuthController::class, 'login']);
 $r->get('/esqueci-senha', [AuthController::class, 'esqueciForm']);
@@ -136,6 +141,16 @@ $r->post('/oportunidades/{id}/propostas/{id}/aprovar', [PropostasController::cla
 $r->post('/oportunidades/{id}/propostas/{id}/recusar', [PropostasController::class, 'recusar']);
 $r->get('/propostas/aprovacoes', [PropostasController::class, 'aprovacoes']);
 $r->get('/leads/mornos', [LeadsMornosController::class, 'index']);
+
+// Lote 3 (v1.3.0): financeiro do pedido (3.1), comissões (3.2) e painel financeiro (3.5). O formulário do site (3.3)
+// é tratado no topo deste arquivo; o webhook do Lead Ads (3.4) fica em public_html/webhooks/leadads.php.
+$r->get('/financeiro', [FinanceiroController::class, 'index']);
+$r->post('/pedidos/{id}/financeiro/plano', [FinanceiroController::class, 'plano']);
+$r->post('/pedidos/{id}/financeiro/receber', [FinanceiroController::class, 'receber']);
+$r->post('/pedidos/{id}/financeiro/estornar', [FinanceiroController::class, 'estornar']);
+$r->get('/comissoes', [FinanceiroController::class, 'comissoes']);
+$r->post('/comissoes/pagar', [FinanceiroController::class, 'pagar']);
+$r->get('/painel/financeiro', [FinanceiroController::class, 'painel']);
 
 // Configurações (só gestor; a checagem fica em cada ação)
 $r->get('/configuracoes', [ConfiguracoesController::class, 'index']);

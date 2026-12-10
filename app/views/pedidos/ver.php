@@ -213,3 +213,4 @@ $voltar = '/pedidos/' . $id;
     <?php endif; ?>
   </div>
 </section>
+<?= View::capturar('pedidos/_financeiro', ['p' => $p, 'fin' => FinanceiroController::bloco($p)]) /* Lote 3 (3.1) */ ?>

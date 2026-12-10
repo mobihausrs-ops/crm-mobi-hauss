@@ -45,4 +45,15 @@ return [
         'token' => '',
         'graph_base' => 'https://graph.facebook.com', // só muda em teste (simulador local)
     ],
+    // Lote 3 (3.4): Lead Ads da Meta (formulário instantâneo). DESLIGADO até a usuária seguir
+    // docs/passo-a-passo-lead-ads.md. Desligado, /webhooks/leadads.php responde 404 e não grava nada.
+    // verify_token: texto aleatório que a usuária inventa e cola também no painel da Meta. app_secret vazio = usa o do
+    // whatsapp; token vazio = usa o de meta_ads (precisa da permissão leads_retrieval na página). Nunca no Git nem no chat.
+    'leadads' => [
+        'ativo' => false,
+        'verify_token' => '',
+        'app_secret' => '',
+        'token' => '',
+        'graph_base' => '', // vazio = https://graph.facebook.com; só muda em teste (simulador local)
+    ],
 ];
