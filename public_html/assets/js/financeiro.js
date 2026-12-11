@@ -10,25 +10,29 @@
   try { d = JSON.parse(el.textContent); } catch (e) { return; }
   var brl = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL' });
   var brlCurto = new Intl.NumberFormat('pt-BR', { style: 'currency', currency: 'BRL', notation: 'compact', maximumFractionDigits: 1 });
+  // Cores da identidade visual (tema escuro: previsto em marfim, recebido em ouro; textos em marfim a 72%)
+  var ESCURO = document.documentElement.getAttribute('data-bs-theme') === 'dark';
+  var C = ESCURO ? { previsto: '#F2EEE5', recebido: '#C79B52', texto: '#b5b5b0', eixo: 'rgba(242,238,229,0.3)', grade: 'rgba(242,238,229,0.12)' }
+                 : { previsto: '#c77f00', recebido: '#101B20', texto: '#666666', eixo: '#c2c2c2', grade: '#e7e7e7' };
   var reduzir = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   new Chart(cv, {
     type: 'bar',
     data: {
       labels: d.rotulos,
       datasets: [
-        { label: 'Previsto', data: d.previsto, backgroundColor: '#c77f00', borderRadius: 4, maxBarThickness: 24 },
-        { label: 'Recebido', data: d.recebido, backgroundColor: '#101B20', borderRadius: 4, maxBarThickness: 24 }
+        { label: 'Previsto', data: d.previsto, backgroundColor: C.previsto, borderRadius: 4, maxBarThickness: 24 },
+        { label: 'Recebido', data: d.recebido, backgroundColor: C.recebido, borderRadius: 4, maxBarThickness: 24 }
       ]
     },
     options: {
       responsive: true, maintainAspectRatio: false, animation: reduzir ? false : { duration: 300 },
       plugins: {
-        legend: { position: 'bottom', labels: { color: '#666666', boxWidth: 12 } },
+        legend: { position: 'bottom', labels: { color: C.texto, boxWidth: 12 } },
         tooltip: { callbacks: { label: function (c) { return c.dataset.label + ': ' + brl.format(c.parsed.y); } } }
       },
       scales: {
-        x: { grid: { display: false }, ticks: { color: '#666666' }, border: { color: '#c2c2c2' } },
-        y: { beginAtZero: true, grid: { color: '#e7e7e7' }, ticks: { color: '#666666', callback: function (v) { return brlCurto.format(v); } }, border: { display: false } }
+        x: { grid: { display: false }, ticks: { color: C.texto }, border: { color: C.eixo } },
+        y: { beginAtZero: true, grid: { color: C.grade }, ticks: { color: C.texto, callback: function (v) { return brlCurto.format(v); } }, border: { display: false } }
       }
     }
   });

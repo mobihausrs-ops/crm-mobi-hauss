@@ -32,7 +32,7 @@ $semAtendimento = $alertas['sem_atendimento'];
 $notificacoes = NotificacaoRepository::ultimas((int) Auth::id(), 10);
 ?>
 <!doctype html>
-<html lang="pt-BR">
+<html lang="pt-BR" data-bs-theme="dark">
 <head>
 <?php View::partial('head', ['titulo' => $titulo ?? '']); ?>
 </head>

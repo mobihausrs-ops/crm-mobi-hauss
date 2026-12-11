@@ -6,7 +6,11 @@
 (function () {
   'use strict';
 
-  var COR = { serie1: '#101B20', serie2: '#c77f00', grade: '#e7e7e7', eixo: '#c2c2c2', texto: '#666666', tinta: '#101B20' }; // série 1 = Carbono profundo (identidade visual)
+  // Cores da identidade visual. Tema escuro (<html data-bs-theme="dark">): série 1 ouro, série 2 marfim, texto marfim a 72%.
+  var ESCURO = document.documentElement.getAttribute('data-bs-theme') === 'dark';
+  var COR = ESCURO
+    ? { serie1: '#C79B52', serie2: '#F2EEE5', grade: 'rgba(242,238,229,0.12)', eixo: 'rgba(242,238,229,0.3)', texto: '#b5b5b0', tinta: '#F2EEE5', ponto: '#192328', dica: '#0b1316' }
+    : { serie1: '#101B20', serie2: '#c77f00', grade: '#e7e7e7', eixo: '#c2c2c2', texto: '#666666', tinta: '#101B20', ponto: '#ffffff', dica: '#101B20' };
   var reduzir = window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   var nf0 = new Intl.NumberFormat('pt-BR', { maximumFractionDigits: 0 });
   var nf1 = new Intl.NumberFormat('pt-BR', { minimumFractionDigits: 1, maximumFractionDigits: 1 });
@@ -96,7 +100,8 @@
   Chart.defaults.locale = 'pt-BR';
   Chart.defaults.animation = reduzir ? false : Chart.defaults.animation;
   Chart.defaults.maintainAspectRatio = false;
-  Chart.defaults.plugins.tooltip.backgroundColor = '#101B20';
+  Chart.defaults.plugins.tooltip.backgroundColor = COR.dica;
+  if (ESCURO) { Chart.defaults.plugins.tooltip.borderColor = 'rgba(199,155,82,0.45)'; Chart.defaults.plugins.tooltip.borderWidth = 1; Chart.defaults.plugins.tooltip.titleColor = '#C79B52'; Chart.defaults.plugins.tooltip.bodyColor = '#F2EEE5'; }
   Chart.defaults.plugins.tooltip.padding = 10;
 
   function eixo(extra) {
@@ -174,7 +179,7 @@
     if (elDia) {
       var linha = function (rotulo, campo, cor) {
         return { label: rotulo, data: dados.diario.map(function (x) { return x[campo]; }), borderColor: cor, backgroundColor: cor, borderWidth: 2,
-          pointRadius: dados.diario.length > 45 ? 0 : 4, pointHoverRadius: 5, pointBorderColor: '#ffffff', pointBorderWidth: 2, tension: 0, borderCapStyle: 'round', borderJoinStyle: 'round' };
+          pointRadius: dados.diario.length > 45 ? 0 : 4, pointHoverRadius: 5, pointBorderColor: COR.ponto, pointBorderWidth: 2, tension: 0, borderCapStyle: 'round', borderJoinStyle: 'round' };
       };
       new Chart(elDia, {
         type: 'line',
