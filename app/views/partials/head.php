@@ -7,7 +7,7 @@ $cdn = cdn_base();
 <meta name="robots" content="noindex, nofollow">
 <link rel="icon" type="image/png" sizes="32x32" href="<?= h(asset('img/marca/icone-32.png')) ?>">
 <link rel="apple-touch-icon" href="<?= h(asset('img/marca/icone-180.png')) ?>">
-<meta name="theme-color" content="#101B20">
+<meta name="theme-color" content="#0b1316">
 <link rel="preload" href="<?= h(url('/assets/fonts/montserrat-latin-wght-normal.woff2')) ?>" as="font" type="font/woff2" crossorigin>
 <title><?= h($titulo ?? 'CRM') ?> · CRM Mobi Hauss</title>
 <link rel="stylesheet" href="<?= h($cdn) ?>/bootstrap@5.3.9/dist/css/bootstrap.min.css" integrity="sha384-yEPZ7jP9S0QKiUQ0m3jjsO4ProIW7wvR9gXkI7JOGa2XVsw53Yke2bsdkBbjmmiX" crossorigin="anonymous">

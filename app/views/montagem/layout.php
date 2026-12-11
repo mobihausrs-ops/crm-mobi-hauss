@@ -5,7 +5,7 @@ $usuario = Auth::usuario();
 $montador = Auth::perfil() === 'montador';
 ?>
 <!doctype html>
-<html lang="pt-BR">
+<html lang="pt-BR" data-bs-theme="dark">
 <head>
 <?php View::partial('head', ['titulo' => $titulo ?? 'Montagem']); ?>
 <style nonce="<?= h(Resposta::nonce()) ?>">
