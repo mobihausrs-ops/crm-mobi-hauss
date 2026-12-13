@@ -301,6 +301,11 @@ h4, h5, h6, .h4, .h5, .h6 { font-weight: 600; }
 [data-bs-theme="dark"] .form-check-input:checked[type="checkbox"] { --bs-form-check-bg-image: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 20 20'%3e%3cpath fill='none' stroke='%23101B20' stroke-linecap='round' stroke-linejoin='round' stroke-width='3' d='m6 10 3 3 6-6'/%3e%3c/svg%3e"); }
 [data-bs-theme="dark"] .form-switch .form-check-input { --bs-form-switch-bg: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='-4 -4 8 8'%3e%3ccircle r='3' fill='%23C79B52'/%3e%3c/svg%3e"); }
 [data-bs-theme="dark"] .form-switch .form-check-input:checked { --bs-form-switch-bg: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='-4 -4 8 8'%3e%3ccircle r='3' fill='%23101B20'/%3e%3c/svg%3e"); }
+/* Interruptor desligado: bolinha ouro (6,87:1 no carbono) com e sem foco. O Bootstrap escuro tem seletores mais fortes
+   (:not(:checked):not(:focus) com bolinha branca a 25%, 2,26:1) e o foco claro acima pinta a bolinha de carbono, que some
+   no fundo carbono. Os dois seletores abaixo têm a mesma força e vêm depois, por isso valem. */
+[data-bs-theme="dark"] .form-switch .form-check-input:not(:checked):not(:focus),
+[data-bs-theme="dark"] .form-switch .form-check-input:not(:checked):focus { --bs-form-switch-bg: url("data:image/svg+xml,%3csvg xmlns='http://www.w3.org/2000/svg' viewBox='-4 -4 8 8'%3e%3ccircle r='3' fill='%23C79B52'/%3e%3c/svg%3e"); }
 [data-bs-theme="dark"] .input-group-text { background: var(--mh-elevado); color: var(--mh-ouro); border-color: var(--mh-linha-forte); }
 
 /* Foco do teclado: ouro em todo o tema escuro */
@@ -366,6 +371,9 @@ h4, h5, h6, .h4, .h5, .h6 { font-weight: 600; }
 [data-bs-theme="dark"] .item-inativo .fw-semibold, [data-bs-theme="dark"] .item-inativo .campo-lista, [data-bs-theme="dark"] .alca { color: var(--mh-texto-2); }
 [data-bs-theme="dark"] .bolinha { border-color: rgba(242, 238, 229, .35); }
 [data-bs-theme="dark"] .aviso-ordem { background: var(--mh-ouro); color: var(--mh-carbono); }
+/* Aviso de erro: vermelho com texto marfim (5,61:1) e borda rosa (6,92:1 no carbono). O !important vence o
+   .text-danger rosa do fim deste arquivo, que deixava o texto rosa sobre ouro (1,01:1). */
+[data-bs-theme="dark"] .aviso-ordem.text-danger { background: #b02a37; border: 1px solid #ea868f; color: var(--mh-marfim) !important; }
 
 /* Kanban */
 [data-bs-theme="dark"] .kanban-coluna { background: var(--mh-cartao); border: 1px solid var(--mh-linha); }
