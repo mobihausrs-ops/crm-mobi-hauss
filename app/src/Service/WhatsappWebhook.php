@@ -20,8 +20,45 @@ final class WhatsappWebhook
         if ($modo === 'subscribe' && $esperado !== '' && hash_equals($esperado, $token) && preg_match('/^[A-Za-z0-9_-]{1,200}$/', $desafio)) {
             return [200, $desafio];
         }
-        Log::aviso('Webhook WhatsApp: verificação recusada');
+        self::registrarVerificacaoRecusada();
         return [403, 'Forbidden'];
+    }
+
+    /**
+     * GET de verificação recusado: no máximo 1 linha de log por minuto. As recusas seguintes do mesmo minuto
+     * só são contadas, e o total entra numa linha de resumo na primeira recusa de um minuto seguinte
+     * (se as recusas param, o resumo do último minuto só aparece na próxima recusa).
+     */
+    private static function registrarVerificacaoRecusada(): void
+    {
+        $arq = STORAGE_DIR . '/cache/webhook_verificacao_recusas.json';
+        $fp = @fopen($arq, 'c+');
+        if (!$fp) {
+            return; // sem o contador não grava nada (senão cada GET errado voltaria a gravar uma linha)
+        }
+        try {
+            // Sem esperar: numa enxurrada, quem não pega a trava na hora só deixa de ser contado
+            if (!flock($fp, LOCK_EX | LOCK_NB)) {
+                return;
+            }
+            $dados = json_decode((string) stream_get_contents($fp), true);
+            $min = gmdate('Y-m-d H:i');
+            if (!is_array($dados) || ($dados['min'] ?? '') !== $min) {
+                if (is_array($dados) && (int) ($dados['total'] ?? 0) > 1) {
+                    Log::aviso('Webhook WhatsApp: resumo de verificações recusadas', ['minuto' => (string) ($dados['min'] ?? ''), 'total' => (int) $dados['total']]);
+                }
+                $dados = ['min' => $min, 'total' => 0];
+                Log::aviso('Webhook WhatsApp: verificação recusada');
+            }
+            $dados['total'] = (int) $dados['total'] + 1;
+            ftruncate($fp, 0);
+            rewind($fp);
+            fwrite($fp, (string) json_encode($dados));
+            fflush($fp);
+            flock($fp, LOCK_UN);
+        } finally {
+            fclose($fp);
+        }
     }
 
     /** Assinatura "sha256=" + HMAC-SHA256(corpo bruto, app secret), comparada em tempo constante. */

@@ -18,6 +18,10 @@ final class OportunidadesController
             Retorno::erro($e->getMessage(), '/kanban');
         }
         if (isset($r['existe'])) {
+            // O ID só volta quando quem pediu pode abrir a ficha (o vendedor não recebe o ID de oportunidade de outro vendedor)
+            if (OportunidadeRepository::buscar((int) $r['existe']) === null) {
+                Retorno::erro('Este WhatsApp já tem uma oportunidade em andamento com outro vendedor. Fale com o gestor.', '/kanban', 409);
+            }
             Retorno::erro('Este WhatsApp já tem uma oportunidade em andamento. Abra a ficha existente em vez de criar outra.', '/kanban', 409, ['oportunidade_id' => $r['existe']]);
         }
         Retorno::ok('Oportunidade criada.', '/kanban?funil=' . (int) $dados['funil_id'], ['oportunidade_id' => $r['id']]);

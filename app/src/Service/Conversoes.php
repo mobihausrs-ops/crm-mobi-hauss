@@ -437,6 +437,8 @@ final class Conversoes
         }
         $r = ['conversoes_enviados' => 0, 'conversoes_falhas' => 0, 'conversoes_expirados' => 0];
         try {
+            // Horário de cada execução (mesmo sem evento para enviar), mostrado em Saúde do sistema
+            ConfiguracaoRepository::set('conversoes_ultima_execucao', agora_utc());
             self::limparAlertaVencido();
             $r['conversoes_presos'] = self::recuperarPresos();
             $r['conversoes_avaliadas'] = self::varrer();

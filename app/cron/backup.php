@@ -11,6 +11,7 @@
 //   4. Grava em configuracoes: backup_ultima_execucao, backup_ultimo_ok_em e backup_resultado (tamanhos e contagens,
 //      sem dado pessoal), mostrados em Configurações > Saúde do sistema.
 // A data do nome é a do fuso da loja; rodar de novo no mesmo dia substitui o arquivo do dia (troca atômica).
+// Saída: 0 = backup feito; 1 = falha; 2 = outro backup em andamento (nada feito).
 // Restaurar: app/cron/restaurar.php (instruções no topo dele).
 // Estes backups ficam no mesmo servidor: mantenha também os backups automáticos da Hostinger.
 declare(strict_types=1);
@@ -30,8 +31,9 @@ if (!Config::instalado()) {
 
 $res = BackupExecucao::executar();
 if ($res === null) {
-    echo "Outro backup está em andamento.\n";
-    exit(0);
+    // Código 2 (e não 0): quem rodou à mão ou por script sabe que este backup não foi feito
+    fwrite(STDERR, "Outro backup está em andamento. Nenhum backup novo foi feito; tente de novo depois.\n");
+    exit(2);
 }
 
 if ($res['ok']) {

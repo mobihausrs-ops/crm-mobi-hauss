@@ -242,14 +242,24 @@ final class Backup
         if ($gz === false) {
             throw new RuntimeException('Não foi possível abrir o arquivo.');
         }
+        // CRC32 e tamanho de tudo o que foi descompactado: conferidos no fim contra o rodapé do gzip (últimos 8 bytes),
+        // para recusar dados extras colados depois do fim do gzip (o zlib ignora esse lixo sem avisar)
+        $crc = hash_init('crc32b');
+        $tamanho = 0;
         try {
             $primeira = gzgets($gz);
+            if ($primeira !== false) {
+                hash_update($crc, $primeira);
+                $tamanho += strlen($primeira);
+            }
             if ($primeira === false || rtrim($primeira, "\r\n") !== self::CABECALHO) {
                 throw new RuntimeException('O arquivo não é um backup deste sistema (cabeçalho diferente).');
             }
             $buf = '';
             $rodape = false;
             while (($l = gzgets($gz)) !== false) {
+                hash_update($crc, $l);
+                $tamanho += strlen($l);
                 if ($rodape) {
                     if (trim($l) !== '') {
                         throw new RuntimeException('Há conteúdo depois do fim do backup.');
@@ -288,9 +298,38 @@ final class Backup
             if (!$rodape) {
                 throw new RuntimeException('Backup incompleto: falta a linha final "' . self::RODAPE . '".');
             }
+            if (!self::fimDoGzipConfere($arquivo, hash_final($crc, true), $tamanho)) {
+                throw new RuntimeException('Há dados extras depois do fim do arquivo compactado (arquivo alterado).');
+            }
         } finally {
             gzclose($gz);
         }
+    }
+
+    /**
+     * O backup é gravado como um único bloco gzip; os últimos 8 bytes do arquivo são o CRC32 e o tamanho
+     * (módulo 2^32) do conteúdo, em little-endian (RFC 1952). Com qualquer byte colado depois, não conferem.
+     */
+    private static function fimDoGzipConfere(string $arquivo, string $crcBinario, int $tamanho): bool
+    {
+        $fh = @fopen($arquivo, 'rb');
+        if ($fh === false) {
+            return false;
+        }
+        try {
+            if (fseek($fh, -8, SEEK_END) !== 0) {
+                return false;
+            }
+            $fim = fread($fh, 8);
+        } finally {
+            fclose($fh);
+        }
+        if (!is_string($fim) || strlen($fim) !== 8) {
+            return false;
+        }
+        $u = unpack('Vcrc/Vtam', $fim);
+        $crcLido = unpack('Ncrc', $crcBinario)['crc'];
+        return $u['crc'] === $crcLido && $u['tam'] === ($tamanho & 0xFFFFFFFF);
     }
 
     /** true quando há ";" fora de aspas (dois comandos na mesma linha: arquivo alterado, recusado). */
