@@ -381,7 +381,12 @@
       });
     }
     if (!campos.length) { return tentar({}, false); }
-    return pedirExtras(etapa, campos, ctx, '', null).then(function (x) { return tentar(x, false); });
+    // Ressalva 22 da Etapa 9: antes de pedir os dados, o servidor confere se o movimento ainda vale (tela desatualizada)
+    return postJson(BASE + '/oportunidades/' + id + '/mover', { etapa_id: etapa.id, verificar: 1 }).then(function (r) {
+      if (!r.ok) { throw new Error(r.erro || 'Não foi possível mudar a etapa.'); }
+    }, function () { throw new Error(ERRO_REDE); }).then(function () {
+      return pedirExtras(etapa, campos, ctx, '', null);
+    }).then(function (x) { return tentar(x, false); });
   }
 
   // ---------------------------------------------------------------- Kanban

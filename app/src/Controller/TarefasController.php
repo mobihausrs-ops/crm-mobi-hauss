@@ -95,8 +95,12 @@ final class TarefasController
         if (!$t || $t['cancelada_em'] !== null) {
             Retorno::erro('Tarefa não encontrada.', '/tarefas', 404);
         }
+        $estavaConcluida = $t['concluida_em'] !== null;
         TarefaRepository::atualizar($id, ['concluida_em' => null]);
         Auditoria::registrar('tarefa_reaberta', 'tarefas', $id);
+        if ($estavaConcluida) {
+            PosVenda::aoReabrirTarefa($id); // ressalva 12 da Etapa 9: reabrir "Pedir avaliação"/"Pedir foto" desmarca o pedido
+        }
         Retorno::ok('Tarefa reaberta.', '/tarefas?aba=concluidas');
     }
 

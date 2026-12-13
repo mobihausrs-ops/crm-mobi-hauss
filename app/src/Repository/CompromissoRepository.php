@@ -96,6 +96,7 @@ final class CompromissoRepository
         );
         foreach ($linhas as &$l) {
             $visivel = self::buscar((int) $l['id']);
+            $l['visivel'] = $visivel !== null;
             $l['contato_nome'] = $visivel['contato_nome'] ?? null;
         }
         return $linhas;
