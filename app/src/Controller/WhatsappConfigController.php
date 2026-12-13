@@ -99,7 +99,7 @@ final class WhatsappConfigController
         $j = Requisicao::json();
         $str = static fn(string $c, int $max): string => is_string($j[$c] ?? null) ? mb_substr(trim($j[$c]), 0, $max) : '';
         $r = WhatsappCoexistencia::concluir($str('code', 4096), $str('waba_id', 25), $str('phone_number_id', 25));
-        Resposta::json($r, $r['ok'] || $r['passos'] !== [] ? 200 : 422);
+        Resposta::json($r, 200);
     }
 
     /** Devolve à fila os avisos da Meta que esgotaram as tentativas (o que já entrou não duplica). */

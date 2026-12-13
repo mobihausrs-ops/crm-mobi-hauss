@@ -82,6 +82,34 @@ final class GraphApi
         return ['ok' => true, 'token' => $token];
     }
 
+    /**
+     * Contas do WhatsApp (WABA) que o token do negócio pode gerenciar, lidas de debug_token
+     * (granular_scopes de whatsapp_business_management). Usa o token do app (app_id|app_secret), só nesta chamada.
+     * @return list<string>
+     */
+    public static function contasDoToken(string $tokenNegocio): array
+    {
+        $appId = WhatsappConfig::appId();
+        $secret = WhatsappConfig::appSecret();
+        if ($appId === '' || $secret === '' || $tokenNegocio === '' || WhatsappConfig::erroGraphBase() !== null) {
+            return [];
+        }
+        $url = WhatsappConfig::graphBase() . '/' . WhatsappConfig::versao() . '/debug_token?'
+            . http_build_query(['input_token' => $tokenNegocio], '', '&', PHP_QUERY_RFC3986);
+        $r = self::executar('GET', $url, $appId . '|' . $secret, null, null);
+        $ids = [];
+        foreach (is_array($r['dados']['data']['granular_scopes'] ?? null) ? $r['dados']['data']['granular_scopes'] : [] as $g) {
+            if (is_array($g) && ($g['scope'] ?? '') === 'whatsapp_business_management' && is_array($g['target_ids'] ?? null)) {
+                foreach ($g['target_ids'] as $id) {
+                    if (is_scalar($id) && preg_match('/^\d{5,25}$/', (string) $id)) {
+                        $ids[] = (string) $id;
+                    }
+                }
+            }
+        }
+        return array_values(array_unique($ids));
+    }
+
     /** Segue a paginação (paging.next) só quando o endereço é da própria Graph API configurada. */
     public static function chamarUrl(string $url): array
     {
