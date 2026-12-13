@@ -29,7 +29,13 @@ if (!in_array('--confirmo-copia-local', $args, true)) {
     exit(2);
 }
 $host = (string) parse_url((string) Config::get('app.url', ''), PHP_URL_HOST);
-if (!in_array($host, ['localhost', '127.0.0.1'], true)) {
+// 13/12/2026 (pedido da usuária: medir os painéis na Hostinger): além da cópia local, aceita SÓ a cópia de testes
+// crm-teste.mobihauss.com.br, e só com --confirmo-crm-teste. A produção (crm.mobihauss.com.br) continua recusada.
+$hostsAceitos = ['localhost', '127.0.0.1'];
+if (in_array('--confirmo-crm-teste', $args, true)) {
+    $hostsAceitos[] = 'crm-teste.mobihauss.com.br';
+}
+if (!in_array($host, $hostsAceitos, true)) {
     fwrite(STDERR, "Recusado: app.url não é localhost (host atual: $host). O seed nunca roda fora da cópia local.\n");
     exit(2);
 }
