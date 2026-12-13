@@ -72,7 +72,8 @@ final class ConfiguracoesController
             $dados += ['cfg' => $cfgTela, 'alertaMin' => Automacoes::minutosAlerta(),
                        'ultimoCron' => ConfiguracaoRepository::get('cron_ultima_execucao')];
         } elseif ($aba === 'whatsapp') {
-            $dados += WhatsappConfigController::dadosAba();
+            $dados += WhatsappConfigController::dadosAba() + ['scriptsExtras' => ['js/coexistencia.js']];
+            Resposta::permitirFacebookSdk(); // cadastro da Coexistência (SDK da Meta só nesta aba)
         } elseif ($aba === 'conversoes') {
             $dados += ConversoesController::dadosAba();
         } elseif ($aba === 'metas') {

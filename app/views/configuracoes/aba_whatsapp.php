@@ -25,6 +25,11 @@ $selo = static fn(bool $ok, string $sim, string $nao): string => $ok
             <input class="form-control" id="wa_app" name="app_id" maxlength="25" inputmode="numeric" autocomplete="off" value="<?= h($wa['app_id']) ?>">
           </div>
           <div class="col-12 col-md-6">
+            <label class="form-label" for="wa_esconfig">ID da configuração do cadastro (Coexistência)</label>
+            <input class="form-control" id="wa_esconfig" name="es_config_id" maxlength="25" inputmode="numeric" autocomplete="off" value="<?= h($wa['es_config_id']) ?>" aria-describedby="wa_esconfig_ajuda">
+            <div class="form-text" id="wa_esconfig_ajuda">Painel da Meta &gt; Facebook Login for Business &gt; Configurações.</div>
+          </div>
+          <div class="col-12 col-md-6">
             <label class="form-label" for="wa_versao">Versão da Graph API</label>
             <input class="form-control" id="wa_versao" name="versao" maxlength="10" required value="<?= h($wa['versao']) ?>">
           </div>
@@ -57,6 +62,41 @@ $selo = static fn(bool $ok, string $sim, string $nao): string => $ok
         <button class="btn btn-primary" type="submit">Salvar WhatsApp</button>
       </div>
     </form>
+
+    <section class="card mb-3" id="coexistencia" aria-labelledby="tituloCoexistencia">
+      <div class="card-body">
+        <h2 class="h6" id="tituloCoexistencia">Conectar o número do WhatsApp Business (Coexistência)</h2>
+        <p class="small text-body-secondary">O número continua no app WhatsApp Business do celular e as conversas passam a entrar também no CRM.
+          Abre a janela da Meta: entre com a conta que administra a empresa, escolha a opção de conectar o número que já usa o app WhatsApp Business, digite o número e siga as instruções que chegam no celular
+          (tocar em <em>Conectar</em> e permitir o compartilhamento do histórico).</p>
+        <?php $esPronto = $wa['app_id'] !== '' && $wa['es_config_id'] !== '' && $secretOk; ?>
+        <?php if (!$esPronto): ?>
+        <p class="small mb-2"><span class="badge text-bg-warning">Falta preencher</span>
+          <?= h(implode(' · ', array_filter([$wa['app_id'] === '' ? 'App ID' : '', $wa['es_config_id'] === '' ? 'ID da configuração do cadastro' : '', !$secretOk ? 'chave secreta do app (app/config.php)' : '']))) ?></p>
+        <?php endif; ?>
+        <button class="btn btn-success" type="button" id="btnCoexistencia"
+          data-app-id="<?= h($wa['app_id']) ?>" data-config-id="<?= h($wa['es_config_id']) ?>" data-versao="<?= h($wa['versao']) ?>"
+          data-url="<?= h(url('/configuracoes/whatsapp/coexistencia')) ?>"<?= $esPronto ? '' : ' disabled' ?>>
+          <i class="bi bi-whatsapp" aria-hidden="true"></i> Conectar número do WhatsApp Business
+        </button>
+        <div class="small mt-3" id="coexistenciaSituacao" role="status" aria-live="polite"></div>
+        <?php if ($coexistencia): ?>
+        <div class="alert <?= $coexistencia['ok'] ? 'alert-success' : 'alert-warning' ?> small mt-3 mb-0">
+          <strong>Última conexão (<?= h(data_br((string) ($coexistencia['em'] ?? ''))) ?>):</strong> <?= h((string) ($coexistencia['mensagem'] ?? '')) ?>
+          <?php if (!empty($coexistencia['passos']) && is_array($coexistencia['passos'])): ?>
+          <ul class="mb-0 mt-1">
+            <?php $rotPasso = ['token' => 'Autorização da Meta', 'ids' => 'IDs gravados no CRM', 'webhook' => 'Avisos da conta para o CRM',
+                'contatos' => 'Contatos do celular', 'historico' => 'Histórico do celular', 'conferencia' => 'Conferência do número']; ?>
+            <?php foreach ($coexistencia['passos'] as $passo => $res): ?>
+            <li><?= h($rotPasso[$passo] ?? (string) $passo) ?>: <?= h(mb_strimwidth((string) $res, 0, 220, '…')) ?></li>
+            <?php endforeach; ?>
+          </ul>
+          <?php endif; ?>
+          <p class="mb-0 mt-2">Depois de conectar: no Gerenciador de Negócios, em Usuários do sistema, dê ao usuário do sistema do CRM acesso total à conta do WhatsApp nova e clique em <em>Testar conexão</em>. Se o teste falhar por falta de permissão, é esse acesso que falta.</p>
+        </div>
+        <?php endif; ?>
+      </div>
+    </section>
 
     <section class="card mb-3" id="respostas" aria-labelledby="tituloRespostas">
       <div class="card-body">

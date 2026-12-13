@@ -22,6 +22,12 @@ final class WhatsappConfig
         return (string) ConfiguracaoRepository::get('whatsapp_app_id', '');
     }
 
+    /** ID da configuração do Facebook Login for Business (cadastro da Coexistência). Não é segredo. */
+    public static function esConfigId(): string
+    {
+        return (string) ConfiguracaoRepository::get('whatsapp_es_config_id', '');
+    }
+
     public static function versao(): string
     {
         $v = (string) ConfiguracaoRepository::get('whatsapp_graph_versao', self::VERSAO_PADRAO);

@@ -192,6 +192,7 @@ $r->post('/configuracoes/whatsapp/salvar', [WhatsappConfigController::class, 'sa
 $r->post('/configuracoes/whatsapp/verify-token', [WhatsappConfigController::class, 'gerarVerifyToken']);
 $r->post('/configuracoes/whatsapp/status', [WhatsappConfigController::class, 'status']);
 $r->post('/configuracoes/whatsapp/testar-envio', [WhatsappConfigController::class, 'testarEnvio']);
+$r->post('/configuracoes/whatsapp/coexistencia', [WhatsappConfigController::class, 'coexistencia']);
 $r->post('/configuracoes/whatsapp/reprocessar', [WhatsappConfigController::class, 'reprocessarErros']);
 $r->post('/configuracoes/whatsapp/respostas/salvar', [WhatsappConfigController::class, 'salvarResposta']);
 $r->post('/configuracoes/whatsapp/respostas/{id}/apagar', [WhatsappConfigController::class, 'apagarResposta']);

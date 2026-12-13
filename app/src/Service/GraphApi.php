@@ -34,6 +34,82 @@ final class GraphApi
         return self::executar($metodo, $url, $token, $json, $multipart);
     }
 
+    /**
+     * Mesma chamada de chamar(), com outro token (o token do negócio devolvido pelo cadastro da Coexistência).
+     * O token fica só na memória desta requisição: nunca vai para banco, log ou tela.
+     */
+    public static function chamarComToken(string $token, string $metodo, string $caminho, array $query = [], ?array $json = null): array
+    {
+        if ($token === '') {
+            return self::falha(0, 0, 'Token do negócio ausente.');
+        }
+        $erroBase = WhatsappConfig::erroGraphBase();
+        if ($erroBase !== null) {
+            return self::falha(0, 0, $erroBase);
+        }
+        if (!preg_match('#^/[A-Za-z0-9_./-]{1,200}$#', $caminho) || str_contains($caminho, '..')) {
+            return self::falha(0, 0, 'Caminho inválido para a Graph API.');
+        }
+        $url = WhatsappConfig::graphBase() . '/' . WhatsappConfig::versao() . $caminho;
+        if ($query) {
+            $url .= '?' . http_build_query($query, '', '&', PHP_QUERY_RFC3986);
+        }
+        return self::executar($metodo, $url, $token, $json, null);
+    }
+
+    /**
+     * Troca o código do cadastro (Embedded Signup, vale 5 min) pelo token do negócio.
+     * Devolve ['ok' => true, 'token' => string] ou ['ok' => false, 'erro' => string]. Nada disso é gravado.
+     */
+    public static function trocarCodigo(string $codigo): array
+    {
+        $appId = WhatsappConfig::appId();
+        $secret = WhatsappConfig::appSecret();
+        if ($appId === '' || $secret === '') {
+            return ['ok' => false, 'erro' => 'Preencha o App ID (aqui) e a chave secreta do app (app/config.php).'];
+        }
+        $erroBase = WhatsappConfig::erroGraphBase();
+        if ($erroBase !== null) {
+            return ['ok' => false, 'erro' => $erroBase];
+        }
+        $url = WhatsappConfig::graphBase() . '/' . WhatsappConfig::versao() . '/oauth/access_token?'
+            . http_build_query(['client_id' => $appId, 'client_secret' => $secret, 'code' => $codigo], '', '&', PHP_QUERY_RFC3986);
+        $r = self::executar('GET', $url, '', null, null);
+        $token = $r['ok'] && is_string($r['dados']['access_token'] ?? null) ? $r['dados']['access_token'] : '';
+        if ($token === '') {
+            return ['ok' => false, 'erro' => $r['ok'] ? 'A Meta não devolveu o token.' : $r['erro']['mensagem']];
+        }
+        return ['ok' => true, 'token' => $token];
+    }
+
+    /**
+     * Contas do WhatsApp (WABA) que o token do negócio pode gerenciar, lidas de debug_token
+     * (granular_scopes de whatsapp_business_management). Usa o token do app (app_id|app_secret), só nesta chamada.
+     * @return list<string>
+     */
+    public static function contasDoToken(string $tokenNegocio): array
+    {
+        $appId = WhatsappConfig::appId();
+        $secret = WhatsappConfig::appSecret();
+        if ($appId === '' || $secret === '' || $tokenNegocio === '' || WhatsappConfig::erroGraphBase() !== null) {
+            return [];
+        }
+        $url = WhatsappConfig::graphBase() . '/' . WhatsappConfig::versao() . '/debug_token?'
+            . http_build_query(['input_token' => $tokenNegocio], '', '&', PHP_QUERY_RFC3986);
+        $r = self::executar('GET', $url, $appId . '|' . $secret, null, null);
+        $ids = [];
+        foreach (is_array($r['dados']['data']['granular_scopes'] ?? null) ? $r['dados']['data']['granular_scopes'] : [] as $g) {
+            if (is_array($g) && ($g['scope'] ?? '') === 'whatsapp_business_management' && is_array($g['target_ids'] ?? null)) {
+                foreach ($g['target_ids'] as $id) {
+                    if (is_scalar($id) && preg_match('/^\d{5,25}$/', (string) $id)) {
+                        $ids[] = (string) $id;
+                    }
+                }
+            }
+        }
+        return array_values(array_unique($ids));
+    }
+
     /** Segue a paginação (paging.next) só quando o endereço é da própria Graph API configurada. */
     public static function chamarUrl(string $url): array
     {
@@ -104,7 +180,10 @@ final class GraphApi
     private static function executar(string $metodo, string $url, string $token, ?array $json, ?array $multipart): array
     {
         $ch = curl_init($url);
-        $cab = ['Authorization: Bearer ' . $token, 'Accept: application/json', 'User-Agent: CRM'];
+        $cab = ['Accept: application/json', 'User-Agent: CRM'];
+        if ($token !== '') {
+            $cab[] = 'Authorization: Bearer ' . $token; // vazio só na troca do código (credenciais vão na própria chamada)
+        }
         $opts = [
             CURLOPT_RETURNTRANSFER => true,
             CURLOPT_TIMEOUT => self::TIMEOUT,
