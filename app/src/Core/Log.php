@@ -37,6 +37,17 @@ final class Log
         // Nunca deixa dado pessoal no log: valor de chave duplicada, telefones e e-mails
         $linha = preg_replace("/Duplicate entry '[^']*'/", "Duplicate entry '***'", $linha) ?? $linha;
         $linha = preg_replace('/\+?\b\d{10,13}\b/', '***', $linha) ?? $linha;
+        // Telefone escrito com espaço, ponto, hífen ou parênteses. Só formatos que são de telefone, para não apagar
+        // intervalos de ano, decimais ou IDs: DDD entre parênteses, +55 na frente, DDD + número com hífen,
+        // DDD + celular de 9 dígitos, ou celular com hífen sem DDD ("99999-1234")
+        $fone = [
+            '(?:\+?55[\s.-]?)?\(\d{2}\)\s?(?:9\s?)?\d{4}[\s.-]?\d{4}',
+            '\+?55[\s.-]?\d{2}[\s.-]?(?:9\s?)?\d{4}[\s.-]?\d{4}',
+            '\d{2}[\s.](?:9\s?)?\d{4}-\d{4}',
+            '\d{2}\s9\d{8}',
+            '9\d{4}-\d{4}',
+        ];
+        $linha = preg_replace('/(?<![\w\/:.-])(?:' . implode('|', $fone) . ')(?![\w\/:])/', '***', $linha) ?? $linha;
         $linha = preg_replace('/[^\s@\'"]+@[^\s@\'"]+\.[a-z]{2,}/i', '***@***', $linha) ?? $linha;
         @file_put_contents($pasta . '/app-' . gmdate('Y-m-d') . '.log', $linha, FILE_APPEND | LOCK_EX);
     }

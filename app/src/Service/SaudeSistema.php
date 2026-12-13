@@ -135,8 +135,9 @@ final class SaudeSistema
             'link' => '/configuracoes?aba=meta',
         ];
 
-        // API de Conversões (roda dentro do run.php, com trava própria). O sistema grava só o último envio aceito.
+        // API de Conversões (roda dentro do run.php, com trava própria): grava o horário de cada execução e o do último envio aceito.
         $ultimoEnvio = self::cfg('conversoes_ultimo_envio');
+        $ultimaExecCv = self::cfg('conversoes_ultima_execucao');
         $erroConfigCv = Conversoes::erroConfig();
         $pausaCv = Conversoes::pausadoAte();
         $alertaCv = Conversoes::alerta();
@@ -147,7 +148,8 @@ final class SaudeSistema
             'emRotulo' => 'Último envio aceito pela Meta',
             'estado' => $estadoCv,
             'rotulo' => $erroConfigCv !== null ? 'não configurado' : ($alertaCv ? 'com aviso' : ($pausaCv ? 'pausado pela Meta' : 'em dia')),
-            'detalhe' => 'Roda junto com o cron principal; o horário mostrado é o do último lote aceito (só muda quando há evento para enviar).',
+            'detalhe' => 'Roda junto com o cron principal; o horário mostrado é o do último lote aceito (só muda quando há evento para enviar).'
+                . ($ultimaExecCv ? ' Última execução: ' . data_br($ultimaExecCv) . '.' : ' Ainda não rodou.'),
             'acao' => $erroConfigCv ?? ($alertaCv ? 'Veja Configurações > Conversões.' : ($pausaCv ? 'Pausado por limite de uso até ' . data_br($pausaCv) . '.' : null)),
             'link' => '/configuracoes?aba=conversoes',
         ];

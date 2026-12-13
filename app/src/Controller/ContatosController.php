@@ -51,6 +51,15 @@ final class ContatosController
             Retorno::erro($e->getMessage(), $voltar);
         }
         if (isset($r['existe'])) {
+            // O ID só volta quando quem pediu pode abrir o cadastro (o vendedor não recebe o ID de contato de outro vendedor)
+            if (!self::contatoVisivel((int) $r['existe'])) {
+                Flash::guardarAntigos(array_map(static fn($v) => is_string($v) ? mb_substr($v, 0, 5000) : '', array_intersect_key($_POST, array_flip(ContatoRepository::CAMPOS_EDITAVEIS))));
+                // Contato excluído ou mesclado (buscarPorWhatsapp também acha esses) x contato de outro vendedor
+                $msg = ContatoRepository::buscar((int) $r['existe']) === null
+                    ? 'Já existe um cadastro com este WhatsApp (excluído ou mesclado). Fale com o gestor.'
+                    : 'Já existe um contato com este WhatsApp, fora da sua lista de contatos. Fale com o gestor.';
+                Retorno::erro($msg, $voltar, 409);
+            }
             Retorno::erro('Já existe um contato com este WhatsApp. Abrimos o cadastro existente.', '/contatos/' . $r['existe'], 409, ['contato_id' => $r['existe']]);
         }
         Retorno::ok('Contato salvo.', '/contatos/' . $r['id'], ['contato_id' => $r['id']]);
@@ -96,15 +105,22 @@ final class ContatosController
         Retorno::ok('Dados do cliente excluídos definitivamente (LGPD).', '/contatos');
     }
 
-    /** Contato visível para o usuário (vendedor só vê contatos com oportunidade dele). */
+    /** O contato existe e está no escopo de quem está logado (gestor: todos; vendedor: com oportunidade dele). */
+    private static function contatoVisivel(int $id): bool
+    {
+        if (!ContatoRepository::buscar($id)) {
+            return false;
+        }
+        if (Acesso::ehGestor()) {
+            return true;
+        }
+        [$esc, $p] = Acesso::escopoLeads('o');
+        return (bool) Db::valor("SELECT 1 FROM oportunidades o WHERE o.contato_id = ? AND o.excluido_em IS NULL AND $esc LIMIT 1", array_merge([$id], $p));
+    }
+
     private static function contatoNoEscopo(int $id): array
     {
-        $c = ContatoRepository::buscar($id);
-        if ($c && !Acesso::ehGestor()) {
-            [$esc, $p] = Acesso::escopoLeads('o');
-            $ok = Db::valor("SELECT 1 FROM oportunidades o WHERE o.contato_id = ? AND o.excluido_em IS NULL AND $esc LIMIT 1", array_merge([$id], $p));
-            $c = $ok ? $c : null;
-        }
+        $c = self::contatoVisivel($id) ? ContatoRepository::buscar($id) : null;
         if (!$c) {
             View::erro(404, 'Contato não encontrado', 'Este contato não existe ou foi excluído.');
             exit;

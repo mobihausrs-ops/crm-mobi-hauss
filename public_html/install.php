@@ -178,7 +178,8 @@ if (Requisicao::metodo() === 'POST' && $requisitosOk) {
             exit;
         } catch (Throwable $e) {
             Log::erro('Instalador falhou', ['msg' => $e->getMessage()]);
-            $erros[] = 'A instalação parou no meio: ' . $e->getMessage() . '. Apague as tabelas criadas no banco (phpMyAdmin) e tente de novo.';
+            // O texto da exceção (SQL, caminhos) fica só no log; a tela diz onde procurar
+            $erros[] = 'A instalação parou no meio (detalhes no arquivo de log do dia em app/storage/logs). Apague as tabelas criadas no banco (phpMyAdmin) e tente de novo.';
         }
     }
 }
@@ -246,19 +247,20 @@ function pagina(string $titulo, string $corpo): void
 {
     ?>
 <!doctype html>
-<html lang="pt-BR">
+<html lang="pt-BR" data-bs-theme="dark">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
-<link rel="icon" href="data:,">
+<link rel="icon" type="image/png" sizes="32x32" href="assets/img/marca/icone-32.png">
 <title><?= h($titulo) ?> · CRM Mobi Hauss</title>
 <link rel="stylesheet" href="<?= h(cdn_base()) ?>/bootstrap@5.3.9/dist/css/bootstrap.min.css" integrity="sha384-yEPZ7jP9S0QKiUQ0m3jjsO4ProIW7wvR9gXkI7JOGa2XVsw53Yke2bsdkBbjmmiX" crossorigin="anonymous">
 <link rel="stylesheet" href="assets/css/app.css">
+<link rel="stylesheet" href="assets/css/marca.css">
 </head>
 <body>
 <main class="container py-4 caixa-instalador">
-  <div class="text-center mb-4"><div class="marca">Mobi Hauss</div><h1 class="h4"><?= h($titulo) ?></h1></div>
+  <div class="text-center mb-4"><img class="marca-assinatura mb-3" src="assets/img/marca/assinatura-marfim.webp" alt="Mobi Hauss · Móveis planejados" width="382" height="294"><h1 class="h4"><?= h($titulo) ?></h1></div>
   <?= $corpo ?>
 </main>
 </body>

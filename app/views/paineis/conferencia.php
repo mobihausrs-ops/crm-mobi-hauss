@@ -18,7 +18,7 @@ $br = static fn(string $d): string => (new DateTimeImmutable($d))->format('d/m/Y
     <?php if (!$conf['linhas']): ?>
     <p class="mb-0 text-body-secondary">Nenhuma conversa de anúncio nem lead com campanha neste dia.</p>
     <?php else: ?>
-    <div class="table-responsive">
+    <div class="table-responsive tabela-rolavel" tabindex="0" role="region" aria-label="Conversas da Meta e leads no CRM por campanha (role para os lados)">
       <table class="table table-sm align-middle mb-0">
         <caption class="visually-hidden">Conversas da Meta e leads no CRM por campanha</caption>
         <thead><tr><th scope="col">Campanha</th><th scope="col" class="text-end">Conversas (Meta)</th><th scope="col" class="text-end">Leads (CRM)</th><th scope="col" class="text-end">Diferença</th></tr></thead>
@@ -76,7 +76,7 @@ $br = static fn(string $d): string => (new DateTimeImmutable($d))->format('d/m/Y
     <?php if (!$visitas): ?>
     <p class="mb-0 text-body-secondary">Nenhum lead no período.</p>
     <?php else: ?>
-    <div class="table-responsive">
+    <div class="table-responsive tabela-rolavel" tabindex="0" role="region" aria-label="Leads e visitas ao showroom por campanha (role para os lados)">
       <table class="table table-sm align-middle mb-0">
         <caption class="visually-hidden">Leads e visitas ao showroom por campanha</caption>
         <thead><tr><th scope="col">Campanha</th><th scope="col" class="text-end">Leads</th><th scope="col" class="text-end">Visitas</th><th scope="col" class="text-end">Lead → visita</th></tr></thead>

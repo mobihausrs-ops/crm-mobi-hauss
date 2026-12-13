@@ -65,11 +65,13 @@ final class ContatoRepository
         $w = implode(' AND ', $where);
         $total = (int) Db::valor("SELECT COUNT(*) FROM contatos c WHERE $w", $p);
         $offset = max(0, ($pagina - 1) * $porPagina);
+        // A contagem também segue o escopo: o vendedor conta só as oportunidades dele
+        [$escQtd, $pQtd] = Acesso::escopoLeads('o2');
         $linhas = Db::todas(
             "SELECT c.id, c.nome, c.whatsapp, c.email, c.cidade, c.uf, c.cliente_recorrente, c.criado_em,
-                    (SELECT COUNT(*) FROM oportunidades o2 WHERE o2.contato_id = c.id AND o2.excluido_em IS NULL) AS qtd_oportunidades
+                    (SELECT COUNT(*) FROM oportunidades o2 WHERE o2.contato_id = c.id AND o2.excluido_em IS NULL AND $escQtd) AS qtd_oportunidades
              FROM contatos c WHERE $w ORDER BY c.nome LIMIT $porPagina OFFSET $offset",
-            $p
+            array_merge($pQtd, $p)
         );
         return [$linhas, $total];
     }

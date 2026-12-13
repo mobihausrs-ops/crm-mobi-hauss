@@ -112,7 +112,7 @@ $valoresOrdenacao = static function (array $x) use ($colunas): string {
       <a class="btn btn-outline-secondary btn-sm" href="<?= h($csv('campanhas')) ?>"><i class="bi bi-download" aria-hidden="true"></i>Exportar CSV</a>
     </div>
     <?php if (!$d['campanhas']['linhas']): ?>
-    <p class="text-body-secondary mb-0">Nenhum lead nem investimento neste período. Escolha outro período nos filtros.</p>
+    <p class="text-body-secondary mb-0"><?= $fin ? 'Nenhum lead nem investimento neste período.' : 'Nenhum lead neste período.' ?> Escolha outro período nos filtros.</p>
     <?php else: ?>
     <div class="table-responsive tabela-rolavel" tabindex="0" role="region" aria-label="Tabela por campanha (role para os lados)">
       <table class="table table-sm align-middle tabela-painel mb-0" data-ordenavel>
