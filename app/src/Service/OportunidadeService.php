@@ -103,6 +103,33 @@ final class OportunidadeService
     }
 
     /**
+     * Ressalva 22 da Etapa 9: confere só as regras de passagem (etapa do funil, venda fechada só para cancelada, cancelada
+     * de volta ao funil só pelo gestor) com o estado atual do banco, sem gravar nada. A tela chama antes de abrir a janela
+     * que pede dados, para a pessoa não preencher valores de um movimento que o servidor vai recusar.
+     */
+    public static function conferirTransicao(int $oportunidadeId, int $etapaId, int $usuarioId): void
+    {
+        $op = OportunidadeRepository::buscar($oportunidadeId);
+        if (!$op) {
+            throw new ErroValidacao('Oportunidade não encontrada.');
+        }
+        $de = EtapaRepository::buscar((int) $op['etapa_id']);
+        $para = EtapaRepository::buscar($etapaId);
+        if (!$para || (int) $para['funil_id'] !== (int) $op['funil_id'] || (int) $para['ativa'] !== 1) {
+            throw new ErroValidacao('Etapa inválida para este funil.');
+        }
+        if ((int) $para['id'] === (int) $de['id']) {
+            return;
+        }
+        if ($de['tipo'] === 'ganho' && $para['tipo'] !== 'cancelado') {
+            throw new ErroValidacao(self::MSG_VENDA_FECHADA, ['venda_fechada']);
+        }
+        if (self::canceladoSoGestor((string) $de['tipo'], (string) $para['tipo'], $usuarioId)) {
+            throw new ErroValidacao(self::MSG_CANCELADA_SO_GESTOR, ['cancelado_so_gestor']);
+        }
+    }
+
+    /**
      * Move a oportunidade para outra etapa do mesmo funil, aplicando as regras.
      * $x = dados extras do modal: valor_orcamento, data_venda, valor_venda, venda_presencial,
      *      motivo_id, motivo_obs, data_cancelamento.

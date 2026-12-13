@@ -3,7 +3,7 @@
 $diasSemana = ['Segunda', 'Terça', 'Quarta', 'Quinta', 'Sexta', 'Sábado', 'Domingo'];
 $meses = [1 => 'janeiro', 'fevereiro', 'março', 'abril', 'maio', 'junho', 'julho', 'agosto', 'setembro', 'outubro', 'novembro', 'dezembro'];
 $qs = static function (array $extra) use ($vista, $data, $f): string {
-    return h(url('/agenda?' . http_build_query(array_filter($extra + ['vista' => $vista, 'data' => $data, 'responsavel' => $f['responsavel'] ?: '', 'tipo' => $f['tipo']], static fn($v) => $v !== '' && $v !== null))));
+    return h(url('/agenda?' . http_build_query(array_filter($extra + ['vista' => $vista, 'data' => $data, 'responsavel' => $f['responsavel'] ?: '', 'tipo' => $f['tipo'], 'cancelados' => $f['cancelados'] ? '1' : ''], static fn($v) => $v !== '' && $v !== null))));
 };
 $rotuloPeriodo = $vista === 'semana'
     ? $ini->format('d/m') . ' a ' . $fim->format('d/m/Y')
@@ -43,6 +43,12 @@ $voltarAgenda = '/agenda?' . http_build_query(['vista' => $vista, 'data' => $dat
       </select>
     </div>
     <?= View::capturar('equipes/_filtro_agenda') /* Lote 4 (4.2) */ ?>
+    <div class="col-12 col-sm-6 col-lg-4">
+      <div class="form-check form-switch alvo-44 mb-0">
+        <input class="form-check-input" type="checkbox" role="switch" id="agCancelados" name="cancelados" value="1"<?= $f['cancelados'] ? ' checked' : '' ?>>
+        <label class="form-check-label" for="agCancelados">Mostrar cancelados</label>
+      </div>
+    </div>
     <div class="col-12 col-lg-4 d-flex gap-2">
       <button class="btn btn-primary flex-grow-1" type="submit">Aplicar filtros</button>
       <a class="btn btn-outline-secondary" href="<?= h(url('/agenda?' . http_build_query(['vista' => $vista, 'data' => $data]))) ?>">Limpar</a>
@@ -56,7 +62,7 @@ $voltarAgenda = '/agenda?' . http_build_query(['vista' => $vista, 'data' => $dat
 
 <?php if ($total === 0): ?>
 <div class="alert alert-light border d-flex flex-wrap align-items-center gap-2" role="status">
-  <span class="flex-grow-1">Nenhum compromisso <?= $vista === 'semana' ? 'nesta semana' : 'neste mês' ?><?= $f['responsavel'] || $f['tipo'] ? ' com estes filtros' : '' ?>.</span>
+  <span class="flex-grow-1">Nenhum compromisso <?= $vista === 'semana' ? 'nesta semana' : 'neste mês' ?><?= $f['responsavel'] || $f['tipo'] || $f['cancelados'] ? ' com estes filtros' : '' ?>.</span>
   <button class="btn btn-outline-primary" type="button" data-novo-compromisso data-voltar="<?= h($voltarAgenda) ?>">Agendar o primeiro</button>
 </div>
 <?php endif; ?>

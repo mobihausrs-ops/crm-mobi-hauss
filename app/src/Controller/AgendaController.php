@@ -12,6 +12,7 @@ final class AgendaController
         $f = [
             'responsavel' => is_string($_GET['responsavel'] ?? null) && ctype_digit($_GET['responsavel']) ? (int) $_GET['responsavel'] : 0,
             'tipo' => is_string($_GET['tipo'] ?? null) && isset(CompromissoRepository::TIPOS[$_GET['tipo']]) ? $_GET['tipo'] : '',
+            'cancelados' => ($_GET['cancelados'] ?? '') === '1', // ressalva 8 da Etapa 9: mostrar os cancelados para reagendar
         ];
         $d = new DateTimeImmutable($data);
         if ($vista === 'semana') {
@@ -110,6 +111,9 @@ final class AgendaController
         }
         $pedidoId = null;
         $assistenciaId = null;
+        if ($atual && $atual['assistencia_id'] !== null) {
+            $tipo = 'assistencia'; // ressalva 11 da Etapa 9: compromisso de assistência não troca de tipo (a tela já trava)
+        }
         if (!$atual) {
             if (($pid = post_int('pedido_id')) !== null) {
                 $ped = PedidoRepository::buscar($pid);
@@ -150,8 +154,10 @@ final class AgendaController
             $conf = CompromissoRepository::conflitos($resp, (string) $inicio, (string) $fim, $id);
             if ($conf) {
                 $nome = (string) Db::valor('SELECT nome FROM usuarios WHERE id = ?', [$resp]);
-                $lista = array_map(static fn($c) => (CompromissoRepository::TIPOS[$c['tipo']] ?? $c['tipo']) . ' das ' . data_br($c['inicio'], 'H:i')
-                    . ' às ' . data_br($c['fim'], 'H:i') . ' de ' . data_br($c['inicio'], 'd/m') . ($c['contato_nome'] ? ' (' . $c['contato_nome'] . ')' : ''), $conf);
+                // ressalva 9 da Etapa 9: tipo e cliente só de compromisso que o usuário enxerga; dos outros, só o horário
+                $lista = array_map(static fn($c) => ($c['visivel'] ? (CompromissoRepository::TIPOS[$c['tipo']] ?? $c['tipo']) : 'outro compromisso')
+                    . ' das ' . data_br($c['inicio'], 'H:i') . ' às ' . data_br($c['fim'], 'H:i') . ' de ' . data_br($c['inicio'], 'd/m')
+                    . ($c['visivel'] && $c['contato_nome'] ? ' (' . $c['contato_nome'] . ')' : ''), $conf);
                 Retorno::erro('Conflito de agenda: ' . $nome . ' já tem ' . implode('; ', $lista) . '.', $voltar, 409, ['confirmar' => true]);
             }
         }

@@ -412,6 +412,24 @@ final class PosVenda
         }
     }
 
+    /**
+     * Tarefa reaberta (ressalva 12 da Etapa 9): "Pedir avaliação" e "Pedir foto" desmarcam o pedido, a não ser que a
+     * avaliação ou a foto já tenham sido recebidas (aí o pedido continua marcado como pedido).
+     */
+    public static function aoReabrirTarefa(int $tarefaId): void
+    {
+        $chave = (string) Db::valor('SELECT chave_automacao FROM tarefas WHERE id = ?', [$tarefaId]);
+        if (!preg_match('/^posmont:(\d+):(google|foto)$/', $chave, $m)) {
+            return;
+        }
+        $pedidoId = (int) $m[1];
+        if ($m[2] === 'google') {
+            Db::q('UPDATE pedidos SET avaliacao_google_pedida = 0, avaliacao_pedida_em = NULL WHERE id = ? AND avaliacao_google_recebida = 0', [$pedidoId]);
+        } else {
+            Db::q('UPDATE pedidos SET foto_ambiente_pedida = 0 WHERE id = ? AND foto_ambiente_recebida = 0', [$pedidoId]);
+        }
+    }
+
     // ------------------------------------------------------------------ agenda: confirmação 1 dia antes
 
     /**
@@ -520,9 +538,12 @@ final class PosVenda
         }
         // Confirmação pendente de compromisso que deixou de estar agendado
         Db::q(
-            "UPDATE tarefas t JOIN compromissos cp ON t.chave_automacao LIKE CONCAT('comp_conf:', cp.id, ':%')
+            // ressalva 13 da Etapa 9: parte das tarefas pendentes (idx_tarefas_pendentes) e acha o compromisso pela chave primária
+            "UPDATE tarefas t JOIN compromissos cp
+               ON cp.id = CAST(SUBSTRING_INDEX(SUBSTRING_INDEX(t.chave_automacao, ':', 2), ':', -1) AS UNSIGNED)
              SET t.cancelada_em = ?
-             WHERE t.automacao = 'confirmacao' AND cp.status <> 'agendado' AND t.concluida_em IS NULL AND t.cancelada_em IS NULL",
+             WHERE t.concluida_em IS NULL AND t.cancelada_em IS NULL AND t.automacao = 'confirmacao'
+               AND t.chave_automacao LIKE 'comp\\_conf:%' AND cp.status <> 'agendado'",
             [agora_utc()]
         );
         // Pós-montagem: pedidos montados nos últimos 30 dias sem as tarefas (e a recompra a partir da montagem)

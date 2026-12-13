@@ -9,7 +9,7 @@ $tipoRot = CompromissoRepository::TIPOS[$c['tipo']] ?? $c['tipo'];
 $edicao = [
     'id' => (int) $c['id'], 'tipo' => $c['tipo'], 'inicio' => data_br($c['inicio'], 'Y-m-d\TH:i'), 'fim' => $c['fim'] ? data_br($c['fim'], 'Y-m-d\TH:i') : '',
     'responsavel' => $c['responsavel'] !== null ? (int) $c['responsavel'] : '', 'endereco' => (string) $c['endereco'], 'observacao' => (string) $c['observacao'],
-    'status' => $c['status'], 'oportunidade_id' => $c['oportunidade_id'] !== null ? (int) $c['oportunidade_id'] : null, 'nome' => (string) ($c['contato_nome'] ?? ''),
+    'status' => $c['status'], 'assistencia_id' => $c['assistencia_id'] !== null ? (int) $c['assistencia_id'] : null, 'oportunidade_id' => $c['oportunidade_id'] !== null ? (int) $c['oportunidade_id'] : null, 'nome' => (string) ($c['contato_nome'] ?? ''),
 ];
 $acao = url('/agenda/' . (int) $c['id'] . '/status');
 $ajax = !empty($ajax);
