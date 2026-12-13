@@ -41,19 +41,19 @@ Tudo o que ficou aberto depois do portão. Cada item traz a gravidade (régua do
 ## C. Melhorias de código anotadas (não bloqueiam a publicação)
 
 15. Validade dos tokens não é consultada (a aba Saúde mostra "não verificada"); exige chamada nova à Meta com fonte oficial. Quem: 10.
-16. A API de Conversões não grava o horário da última execução do cron, só o do último envio aceito. Quem: 10.
-17. `backup.php` à mão sai com código 0 quando outro backup está rodando. Quem: 10.
-18. `restaurar.php --conferir` não recusa dados extras depois do fim do gzip (a restauração real só executa comandos válidos). Quem: 10.
+16. (Resolvido em 13/12/2026: grava `conversoes_ultima_execucao` a cada execução; Saúde do sistema mostra.) A API de Conversões não grava o horário da última execução do cron, só o do último envio aceito. Quem: 10.
+17. (Resolvido em 13/12/2026: sai com 2.) `backup.php` à mão sai com código 0 quando outro backup está rodando. Quem: 10.
+18. (Resolvido em 13/12/2026: confere CRC32 e tamanho do rodapé do gzip.) `restaurar.php --conferir` não recusa dados extras depois do fim do gzip (a restauração real só executa comandos válidos). Quem: 10.
 19. Views, triggers e rotinas do banco não entram no backup (hoje não existe nenhuma; se surgir view, o backup avisa no log). Quem: 10.
-20. CSP libera o host inteiro do jsDelivr (os arquivos têm SRI). Quem: 02/10.
-21. O log não mascara telefone escrito com espaço ou hífen (varredura dos logs locais: 0 ocorrências). Quem: 10.
-22. Cada GET errado no webhook grava uma linha de log, sem limite. Quem: 10.
-23. A contagem de oportunidades na lista de Contatos do vendedor inclui as de outros vendedores (só o número, sem dados). Quem: 07.
-24. O erro 409 de duplicidade devolve o ID de um registro de outro vendedor (ele não consegue abrir). Quem: 09 decide, 10 faz.
-25. A mensagem "Acesso bloqueado" revela que o e-mail existe. Quem: 10.
+20. (Resolvido em 13/12/2026: CSP libera só a pasta de cada pacote na versão usada.) CSP libera o host inteiro do jsDelivr (os arquivos têm SRI). Quem: 02/10.
+21. (Resolvido em 13/12/2026.) O log não mascara telefone escrito com espaço ou hífen (varredura dos logs locais: 0 ocorrências). Quem: 10.
+22. (Resolvido em 13/12/2026: no máximo 1 linha por minuto.) Cada GET errado no webhook grava uma linha de log, sem limite. Quem: 10.
+23. (Resolvido em 13/12/2026.) A contagem de oportunidades na lista de Contatos do vendedor inclui as de outros vendedores (só o número, sem dados). Quem: 07.
+24. (Resolvido em 13/12/2026: o ID só volta para quem pode abrir o registro.) O erro 409 de duplicidade devolve o ID de um registro de outro vendedor (ele não consegue abrir). Quem: 09 decide, 10 faz.
+25. (Resolvido em 13/12/2026: mesma mensagem nos três casos, que já avisa do bloqueio.) A mensagem "Acesso bloqueado" revela que o e-mail existe. Quem: 10.
 26. Um login certo zera o limite de tentativas por IP (decisão da Etapa 2). Quem: 09 decide.
-27. O instalador mostra o texto da exceção quando falha (o arquivo é apagado depois de instalar). Quem: 10.
-28. O texto de painel vazio do vendedor cita a palavra "investimento", sem número. Quem: 07.
+27. (Resolvido em 13/12/2026.) O instalador mostra o texto da exceção quando falha (o arquivo é apagado depois de instalar). Quem: 10.
+28. (Resolvido em 13/12/2026.) O texto de painel vazio do vendedor cita a palavra "investimento", sem número. Quem: 07.
 
 ## D. Fora desta entrega
 

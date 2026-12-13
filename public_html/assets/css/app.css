@@ -102,6 +102,8 @@ body { background: #f4f5f7; }
 .aviso-ordem:empty { display: none; }
 .aviso-ordem { position: fixed; left: 50%; bottom: 16px; transform: translateX(-50%); z-index: 1080; background: #212529; color: #fff; padding: .6rem 1rem; border-radius: 8px; box-shadow: 0 4px 16px rgba(0,0,0,.2); max-width: calc(100% - 32px); }
 .aviso-ordem.text-danger { background: #b02a37; color: #fff !important; }
+/* Celular e tablet: o botão fixo "+ Lead" (extras.css, 48px a 1rem do rodapé) fica no canto de baixo; o aviso sobe acima dele para não cobri-lo */
+@media (max-width: 991.98px) { .aviso-ordem { bottom: calc(1rem + 48px + 12px + env(safe-area-inset-bottom, 0px)); } }
 .alert code { color: #212529; }
 /* Botão Editar das etapas sempre alinhado à direita */
 .lista-ordenavel .btn-editar { margin-left: auto; }

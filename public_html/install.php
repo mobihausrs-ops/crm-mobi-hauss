@@ -178,7 +178,8 @@ if (Requisicao::metodo() === 'POST' && $requisitosOk) {
             exit;
         } catch (Throwable $e) {
             Log::erro('Instalador falhou', ['msg' => $e->getMessage()]);
-            $erros[] = 'A instalação parou no meio: ' . $e->getMessage() . '. Apague as tabelas criadas no banco (phpMyAdmin) e tente de novo.';
+            // O texto da exceção (SQL, caminhos) fica só no log; a tela diz onde procurar
+            $erros[] = 'A instalação parou no meio (detalhes no arquivo de log do dia em app/storage/logs). Apague as tabelas criadas no banco (phpMyAdmin) e tente de novo.';
         }
     }
 }

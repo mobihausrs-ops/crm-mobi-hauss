@@ -15,20 +15,43 @@ final class Resposta
         return self::$nonce;
     }
 
+    // Pacotes carregados da CDN. ATENÇÃO: ao trocar a versão de uma biblioteca em partials/head.php, partials/scripts.php,
+    // propostas/layout.php ou install.php, troque aqui também, senão o navegador bloqueia o arquivo novo.
+    private const CDN_SCRIPTS = ['bootstrap@5.3.9', 'sortablejs@1.15.7', 'chart.js@4.6.3'];
+    private const CDN_ESTILOS = ['bootstrap@5.3.9', 'bootstrap-icons@1.13.2'];
+    private const CDN_FONTES = ['bootstrap-icons@1.13.2'];
+
+    /** Fontes do CSP para os pacotes da CDN ("https://host/npm/pacote@versao/"); vazio se a CDN não tem host. */
+    private static function fontesCdn(array $pacotes): string
+    {
+        $base = cdn_base();
+        $partes = parse_url($base);
+        // Só endereço simples (http/https, host válido, sem usuário, consulta ou fragmento) e sem caractere que
+        // quebre o cabeçalho; fora disso nenhuma fonte de CDN é liberada (falha fechada: só 'self')
+        if (!is_array($partes) || !isset($partes['scheme'], $partes['host']) || !in_array(strtolower($partes['scheme']), ['https', 'http'], true)
+            || isset($partes['user']) || isset($partes['pass']) || isset($partes['query']) || isset($partes['fragment'])
+            || !preg_match('/^[a-z0-9.-]+$/i', $partes['host']) || !preg_match('#^[A-Za-z0-9._~:/%@+-]+$#', $base)) {
+            return '';
+        }
+        return implode(' ', array_map(static fn(string $p): string => $base . '/' . $p . '/', $pacotes));
+    }
+
     /** Cabeçalhos enviados em toda página. */
     public static function cabecalhosSeguranca(): void
     {
         if (headers_sent()) {
             return;
         }
-        // Origem da CDN das bibliotecas (vazia quando servidas pelo próprio domínio)
-        $partes = parse_url(cdn_base());
-        $cdn = isset($partes['scheme'], $partes['host']) ? $partes['scheme'] . '://' . $partes['host'] : '';
+        // CDN das bibliotecas: libera só a pasta de cada pacote na versão usada (partials/head.php e
+        // partials/scripts.php), não o host inteiro. Vazio quando servidas pelo próprio domínio.
+        $script = self::fontesCdn(self::CDN_SCRIPTS);
+        $estilo = self::fontesCdn(self::CDN_ESTILOS);
+        $fonte = self::fontesCdn(self::CDN_FONTES);
         $csp = implode('; ', [
             "default-src 'self'",
-            "script-src 'self' $cdn 'nonce-" . self::nonce() . "'",
-            "style-src 'self' $cdn 'nonce-" . self::nonce() . "'",
-            "font-src 'self' $cdn",
+            "script-src 'self' $script 'nonce-" . self::nonce() . "'",
+            "style-src 'self' $estilo 'nonce-" . self::nonce() . "'",
+            "font-src 'self' $fonte",
             "img-src 'self' data:",
             "connect-src 'self' https://viacep.com.br",
             "frame-ancestors 'none'",

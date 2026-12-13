@@ -63,7 +63,10 @@ final class Auth
      */
     public static function tentar(string $email, string $senha, bool $lembrar): ?string
     {
-        $erroGenerico = 'E-mail ou senha incorretos.';
+        // Mesma mensagem para e-mail inexistente, senha errada e conta bloqueada: nenhuma delas revela se o e-mail
+        // existe. Por isso ela já avisa do bloqueio (a pessoa bloqueada sabe por que a senha certa não entra).
+        $erroGenerico = 'E-mail ou senha incorretos. Depois de ' . self::MAX_TENTATIVAS . ' tentativas erradas, o acesso fica bloqueado por '
+            . self::MINUTOS_BLOQUEIO . ' minutos, mesmo com a senha certa. Se não lembrar a senha, use "Esqueci minha senha".';
         // Registra antes de contar, para requisições em paralelo não furarem o limite
         LimiteTentativas::registrar('login');
         if (LimiteTentativas::excedido('login', 21, 15)) {
@@ -76,13 +79,13 @@ final class Auth
             return $erroGenerico;
         }
         if ($u['bloqueado_ate'] !== null && strtotime($u['bloqueado_ate'] . ' UTC') > time()) {
-            return 'Acesso bloqueado por ' . self::MINUTOS_BLOQUEIO . ' minutos após ' . self::MAX_TENTATIVAS . ' tentativas erradas. Tente mais tarde ou use "Esqueci minha senha".';
+            password_verify($senha, (string) $u['senha_hash']); // mesmo custo de tempo das outras respostas
+            return $erroGenerico;
         }
         if (!password_verify($senha, (string) $u['senha_hash']) || (int) $u['ativo'] !== 1) {
             $bloqueou = UsuarioRepository::registrarFalha((int) $u['id'], self::MAX_TENTATIVAS, self::MINUTOS_BLOQUEIO);
             if ($bloqueou) {
                 Auditoria::registrar('login_bloqueado', 'usuarios', (int) $u['id'], [], (int) $u['id']);
-                return 'Acesso bloqueado por ' . self::MINUTOS_BLOQUEIO . ' minutos após ' . self::MAX_TENTATIVAS . ' tentativas erradas. Tente mais tarde ou use "Esqueci minha senha".';
             }
             return $erroGenerico;
         }
