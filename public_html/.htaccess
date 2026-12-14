@@ -6,6 +6,13 @@ ServerSignature Off
 <IfModule mod_rewrite.c>
   RewriteEngine On
 
+  # Só aceita o endereço do próprio CRM (bloqueia mobihauss.com.br/crm/ e qualquer outro host).
+  # Estava só no servidor (crm e crm-teste) desde 08/12/2026; localhost fica liberado para a cópia local.
+  RewriteCond %{HTTP_HOST} !^(crm|crm-teste)\.mobihauss\.com\.br(:[0-9]+)?$ [NC]
+  RewriteCond %{HTTP_HOST} !^(localhost|127\.0\.0\.1)(:[0-9]+)?$ [NC]
+  RewriteCond %{REQUEST_URI} !^/\.well-known/
+  RewriteRule ^ - [F,L]
+
   # Forçar HTTPS
   RewriteCond %{HTTPS} !=on
   RewriteCond %{HTTP:X-Forwarded-Proto} !=https
