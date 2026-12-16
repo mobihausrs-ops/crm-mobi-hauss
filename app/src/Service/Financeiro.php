@@ -363,7 +363,27 @@ final class Financeiro
                 $criadas++;
             }
         }
-        return ['fin_tarefas' => $criadas, 'fin_tarefas_fechadas' => self::tarefasDoPedido(), 'fin_cancelados' => $canc];
+        return ['fin_tarefas' => $criadas, 'fin_tarefas_para_gestor' => self::parcelasDoComercialParaGestor(), 'fin_tarefas_fechadas' => self::tarefasDoPedido(), 'fin_cancelados' => $canc];
+    }
+
+    /**
+     * O perfil comercial não vê o financeiro: tarefas de parcela abertas que estejam com ele (lead trocado de dono,
+     * usuário que virou comercial) passam para um gestor. Sem $usuarioId, corrige todos os comerciais (cron).
+     */
+    public static function parcelasDoComercialParaGestor(?int $usuarioId = null): int
+    {
+        $gestor = PosVenda::responsavelTarefa(null);
+        if ($gestor === null) {
+            return 0;
+        }
+        $sql = "UPDATE tarefas t JOIN usuarios u ON u.id = t.usuario_id SET t.usuario_id = ?, t.atualizado_em = ?
+                WHERE u.perfil = 'comercial' AND t.automacao = ? AND t.concluida_em IS NULL AND t.cancelada_em IS NULL";
+        $p = [$gestor, agora_utc(), self::AUTOMACAO];
+        if ($usuarioId !== null) {
+            $sql .= ' AND t.usuario_id = ?';
+            $p[] = $usuarioId;
+        }
+        return Db::q($sql, $p)->rowCount();
     }
 
     // ------------------------------------------------------------------ tela Financeiro (lista no escopo)

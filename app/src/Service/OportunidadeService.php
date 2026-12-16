@@ -578,6 +578,8 @@ final class OportunidadeService
                     "UPDATE compromissos SET responsavel = ?, atualizado_em = ? WHERE oportunidade_id = ? AND status = 'agendado' AND inicio >= ? AND responsavel = ?",
                     [$novo, agora_utc(), $oportunidadeId, agora_utc(), $antes]
                 )->rowCount();
+                // Novo dono comercial não vê o financeiro: as tarefas de parcela vão para um gestor.
+                Financeiro::parcelasDoComercialParaGestor($novo);
             }
             // Avisos (sino) do vendedor anterior sobre este lead mostram nome do cliente: saem junto com o acesso.
             // Gestor continua vendo tudo, então os avisos dele ficam.

@@ -31,7 +31,7 @@ final class Acesso
     public static function exigirFinanceiroPedidos(): void
     {
         if (!self::podeVerFinanceiroPedidos()) {
-            if (Requisicao::querJson()) {
+            if (Retorno::ajax()) {
                 Resposta::json(['ok' => false, 'erro' => 'Acesso negado.'], 403);
             }
             http_response_code(403);

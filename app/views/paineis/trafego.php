@@ -245,7 +245,7 @@ $valoresOrdenacao = static function (array $x) use ($colunas): string {
             <?php if ($fin): ?>
             <td class="text-end"><?= h(moeda($x['faturamento_anuncio'])) ?></td>
             <td class="text-end"><?= h($v($x['roas'], 'roas')) ?></td>
-            <td class="text-end"><?= $x['margem'] === null ? '<span title="Margem não informada">—</span>' : h(PainelFormato::num($x['margem'], 1) . '%') ?></td>
+            <td class="text-end"><?= $x['margem'] === null ? '<span title="Margem não informada em parte das vendas de anúncio (tipo de produto e linha)">—</span>' : h(PainelFormato::num($x['margem'], 1) . '%') ?></td>
             <td class="text-end"><?= h($v($x['roas_margem'], 'roas')) ?></td>
             <?php endif; ?>
           </tr>
