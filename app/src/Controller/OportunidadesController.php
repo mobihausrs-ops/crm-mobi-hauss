@@ -452,7 +452,7 @@ final class OportunidadesController
             'ultimasMsgs' => $ultimas,
             // Etapa 9: responsável, agenda e pedido
             'vendedorNome' => $op['vendedor_id'] !== null ? (string) Db::valor('SELECT nome FROM usuarios WHERE id = ?', [(int) $op['vendedor_id']]) : null,
-            'usuariosAtivos' => Acesso::ehGestor() ? Db::todas("SELECT id, nome, perfil FROM usuarios WHERE ativo = 1 AND perfil IN ('gestor','vendedor') ORDER BY nome") : [],
+            'usuariosAtivos' => Acesso::ehGestor() ? Db::todas("SELECT id, nome, perfil FROM usuarios WHERE ativo = 1 AND perfil IN ('gestor','vendedor','comercial') ORDER BY nome") : [],
             'compromissosOp' => CompromissoRepository::daOportunidade($id),
             'pedidoOp' => PedidoRepository::daOportunidade($id),
             // Correção da venda fechada: dados do modal "Reabrir venda" (só gestor, só em etapa ganho)

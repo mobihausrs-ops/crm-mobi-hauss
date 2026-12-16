@@ -213,5 +213,5 @@ $voltar = '/pedidos/' . $id;
     <?php endif; ?>
   </div>
 </section>
-<?= View::capturar('pedidos/_financeiro', ['p' => $p, 'fin' => FinanceiroController::bloco($p)]) /* Lote 3 (3.1) */ ?>
+<?php if (Acesso::podeVerFinanceiroPedidos()): /* perfil comercial não vê o financeiro do pedido */ ?><?= View::capturar('pedidos/_financeiro', ['p' => $p, 'fin' => FinanceiroController::bloco($p)]) /* Lote 3 (3.1) */ ?><?php endif; ?>
 <?= View::capturar('pedidos/_lote4', ['p' => $p, 'assistencias' => $assistencias]) /* Lote 4: medições, montagens, custo das assistências */ ?>

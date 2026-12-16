@@ -48,7 +48,15 @@ final class UsuariosController
         } elseif (UsuarioRepository::emailEmUso($email, $id)) {
             $erros[] = 'este e-mail já está em uso';
         }
-        if (!in_array($perfil, EquipesMontagem::disponivel() ? ['gestor', 'vendedor', 'montador'] : ['gestor', 'vendedor'], true)) { // Lote 4: montador
+        $perfis = EquipesMontagem::disponivel() ? ['gestor', 'vendedor', 'comercial', 'montador'] : ['gestor', 'vendedor']; // Lote 4: montador; comercial (migration 019) com o banco em dia
+        if ($id && !EquipesMontagem::disponivel()) {
+            // Com atualização do banco pendente, quem já é comercial ou montador pode manter o perfil (a tela mostra a opção atual)
+            $perfilAtual = (string) Db::valor('SELECT perfil FROM usuarios WHERE id = ?', [$id]);
+            if (in_array($perfilAtual, ['comercial', 'montador'], true)) {
+                $perfis[] = $perfilAtual;
+            }
+        }
+        if (!in_array($perfil, $perfis, true)) {
             $erros[] = 'escolha um perfil válido';
         }
         // Lote 4 (revisão): o montador não vê leads nem tarefas; não pode ficar com leads ativos, tarefas abertas nem ser o vendedor padrão
@@ -87,6 +95,9 @@ final class UsuariosController
             }
             if ($ativo === 0) {
                 LembrarRepository::apagarDoUsuario($id);
+            }
+            if ($perfil === 'comercial') {
+                Financeiro::parcelasDoComercialParaGestor($id); // o comercial não vê o financeiro
             }
             Auditoria::registrar('usuario_editado', 'usuarios', $id, ['perfil' => $perfil, 'ativo' => $ativo, 'senha_trocada' => $senha !== '']);
         } else {

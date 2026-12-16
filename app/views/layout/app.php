@@ -16,6 +16,9 @@ $menu = [
     ['posvenda', '/painel/posvenda', 'bi-clipboard-check', 'Painel de pós-venda'],
     ['painel_financeiro', '/painel/financeiro', 'bi-bar-chart-line', 'Painel financeiro'], // Lote 3 (3.5)
 ];
+if (!Acesso::podeVerFinanceiroPedidos()) { // perfil comercial: sem Financeiro, Comissões e Painel financeiro
+    $menu = array_values(array_filter($menu, static fn(array $m): bool => !in_array($m[0], ['financeiro', 'comissoes', 'painel_financeiro'], true)));
+}
 if (Acesso::ehGestor()) {
     $menu[] = ['conferencia', '/painel/conferencia', 'bi-clipboard-data', 'Conferência de leads'];
     $menu[] = ['aprovacoes', '/propostas/aprovacoes', 'bi-percent', 'Aprovação de descontos']; // Lote 2 (2.4)

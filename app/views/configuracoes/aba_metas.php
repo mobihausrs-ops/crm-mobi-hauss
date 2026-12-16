@@ -81,8 +81,15 @@ $valorBr = static fn($v): string => $v === null ? '' : number_format((float) $v,
 
 <div class="card mt-3">
   <div class="card-body">
-    <h2 class="h5">Margem por linha (ROAS sobre margem)</h2>
-    <p class="small text-body-secondary">A margem de cada linha é editada em <a class="link-alvo" href="<?= h(url('/configuracoes?aba=listas&tipo=linha')) ?>">Listas &gt; Linhas de produto</a>. Sem margem, o painel mostra "—".</p>
+    <h2 class="h5">Margem (ROAS sobre margem)</h2>
+    <p class="small text-body-secondary">Cada venda de anúncio usa a margem do tipo de produto do lead (segmento), editada em <a class="link-alvo" href="<?= h(url('/configuracoes?aba=listas&tipo=tipo_produto')) ?>">Listas &gt; Tipos de produto</a>. Lead sem tipo de produto ou tipo sem margem usa a margem da linha (<a class="link-alvo" href="<?= h(url('/configuracoes?aba=listas&tipo=linha')) ?>">Listas &gt; Linhas de produto</a>). Sem nenhuma das duas, o painel mostra "—".</p>
+    <h3 class="h6">Por tipo de produto</h3>
+    <ul class="list-unstyled lista-margens">
+      <?php foreach ($tiposMargem as $l): ?>
+      <li><?= h($l['valor']) ?>: <strong><?= $l['margem_percentual'] === null ? 'não informada' : h(PainelFormato::num((float) $l['margem_percentual'], 1) . '%') ?></strong></li>
+      <?php endforeach; ?>
+    </ul>
+    <h3 class="h6">Por linha (quando o tipo de produto não tem margem)</h3>
     <ul class="list-unstyled mb-0 lista-margens">
       <?php foreach ($linhasMargem as $l): ?>
       <li><?= h($l['valor']) ?>: <strong><?= $l['margem_percentual'] === null ? 'não informada' : h(PainelFormato::num((float) $l['margem_percentual'], 1) . '%') ?></strong></li>
