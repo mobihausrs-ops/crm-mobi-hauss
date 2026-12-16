@@ -207,8 +207,9 @@ $valoresOrdenacao = static function (array $x) use ($colunas): string {
         <h2 class="h5 mb-1" id="tituloLinhas">Qual linha de produto <?= $fin ? 'dá mais retorno' : 'vende mais' ?>?</h2>
         <p class="small text-body-secondary mb-2">Venda com vários ambientes é repartida entre as linhas na proporção do valor de cada ambiente; sem ambientes, vai inteira para a linha principal.
           Uma venda com duas linhas conta nas duas em "Vendas".
-          <?php if ($fin): ?>Investimento atribuído pela linha do anúncio (ou do conjunto, ou da campanha). ROAS sobre margem = ROAS × margem da linha
-          (<a class="link-alvo" href="<?= h(url('/configuracoes?aba=listas&tipo=linha')) ?>">margem em Configurações &gt; Listas</a>).<?php endif; ?>
+          <?php if ($fin): ?>Investimento atribuído pela linha do anúncio (ou do conjunto, ou da campanha). ROAS sobre margem = ROAS × margem. A margem
+          de cada venda é a do tipo de produto do lead (sem ela, a da linha), e a coluna mostra a média ponderada pelo faturamento de anúncio
+          (<a class="link-alvo" href="<?= h(url('/configuracoes?aba=listas&tipo=tipo_produto')) ?>">margem em Configurações &gt; Listas</a>).<?php endif; ?>
           <?= $semCusto ? h($avisoSemCusto) : '' ?></p>
       </div>
       <a class="btn btn-outline-secondary btn-sm" href="<?= h($csv('linhas')) ?>"><i class="bi bi-download" aria-hidden="true"></i>Exportar CSV</a>

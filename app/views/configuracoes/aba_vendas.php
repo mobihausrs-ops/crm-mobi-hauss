@@ -16,7 +16,7 @@
         <option value="<?= $vendedorPadrao ?>" selected>Usuário escolhido está desativado (vale o gestor)</option>
         <?php endif; ?>
         <?php foreach ($usuariosAtivos as $u): ?>
-        <option value="<?= (int) $u['id'] ?>"<?= (int) $u['id'] === $vendedorPadrao ? ' selected' : '' ?>><?= h($u['nome']) ?> (<?= h($u['perfil'] === 'gestor' ? 'gestor' : 'vendedor') ?>)</option>
+        <option value="<?= (int) $u['id'] ?>"<?= (int) $u['id'] === $vendedorPadrao ? ' selected' : '' ?>><?= h($u['nome']) ?> (<?= h($u['perfil'] === 'gestor' ? 'gestor' : ($u['perfil'] === 'comercial' ? 'comercial' : 'vendedor')) ?>)</option>
         <?php endforeach; ?>
       </select>
       <?php $efetivo = array_values(array_filter($usuariosAtivos, static fn($u) => (int) $u['id'] === (int) $vendedorEfetivo))[0]['nome'] ?? null; ?>

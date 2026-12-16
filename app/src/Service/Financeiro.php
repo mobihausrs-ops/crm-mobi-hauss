@@ -11,7 +11,7 @@
 // - Venda cancelada (pedido com cancelado_em): parcelas abertas viram canceladas e a comissão pendente é estornada
 //   (cron a cada hora e ao abrir o pedido). Nada novo pode ser lançado em pedido cancelado.
 // - Aviso: parcela aberta que vence em até N dias (Padrões de venda, padrão 3) ou já venceu → UMA tarefa por parcela e
-//   vencimento para o vendedor do lead (sem vendedor: gestor), chave fin_parc:{id}:{vencimento}. Parcela paga conclui a
+//   vencimento para o vendedor do lead (sem vendedor ou vendedor com perfil comercial: gestor), chave fin_parc:{id}:{vencimento}. Parcela paga conclui a
 //   tarefa; cancelada cancela.
 declare(strict_types=1);
 
@@ -339,9 +339,10 @@ final class Financeiro
         $limite = (new DateTimeImmutable($hoje))->modify('+' . self::diasAviso() . ' days')->format('Y-m-d');
         $criadas = 0;
         foreach (Db::todas(
-            "SELECT fp.id, fp.tipo, fp.numero, fp.vencimento, fp.valor, fp.recebido, fp.pedido_id, p.numero AS pedido_numero, o.id AS oportunidade_id, o.vendedor_id, c.nome
+            "SELECT fp.id, fp.tipo, fp.numero, fp.vencimento, fp.valor, fp.recebido, fp.pedido_id, p.numero AS pedido_numero, o.id AS oportunidade_id,
+                    IF(uv.perfil = 'comercial', NULL, o.vendedor_id) AS vendedor_id, c.nome
              FROM financeiro_parcelas fp JOIN pedidos p ON p.id = fp.pedido_id JOIN oportunidades o ON o.id = p.oportunidade_id
-             JOIN contatos c ON c.id = o.contato_id
+             JOIN contatos c ON c.id = o.contato_id LEFT JOIN usuarios uv ON uv.id = o.vendedor_id
              WHERE fp.status = 'aberta' AND fp.vencimento <= ? AND p.cancelado_em IS NULL AND o.excluido_em IS NULL
              ORDER BY fp.vencimento LIMIT 2000",
             [$limite]

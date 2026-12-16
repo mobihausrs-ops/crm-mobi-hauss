@@ -98,7 +98,7 @@ $proximosOp = count(array_filter($compromissosOp ?? [], static fn($c) => $c['sta
               <select class="form-select" id="novoResp<?= $suf ?>" name="vendedor_id" required>
                 <option value="">Escolha</option>
                 <?php foreach ($usuariosAtivos as $u): if ($op['vendedor_id'] !== null && (int) $u['id'] === (int) $op['vendedor_id']) { continue; } ?>
-                <option value="<?= (int) $u['id'] ?>"><?= h($u['nome']) ?> (<?= h($u['perfil'] === 'gestor' ? 'gestor' : 'vendedor') ?>)</option>
+                <option value="<?= (int) $u['id'] ?>"><?= h($u['nome']) ?> (<?= h($u['perfil'] === 'gestor' ? 'gestor' : ($u['perfil'] === 'comercial' ? 'comercial' : 'vendedor')) ?>)</option>
                 <?php endforeach; ?>
               </select>
             </div>

@@ -12,6 +12,34 @@ final class Acesso
         return Auth::perfil() === 'gestor';
     }
 
+    /**
+     * Perfil "comercial" (16/12/2026, decisão da usuária): mesmo escopo do vendedor (só os próprios leads,
+     * conversas, tarefas, agenda, pedidos e instalação), sem Financeiro, Painel financeiro e Comissões.
+     */
+    public static function ehComercial(): bool
+    {
+        return Auth::perfil() === 'comercial';
+    }
+
+    /** Pode ver o financeiro dos pedidos (parcelas, recebimentos, painel financeiro) e as comissões? */
+    public static function podeVerFinanceiroPedidos(): bool
+    {
+        return in_array(Auth::perfil(), ['gestor', 'vendedor'], true);
+    }
+
+    /** Bloqueia Financeiro, Painel financeiro e Comissões para quem não pode vê-los (perfil comercial). */
+    public static function exigirFinanceiroPedidos(): void
+    {
+        if (!self::podeVerFinanceiroPedidos()) {
+            if (Requisicao::querJson()) {
+                Resposta::json(['ok' => false, 'erro' => 'Acesso negado.'], 403);
+            }
+            http_response_code(403);
+            View::erro(403, 'Acesso negado', 'O seu perfil não tem acesso ao financeiro nem às comissões.');
+            exit;
+        }
+    }
+
     /** Pode ver investimento, custo por venda e ROAS? */
     public static function podeVerFinanceiro(): bool
     {
@@ -63,8 +91,10 @@ final class Acesso
             return ['1=1', []];
         }
         $id = (int) Auth::id();
+        // Perfil comercial: as tarefas de parcela (Financeiro) dos leads dele ficam com o gestor e não aparecem para ele.
+        $semFinanceiro = self::ehComercial() ? " AND ($alias.automacao IS NULL OR $alias.automacao <> 'fin_parcela')" : '';
         return [
-            "($alias.usuario_id = ? OR $alias.oportunidade_id IN (SELECT id FROM oportunidades WHERE vendedor_id = ?))",
+            "(($alias.usuario_id = ? OR $alias.oportunidade_id IN (SELECT id FROM oportunidades WHERE vendedor_id = ?))$semFinanceiro)",
             [$id, $id],
         ];
     }

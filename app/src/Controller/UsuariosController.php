@@ -48,7 +48,7 @@ final class UsuariosController
         } elseif (UsuarioRepository::emailEmUso($email, $id)) {
             $erros[] = 'este e-mail já está em uso';
         }
-        if (!in_array($perfil, EquipesMontagem::disponivel() ? ['gestor', 'vendedor', 'montador'] : ['gestor', 'vendedor'], true)) { // Lote 4: montador
+        if (!in_array($perfil, EquipesMontagem::disponivel() ? ['gestor', 'vendedor', 'comercial', 'montador'] : ['gestor', 'vendedor'], true)) { // Lote 4: montador; comercial (migration 019) com o banco em dia
             $erros[] = 'escolha um perfil válido';
         }
         // Lote 4 (revisão): o montador não vê leads nem tarefas; não pode ficar com leads ativos, tarefas abertas nem ser o vendedor padrão

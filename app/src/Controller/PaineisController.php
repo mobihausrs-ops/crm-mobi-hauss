@@ -269,6 +269,7 @@ final class PaineisController
             'metaRoas' => (string) ConfiguracaoRepository::get('painel_meta_roas', ''),
             'precoMsg' => (string) ConfiguracaoRepository::get('painel_whatsapp_preco_msg', ''),
             'linhasMargem' => ListaRepository::doTipo('linha'),
+            'tiposMargem' => ListaRepository::doTipo('tipo_produto'), // margem por segmento (16/12/2026)
         ];
     }
 
