@@ -1,12 +1,12 @@
 #!/bin/bash
 # Publicação dos relatórios (28/12/2026). Uso: bash publicar_relatorios.sh crm-teste|crm [conferir|publicar|voltar PASTA]
-# Baixa do GitHub o commit 57d79afa41eda6c9ec4c248df036d401a2499c46, confere o sha256 de cada arquivo, guarda backup dos substituídos e publica.
+# Baixa do GitHub o commit fbdb0a94f870eb968a84930cc56189ccb1edd4c5, confere o sha256 de cada arquivo, guarda backup dos substituídos e publica.
 set -u
 ALVO="${1:-}"; MODO="${2:-conferir}"
 case "$ALVO" in crm-teste|crm) ;; *) echo "alvo inválido"; exit 2;; esac
 BASE="$HOME/domains/mobihauss.com.br/public_html"
 PUB="$BASE/$ALVO"; APP="$BASE/$ALVO-app/app"
-RAW="https://raw.githubusercontent.com/mobihausrs-ops/crm-mobi-hauss/57d79afa41eda6c9ec4c248df036d401a2499c46"
+RAW="https://raw.githubusercontent.com/mobihausrs-ops/crm-mobi-hauss/fbdb0a94f870eb968a84930cc56189ccb1edd4c5"
 dest(){ case "$1" in app/*) echo "$APP/${1#app/}";; public_html/*) echo "$PUB/${1#public_html/}";; esac; }
 declare -A ANTES=(
   [public_html/index.php]=ccd9417621d421e7a84134ed6a0d5cfe1205c4abf553504afdc8e87cc5ff6dd9
@@ -19,10 +19,10 @@ declare -A NOVO=(
   [app/src/Service/RelatorioGestao.php]=d406a21f5de6003b4f72f2ba3af496b1ecad321a10fab76e1a5f75752b2a8142
   [app/src/Service/RelatorioComercial.php]=2c1bf8523bff3694cb3e9c743b6b91fcfb8e7b86da85443cb45b0daa8e4d2c42
   [app/src/Controller/RelatoriosController.php]=1a2266e2c3fcbce6c5ecdf7220bec440fec9f7bba03f0a8156414e6fc01f9d61
-  [app/views/relatorios/_kpi.php]=33d1f530fc2270360469b317c668c02ea89dcc9bbea0ba46120bcd7720882d54
+  [app/views/relatorios/_kpi.php]=25e197e3cde976588ebf0b604a7b6970b35ffaa606dfb9a68d969a2bdabbe507
   [app/views/relatorios/_barra.php]=119d06a06ca64108dee7558a3678b9ef300d8d7038ce67eb6e4875654edd776a
   [app/views/relatorios/layout.php]=f56ca64feb7d4a85beaf2ff373a8760e4c21143449080f4c89cd0d64457d82e4
-  [app/views/relatorios/gestao.php]=fd982fdbc28086e91a01add5ee9e55cf032920df298141aed8be1d0a61fe5783
+  [app/views/relatorios/gestao.php]=7a371c8daac2b852e16aef6fed1051f6adb4f6d75fe9d93e4e07707883e9968c
   [app/views/relatorios/comercial.php]=57964cf7fc93cf758e7763d688b3a06c920b7d4814ebd548d139b2368dc6200f
   [public_html/assets/css/relatorios.css]=7107cb2f7ecafb2da15a581a5e40f8ebbb19ef03679268375ccad394c48895a9
   [public_html/assets/js/relatorios.js]=4dba07bef3eb07962321f0102cb1027106933fbd179ab01c1f677f32170eb521
