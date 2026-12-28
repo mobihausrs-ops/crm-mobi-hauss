@@ -15,3 +15,6 @@ $cdn = cdn_base();
 <link rel="stylesheet" href="<?= h(asset('css/app.css')) ?>">
 <link rel="stylesheet" href="<?= h(asset('css/extras.css')) ?>">
 <link rel="stylesheet" href="<?= h(asset('css/marca.css')) ?>">
+<?php foreach ($cssExtras ?? [] as $css): if (preg_match('#^css/[a-z0-9_]+\.css$#', (string) $css)): ?>
+<link rel="stylesheet" href="<?= h(asset($css)) ?>">
+<?php endif; endforeach; ?>

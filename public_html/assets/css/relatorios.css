@@ -1,0 +1,217 @@
+/* CRM Mobi Hauss - Relatórios para apresentar (28/12/2026): relatório de gestão e painel comercial.
+   O conteúdo é um "documento" claro da marca (marfim, carbono e ouro; Playfair nos títulos, Montserrat no texto),
+   igual dentro do CRM (tema escuro em volta), no modo Apresentar e na impressão (Salvar PDF).
+   Regra da identidade: o ouro nunca é cor de texto em fundo claro (contraste 2,2:1), só fio, borda e barra;
+   texto em ouro só sobre o carbono (capa). */
+
+.rel-barra { margin-bottom: 1rem; }
+.rel-barra .form-select { min-width: 13rem; }
+
+.rel-doc {
+  --rel-fundo: #FBF9F4;
+  --rel-papel: #ffffff;
+  --rel-linha: #E4DED1;
+  --rel-texto: #101B20;
+  --rel-suave: #4F5A5F;          /* 7,2:1 no papel */
+  --rel-bom: #1F6B45;            /* 6,4:1 */
+  --rel-ruim: #A1322B;           /* 6,3:1 */
+  --rel-atencao: #8A5A00;        /* 5,9:1 */
+  background: var(--rel-fundo);
+  color: var(--rel-texto);
+  border-radius: 14px;
+  overflow: hidden;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, .25);
+  max-width: 1280px;
+  margin: 0 auto 2rem;
+  font-family: var(--mh-fonte-texto);
+}
+.rel-doc .table { --bs-table-bg: transparent; --bs-table-color: var(--rel-texto); }
+
+/* Capa */
+.rel-capa {
+  display: grid; grid-template-columns: auto 1fr auto; gap: 1.25rem; align-items: center;
+  background: var(--mh-carbono); color: var(--mh-marfim);
+  padding: 1.75rem 2rem; border-bottom: 3px solid var(--mh-ouro);
+}
+.rel-capa-simbolo { width: 56px; height: 56px; border-radius: 50%; }
+.rel-capa-sobre { margin: 0; font-size: .78rem; letter-spacing: .14em; text-transform: uppercase; color: var(--mh-ouro); }
+.rel-doc .rel-capa-titulo { margin: .15rem 0 .1rem; font-family: var(--mh-fonte-titulo); font-size: 1.9rem; color: var(--mh-marfim); line-height: 1.15; }
+.rel-capa-mes { margin: 0; font-size: 1.05rem; color: rgba(242, 238, 229, .9); }
+.rel-selo { display: inline-block; margin-left: .4rem; padding: .1rem .55rem; border: 1px solid var(--mh-ouro); border-radius: 99px; font-size: .72rem; color: var(--mh-ouro); vertical-align: middle; }
+.rel-capa-info { margin: 0; display: grid; gap: .35rem; text-align: right; font-size: .82rem; }
+.rel-capa-info dt { font-weight: 400; color: rgba(242, 238, 229, .7); }
+.rel-capa-info dd { margin: 0; font-weight: 600; color: var(--mh-marfim); }
+
+/* Seções */
+.rel-secao { padding: 1.75rem 2rem 1.5rem; border-bottom: 1px solid var(--rel-linha); }
+.rel-doc .rel-h { display: flex; align-items: center; gap: .65rem; margin: 0 0 1.1rem; font-family: var(--mh-fonte-titulo); font-size: 1.45rem; color: var(--rel-texto); }
+.rel-h::after { content: ""; flex: 1; height: 1px; background: var(--mh-ouro); opacity: .6; }
+.rel-num { font-family: var(--mh-fonte-texto); font-size: .8rem; font-weight: 700; letter-spacing: .08em; color: var(--rel-texto); border: 1px solid var(--mh-ouro); border-radius: 6px; padding: .15rem .4rem; }
+
+/* Indicadores */
+.rel-grade { display: grid; gap: .85rem; }
+.rel-grade-3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.rel-grade-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.rel-grade-5 { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.rel-grade-6 { grid-template-columns: repeat(6, minmax(0, 1fr)); }
+.rel-secao > .rel-grade { margin-bottom: 1.25rem; }
+.rel-kpi {
+  display: flex; flex-direction: column; gap: .15rem;
+  background: var(--rel-papel); border: 1px solid var(--rel-linha); border-top: 3px solid var(--mh-ouro);
+  border-radius: 10px; padding: .85rem 1rem; color: var(--rel-texto); text-decoration: none; min-width: 0;
+}
+.rel-kpi p { margin: 0; }
+.rel-kpi-rotulo { font-size: .76rem; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--rel-suave); }
+.rel-kpi-valor { font-size: clamp(1.1rem, 1.45vw, 1.55rem); font-weight: 700; line-height: 1.2; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.rel-grade-5 .rel-kpi-valor, .rel-grade-6 .rel-kpi-valor { font-size: clamp(1.05rem, 1.25vw, 1.4rem); }
+.rel-kpi-delta { font-size: .82rem; font-weight: 600; }
+.rel-kpi-ant { font-weight: 400; color: var(--rel-suave); }
+.rel-kpi-nota { font-size: .78rem; color: var(--rel-suave); }
+.rel-kpi-destaque { background: var(--mh-carbono); border-color: var(--mh-carbono); border-top-color: var(--mh-ouro); }
+.rel-kpi-destaque .rel-kpi-rotulo, .rel-kpi-destaque .rel-kpi-nota { color: rgba(242, 238, 229, .78); }
+.rel-kpi-destaque .rel-kpi-valor { color: var(--mh-marfim); }
+.rel-kpi-link { transition: box-shadow .15s ease, transform .15s ease; }
+.rel-kpi-link:hover, .rel-kpi-link:focus-visible { box-shadow: 0 4px 14px rgba(16, 27, 32, .12); transform: translateY(-1px); color: var(--rel-texto); }
+.rel-alerta { border-top-color: var(--rel-ruim); }
+.rel-alerta .rel-kpi-valor { color: var(--rel-ruim); }
+.rel-alerta-ok .rel-kpi-valor { color: var(--rel-bom); }
+.rel-atencao { border-top-color: var(--rel-atencao); }
+.rel-atencao .rel-kpi-valor { color: var(--rel-atencao); }
+.rel-doc .delta-bom { color: var(--rel-bom); }
+.rel-doc .delta-ruim { color: var(--rel-ruim); }
+.rel-doc .delta-neutro { color: var(--rel-suave); }
+.rel-ok { color: var(--rel-bom); font-weight: 600; }
+.rel-texto-alerta { color: var(--rel-ruim); }
+
+/* Destaque do mês (faturamento × meta) */
+.rel-hero { display: grid; grid-template-columns: minmax(0, 5fr) minmax(0, 7fr); gap: 1.25rem; align-items: stretch; }
+.rel-hero-meta { background: var(--mh-carbono); color: var(--mh-marfim); border-radius: 12px; padding: 1.4rem 1.5rem; display: flex; flex-direction: column; justify-content: center; }
+.rel-hero-meta p { margin: 0; }
+.rel-hero-meta .rel-kpi-rotulo { color: rgba(242, 238, 229, .78); }
+.rel-hero-meta .rel-kpi-ant { color: rgba(242, 238, 229, .7); }
+.rel-hero-meta .delta-bom { color: #7FD1A6; }
+.rel-hero-meta .delta-ruim { color: #F2A29C; }
+.rel-hero-meta .delta-neutro { color: rgba(242, 238, 229, .78); }
+.rel-hero-meta .rel-ok { color: #7FD1A6; }
+.rel-hero-valor { font-family: var(--mh-fonte-titulo); font-size: 2.6rem; font-weight: 600; line-height: 1.1; margin: .2rem 0 .35rem !important; color: var(--mh-marfim); font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.rel-hero-legenda { margin-top: .6rem !important; font-size: .9rem; color: rgba(242, 238, 229, .9); }
+.rel-hero-legenda strong { color: var(--mh-marfim); }
+.rel-progresso { position: relative; height: 14px; margin-top: 1rem; background: rgba(242, 238, 229, .16); border-radius: 99px; overflow: visible; }
+.rel-progresso-barra { height: 100%; width: 0; background: linear-gradient(90deg, #B9883E, var(--mh-ouro)); border-radius: 99px; transition: width .8s ease; }
+.rel-progresso-projecao { position: absolute; top: -4px; width: 2px; height: 22px; background: var(--mh-marfim); opacity: .85; }
+
+/* Figuras e gráficos */
+.rel-colunas { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1.25rem; }
+.rel-fig { margin: 0 0 1.25rem; background: var(--rel-papel); border: 1px solid var(--rel-linha); border-radius: 12px; padding: 1.1rem 1.25rem; min-width: 0; }
+.rel-colunas .rel-fig { margin-bottom: 0; }
+.rel-doc .rel-fig-titulo { font-family: var(--mh-fonte-titulo); font-size: 1.12rem; font-weight: 600; margin: 0 0 .2rem; color: var(--rel-texto); }
+.rel-fig-sub { font-size: .82rem; color: var(--rel-suave); margin: 0 0 .9rem; }
+.rel-grafico { position: relative; height: 260px; }
+.rel-grafico-alto { height: 320px; }
+.rel-nota { font-size: .8rem; color: var(--rel-suave); margin: .6rem 0 0; }
+.rel-vazio { text-align: center; padding: 2rem 1rem; color: var(--rel-suave); background: var(--rel-papel); border: 1px dashed var(--rel-linha); border-radius: 12px; }
+.rel-vazio .bi { font-size: 2rem; display: block; margin-bottom: .4rem; color: var(--rel-suave); }
+.rel-vazio-mini { font-size: .88rem; color: var(--rel-suave); margin: .5rem 0 0; }
+
+/* Tabelas */
+.rel-tabela { margin: 0; font-size: .88rem; font-variant-numeric: tabular-nums; }
+.rel-doc .rel-tabela thead th { font-size: .72rem; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--rel-suave); border-bottom: 2px solid var(--mh-ouro); white-space: nowrap; }
+.rel-tabela tbody th { font-weight: 600; min-width: 9rem; }
+.rel-tabela td, .rel-tabela th { padding: .55rem .5rem; border-color: var(--rel-linha); }
+.rel-posicao { display: inline-flex; align-items: center; justify-content: center; width: 1.7rem; height: 1.7rem; border-radius: 50%; font-weight: 700; font-size: .8rem; border: 1px solid var(--rel-linha); }
+.rel-posicao-1 { background: var(--mh-carbono); color: var(--mh-ouro); border-color: var(--mh-ouro); }
+.rel-posicao-2, .rel-posicao-3 { border-color: var(--mh-ouro); }
+
+/* Funil */
+.rel-funil { list-style: none; padding: 0; margin: 0; display: grid; gap: .55rem; }
+.rel-funil-etapa { display: grid; grid-template-columns: 11rem minmax(0, 1fr) 5.5rem 11rem; gap: .75rem; align-items: center; }
+.rel-funil-nome { font-weight: 600; font-size: .9rem; }
+.rel-funil-trilho { height: 30px; background: #EFEAE0; border-radius: 6px; overflow: hidden; }
+.rel-funil-barra { display: block; height: 100%; width: 0; background: var(--mh-carbono); border-right: 4px solid var(--mh-ouro); border-radius: 6px; transition: width .8s ease; }
+.rel-funil-n { font-weight: 700; font-size: 1.05rem; text-align: right; font-variant-numeric: tabular-nums; }
+.rel-funil-taxa { font-size: .88rem; font-weight: 600; }
+.rel-funil-taxa small { font-weight: 400; color: var(--rel-suave); }
+
+/* Ranking com barra (motivos, etapas) */
+.rel-ranking { list-style: none; padding: 0; margin: 0; display: grid; gap: .6rem; }
+.rel-ranking li { display: grid; grid-template-columns: minmax(0, 10rem) minmax(4rem, 1fr) 8.75rem; gap: .65rem; align-items: center; font-size: .88rem; }
+.rel-ranking-nome { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rel-ranking-trilho { height: 12px; background: #EFEAE0; border-radius: 99px; overflow: hidden; }
+.rel-ranking-barra { display: block; height: 100%; width: 0; background: var(--mh-ouro); border-radius: 99px; }
+.rel-ranking-n { font-weight: 700; text-align: right; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.rel-ranking-n small { font-weight: 400; color: var(--rel-suave); }
+
+/* Rodapé */
+.rel-rodape { padding: 1.1rem 2rem 1.4rem; font-size: .78rem; color: var(--rel-suave); background: #F4F0E7; }
+.rel-rodape p { margin: 0 0 .4rem; }
+
+/* Modo Apresentar (sem o menu do CRM) */
+body.modo-apresentar { background: #E9E4D8; }
+.rel-apresentar { padding: 1.25rem; }
+.modo-apresentar .rel-doc { box-shadow: 0 8px 28px rgba(16, 27, 32, .18); }
+.modo-apresentar .rel-barra { max-width: 1280px; margin: 0 auto 1rem; }
+.modo-apresentar .rel-barra .form-label { color: var(--mh-carbono); }
+
+/* Celular e tablet */
+@media (max-width: 1199.98px) {
+  .rel-grade-6 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .rel-grade-5 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@media (max-width: 991.98px) {
+  .rel-hero, .rel-colunas { grid-template-columns: minmax(0, 1fr); }
+  .rel-grade-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .rel-funil-etapa { grid-template-columns: 9rem minmax(0, 1fr) 4.5rem; }
+  .rel-funil-taxa { grid-column: 2 / 4; margin-top: -.35rem; }
+}
+@media (max-width: 767.98px) {
+  .rel-capa { grid-template-columns: auto 1fr; padding: 1.25rem; }
+  .rel-capa-info { grid-column: 1 / -1; text-align: left; grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .rel-capa-titulo { font-size: 1.5rem; }
+  .rel-secao { padding: 1.25rem 1rem; }
+  .rel-rodape { padding: 1rem; }
+  .rel-grade-3, .rel-grade-5, .rel-grade-6 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .rel-hero-valor { font-size: 2rem; }
+  .rel-funil-etapa { grid-template-columns: 7rem minmax(0, 1fr) 3.5rem; gap: .5rem; }
+  .rel-ranking li { grid-template-columns: minmax(0, 8rem) minmax(0, 1fr) 7.5rem; }
+  .rel-kpi-valor, .rel-grade-5 .rel-kpi-valor, .rel-grade-6 .rel-kpi-valor { font-size: 1.05rem; }
+  .rel-kpi { padding: .75rem .8rem; }
+  .rel-fig { padding: .9rem; }
+  .rel-apresentar { padding: .5rem; }
+}
+
+/* Impressão (Salvar PDF): só o documento, cores preservadas, layout de computador no A4, blocos sem cortar */
+@media print {
+  @page { size: A4; margin: 0; }
+  html, body, body.pagina-relatorio { background: #fff !important; }
+  .pagina-relatorio .menu-lateral, .pagina-relatorio .cabecalho, .pagina-relatorio .no-print, .pagina-relatorio .btn-lead-rapido { display: none !important; }
+  .pagina-relatorio .area-principal { margin: 0 !important; padding: 0 !important; }
+  .pagina-relatorio main, .rel-apresentar { padding: 0 !important; margin: 0 !important; }
+  .rel-doc { box-shadow: none; border-radius: 0; max-width: none; margin: 0; font-size: 12px; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .rel-doc * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  .rel-capa { grid-template-columns: auto 1fr auto !important; padding: 1.1rem 1.4rem; }
+  .rel-capa-info { grid-column: auto !important; text-align: right !important; grid-template-columns: 1fr !important; }
+  .rel-secao { padding: 1rem 1.4rem .9rem; }
+  .rel-hero { grid-template-columns: minmax(0, 5fr) minmax(0, 7fr) !important; }
+  .rel-colunas { grid-template-columns: repeat(2, minmax(0, 1fr)) !important; }
+  .rel-grade-3 { grid-template-columns: repeat(3, minmax(0, 1fr)) !important; }
+  .rel-grade-4 { grid-template-columns: repeat(4, minmax(0, 1fr)) !important; }
+  .rel-grade-5 { grid-template-columns: repeat(5, minmax(0, 1fr)) !important; }
+  .rel-grade-6 { grid-template-columns: repeat(6, minmax(0, 1fr)) !important; }
+  .rel-kpi { padding: .55rem .65rem; }
+  .rel-kpi-valor, .rel-grade-5 .rel-kpi-valor, .rel-grade-6 .rel-kpi-valor { font-size: 1rem !important; white-space: normal; overflow-wrap: anywhere; }
+  .rel-doc .table-responsive { overflow: visible; }
+  .rel-tabela { font-size: 9.5px; }
+  .rel-ranking li { grid-template-columns: minmax(0, 7.5rem) minmax(3rem, 1fr) 7.5rem; font-size: 10px; gap: .4rem; }
+  .rel-tabela td, .rel-tabela th { padding: .35rem .3rem; }
+  .rel-tabela thead th { font-size: 8px; white-space: normal; }
+  .rel-tabela tbody th { min-width: 0; }
+  .rel-hero-valor { font-size: 1.9rem; }
+  .rel-funil-etapa { grid-template-columns: 9rem minmax(0, 1fr) 4rem 9rem !important; }
+  .rel-funil-taxa { grid-column: auto !important; margin: 0 !important; }
+  .rel-grafico { height: 210px; }
+  .rel-grafico-alto { height: 240px; }
+  .rel-grafico canvas { max-width: 100% !important; }
+  .rel-fig, .rel-hero, .rel-kpi, .rel-tabela tr, .rel-funil, .rel-ranking { break-inside: avoid; }
+  .rel-h, .rel-fig-titulo { break-after: avoid; }
+  .rel-kpi-link:hover { box-shadow: none; transform: none; }
+}

@@ -4,6 +4,7 @@ $usuario = Auth::usuario();
 $menuAtivo = $menuAtivo ?? '';
 $menu = [
     ['inicio', '/', 'bi-house', 'Início'],
+    ['relatorio_comercial', '/relatorios/comercial', 'bi-trophy', 'Painel comercial'], // 28/12/2026
     ['conversas', '/conversas', 'bi-whatsapp', 'Conversas'],
     ['kanban', '/kanban', 'bi-kanban', 'Kanban'],
     ['leads', '/leads', 'bi-people', 'Leads'],
@@ -20,6 +21,7 @@ if (!Acesso::podeVerFinanceiroPedidos()) { // perfil comercial: sem Financeiro, 
     $menu = array_values(array_filter($menu, static fn(array $m): bool => !in_array($m[0], ['financeiro', 'comissoes', 'painel_financeiro'], true)));
 }
 if (Acesso::ehGestor()) {
+    array_splice($menu, 1, 0, [['relatorio_gestao', '/relatorios/gestao', 'bi-easel', 'Relatório de gestão']]); // 28/12/2026
     $menu[] = ['conferencia', '/painel/conferencia', 'bi-clipboard-data', 'Conferência de leads'];
     $menu[] = ['aprovacoes', '/propostas/aprovacoes', 'bi-percent', 'Aprovação de descontos']; // Lote 2 (2.4)
     $menu[] = ['campanhas', '/campanhas', 'bi-megaphone', 'Campanhas'];
@@ -37,7 +39,7 @@ $notificacoes = NotificacaoRepository::ultimas((int) Auth::id(), 10);
 <!doctype html>
 <html lang="pt-BR" data-bs-theme="dark">
 <head>
-<?php View::partial('head', ['titulo' => $titulo ?? '']); ?>
+<?php View::partial('head', ['titulo' => $titulo ?? '', 'cssExtras' => $cssExtras ?? []]); ?>
 </head>
 <body class="app<?= !empty($classeBody) ? ' ' . h($classeBody) : '' ?>" data-base="<?= h(rtrim(url('/'), '/')) ?>" data-alertas-url="<?= h(url('/alertas')) ?>" data-fuso="<?= h(fuso_exibicao()->getName()) ?>"<?= !empty($pollingProprio) ? ' data-polling-proprio="1"' : '' ?><?= Acesso::ehGestor() ? ' data-gestor="1"' : '' /* só para a tela avisar antes; o servidor confere o perfil */ ?>>
 <a class="visually-hidden-focusable" href="#conteudo">Pular para o conteúdo</a>
