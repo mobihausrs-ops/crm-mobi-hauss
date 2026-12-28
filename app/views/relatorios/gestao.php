@@ -55,7 +55,7 @@ $semDados = $fat <= 0 && (int) ($c['leads']['valor'] ?? 0) === 0 && (float) ($c[
       <div class="rel-hero-meta">
         <p class="rel-kpi-rotulo">Faturamento do mês</p>
         <p class="rel-hero-valor"><?= h($moeda($fat)) ?></p>
-        <?php $dl = PainelFormato::delta($c['faturamento']); if ($dl): ?>
+        <?php $dl = $fat > 0 || (float) $c['faturamento']['anterior'] > 0 ? PainelFormato::delta($c['faturamento']) : null; if ($dl): ?>
         <p class="rel-kpi-delta <?= h($dl['classe']) ?>"><i class="bi <?= h($dl['icone']) ?>" aria-hidden="true"></i><span class="visually-hidden"><?= h($dl['leitura']) ?>.</span> <?= h($dl['texto']) ?> <span class="rel-kpi-ant">· <?= h($f['rotulo_anterior']) ?> no mesmo período: <?= h($v(['valor' => $c['faturamento']['anterior'], 'formato' => 'moeda'])) ?></span></p>
         <?php endif; ?>
         <?php if ($meta['valor'] !== null): ?>

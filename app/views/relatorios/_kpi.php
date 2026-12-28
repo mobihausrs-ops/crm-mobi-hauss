@@ -2,7 +2,7 @@
 // Cartão de indicador dos relatórios. Recebe $c (cartão no formato dos painéis: valor, anterior, formato, sobe_bom)
 // ou $valorTexto pronto; $rotulo, $nota e $destaque opcionais. A variação vem de PainelFormato::delta.
 $valorTexto ??= isset($c) && $c ? PainelFormato::valor($c['valor'], $c['formato']) : '—';
-$delta = isset($c) && $c ? PainelFormato::delta($c) : null;
+$delta = isset($c) && $c && !((float) $c['valor'] == 0.0 && (float) $c['anterior'] == 0.0) ? PainelFormato::delta($c) : null; // 0 e 0: sem seta
 $antTexto = isset($c) && $c && $c['anterior'] !== null ? PainelFormato::valor($c['anterior'], $c['formato']) : null;
 ?>
 <div class="rel-kpi<?= !empty($destaque) ? ' rel-kpi-destaque' : '' ?>">
