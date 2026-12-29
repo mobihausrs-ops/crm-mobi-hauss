@@ -19,11 +19,11 @@
     <form method="post" action="<?= h(url('/configuracoes/listas/salvar')) ?>" class="row g-2 align-items-end mb-3">
       <?= Csrf::campo() ?>
       <input type="hidden" name="tipo" value="<?= h($tipo) ?>">
-      <div class="col-12 <?= $tipo === 'linha' ? 'col-md-6' : 'col-md-9' ?>">
+      <div class="col-12 <?= in_array($tipo, ['linha', 'tipo_produto'], true) ? 'col-md-6' : 'col-md-9' ?>">
         <label class="form-label" for="novoValor">Novo item</label>
         <input class="form-control" id="novoValor" name="valor" maxlength="120" required>
       </div>
-      <?php if ($tipo === 'linha'): ?>
+      <?php if (in_array($tipo, ['linha', 'tipo_produto'], true)): ?>
       <div class="col-6 col-md-3">
         <label class="form-label" for="novaMargem">Margem (%)</label>
         <input class="form-control" id="novaMargem" name="margem_percentual" inputmode="decimal" maxlength="6" placeholder="opcional">
@@ -48,7 +48,7 @@
           <span class="alca" aria-hidden="true" title="Arrastar"><i class="bi bi-grip-vertical"></i></span>
           <label class="visually-hidden" for="valor<?= (int) $i['id'] ?>">Nome do item</label>
           <input class="form-control flex-grow-1 campo-lista" id="valor<?= (int) $i['id'] ?>" name="valor" maxlength="120" required value="<?= h($i['valor']) ?>">
-          <?php if ($tipo === 'linha'): ?>
+          <?php if (in_array($tipo, ['linha', 'tipo_produto'], true)): ?>
           <label class="visually-hidden" for="margem<?= (int) $i['id'] ?>">Margem (%)</label>
           <input class="form-control campo-margem" id="margem<?= (int) $i['id'] ?>" name="margem_percentual" inputmode="decimal" maxlength="6" placeholder="Margem %" value="<?= $i['margem_percentual'] === null ? '' : h(str_replace('.', ',', rtrim(rtrim((string) $i['margem_percentual'], '0'), '.'))) ?>">
           <?php endif; ?>

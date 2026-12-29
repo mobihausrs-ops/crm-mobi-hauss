@@ -151,6 +151,9 @@ $r->post('/pedidos/{id}/financeiro/estornar', [FinanceiroController::class, 'est
 $r->get('/comissoes', [FinanceiroController::class, 'comissoes']);
 $r->post('/comissoes/pagar', [FinanceiroController::class, 'pagar']);
 $r->get('/painel/financeiro', [FinanceiroController::class, 'painel']);
+// Relatórios para apresentar (28/12/2026): gestão (só gestor) e painel comercial (no escopo de cada perfil)
+$r->get('/relatorios/gestao', [RelatoriosController::class, 'gestao']);
+$r->get('/relatorios/comercial', [RelatoriosController::class, 'comercial']);
 
 // Lote 4 (v1.4.0): ficha de medição (4.1), equipes de montagem (4.2), tela do montador e termo de entrega (4.3) e custo
 // da assistência (4.4). O perfil montador só usa as rotas /montagem (lista em AcessoMontador, chamada pelo exigirLogin).

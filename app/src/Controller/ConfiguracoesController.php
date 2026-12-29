@@ -227,7 +227,7 @@ final class ConfiguracoesController
         $valor = post_texto('valor', 120);
         $ativo = $id ? post_bool('ativo') : 1;
         $margem = null;
-        if ($tipo === 'linha') {
+        if (in_array($tipo, ['linha', 'tipo_produto'], true)) { // margem da linha e, desde 16/12/2026, do tipo de produto (segmento)
             $m = str_replace(',', '.', post_texto('margem_percentual', 10));
             if ($m !== '') {
                 if (!is_numeric($m) || (float) $m < 0 || (float) $m > 100) {

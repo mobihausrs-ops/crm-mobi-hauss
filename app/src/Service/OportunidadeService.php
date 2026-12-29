@@ -553,7 +553,7 @@ final class OportunidadeService
      */
     public static function trocarVendedor(int $oportunidadeId, int $novo, int $usuarioId): array
     {
-        $u = Db::linha("SELECT id, nome FROM usuarios WHERE id = ? AND ativo = 1 AND perfil IN ('gestor','vendedor')", [$novo]);
+        $u = Db::linha("SELECT id, nome FROM usuarios WHERE id = ? AND ativo = 1 AND perfil IN ('gestor','vendedor','comercial')", [$novo]);
         if (!$u) {
             throw new ErroValidacao('Escolha um usuário ativo.', ['vendedor_id']);
         }
@@ -578,10 +578,12 @@ final class OportunidadeService
                     "UPDATE compromissos SET responsavel = ?, atualizado_em = ? WHERE oportunidade_id = ? AND status = 'agendado' AND inicio >= ? AND responsavel = ?",
                     [$novo, agora_utc(), $oportunidadeId, agora_utc(), $antes]
                 )->rowCount();
+                // Novo dono comercial não vê o financeiro: as tarefas de parcela vão para um gestor.
+                Financeiro::parcelasDoComercialParaGestor($novo);
             }
             // Avisos (sino) do vendedor anterior sobre este lead mostram nome do cliente: saem junto com o acesso.
             // Gestor continua vendo tudo, então os avisos dele ficam.
-            if ($antes !== null && Db::valor("SELECT 1 FROM usuarios WHERE id = ? AND perfil = 'vendedor'", [$antes])) {
+            if ($antes !== null && Db::valor("SELECT 1 FROM usuarios WHERE id = ? AND perfil IN ('vendedor','comercial')", [$antes])) {
                 Db::q('DELETE FROM notificacoes WHERE usuario_id = ? AND oportunidade_id = ?', [$antes, $oportunidadeId]);
             }
             Db::q(

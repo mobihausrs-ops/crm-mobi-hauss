@@ -10,6 +10,12 @@ final class OportunidadeRepository
         'faixa_orcamento_id', 'arquiteto_parceiro', 'concorrentes', 'is_teste', 'motivo_obs',
     ];
 
+    /** Comercial não vê tarefas de parcela (Acesso::escopoTarefas): a contagem do cartão também não conta. */
+    private static function selectCartao(): string
+    {
+        return str_replace('/*SEM_FIN*/', Acesso::ehComercial() ? " AND (t.automacao IS NULL OR t.automacao <> 'fin_parcela')" : '', self::SELECT_CARTAO);
+    }
+
     private const SELECT_CARTAO = "
         SELECT o.id, o.contato_id, o.funil_id, o.etapa_id, o.vendedor_id, o.titulo, o.valor_orcamento, o.valor_venda,
                o.anuncio_id, o.campanha_id, o.is_teste, o.qualificado, o.etapa_alterada_em, o.primeira_mensagem_em,
@@ -17,8 +23,8 @@ final class OportunidadeRepository
                c.nome AS contato_nome, c.cidade, c.whatsapp,
                e.tipo AS etapa_tipo,
                ll.valor AS linha, lo.valor AS origem,
-               (SELECT COUNT(*) FROM tarefas t WHERE t.oportunidade_id = o.id AND t.concluida_em IS NULL AND t.cancelada_em IS NULL) AS tarefas_pendentes,
-               (SELECT MIN(t.vence_em) FROM tarefas t WHERE t.oportunidade_id = o.id AND t.concluida_em IS NULL AND t.cancelada_em IS NULL) AS tarefa_proxima,
+               (SELECT COUNT(*) FROM tarefas t WHERE t.oportunidade_id = o.id AND t.concluida_em IS NULL AND t.cancelada_em IS NULL/*SEM_FIN*/) AS tarefas_pendentes,
+               (SELECT MIN(t.vence_em) FROM tarefas t WHERE t.oportunidade_id = o.id AND t.concluida_em IS NULL AND t.cancelada_em IS NULL/*SEM_FIN*/) AS tarefa_proxima,
                (SELECT MAX(cv.id) FROM conversas cv WHERE cv.oportunidade_id = o.id) AS conversa_id,
                (SELECT cv.aguardando_desde FROM conversas cv WHERE cv.oportunidade_id = o.id ORDER BY cv.id DESC LIMIT 1) AS conversa_aguardando
         FROM oportunidades o
@@ -175,7 +181,7 @@ final class OportunidadeRepository
             $f2['etapa'] = (int) $etapaId;
             [$w, $p] = self::filtros($f2);
             $saida[(int) $etapaId] = Db::todas(
-                self::SELECT_CARTAO . " WHERE $w ORDER BY o.etapa_alterada_em DESC, o.id DESC LIMIT " . (int) $limitePorEtapa,
+                self::selectCartao() . " WHERE $w ORDER BY o.etapa_alterada_em DESC, o.id DESC LIMIT " . (int) $limitePorEtapa,
                 $p
             );
         }
@@ -218,14 +224,14 @@ final class OportunidadeRepository
         $f['funil'] = $funilId;
         [$w, $pw] = self::filtros($f);
         $marc = implode(',', array_fill(0, count($ids), '?'));
-        $cartoes = Db::todas(self::SELECT_CARTAO . " WHERE $w AND o.id IN ($marc)", array_merge($pw, $ids));
+        $cartoes = Db::todas(self::selectCartao() . " WHERE $w AND o.id IN ($marc)", array_merge($pw, $ids));
         return [$ids, $cartoes];
     }
 
     public static function cartao(int $id): ?array
     {
         [$esc, $p] = Acesso::escopoLeads('o');
-        return Db::linha(self::SELECT_CARTAO . " WHERE o.id = ? AND $esc", array_merge([$id], $p));
+        return Db::linha(self::selectCartao() . " WHERE o.id = ? AND $esc", array_merge([$id], $p));
     }
 
     /** Lista de leads com filtros e paginação. Devolve [linhas, total]. */

@@ -2,6 +2,7 @@
 // Lote 3 (v1.3.0): financeiro do pedido (3.1), comissões (3.2) e painel financeiro (3.5).
 // Escopo: o pedido vem de PedidoRepository::buscar (vendedor só os pedidos dos leads dele; outro id → 404).
 // Plano e recebimento: gestor e o vendedor do pedido. Estorno, marcar comissão paga e investimento/custos: só gestor.
+// Perfil comercial (16/12/2026): nenhuma rota daqui (Acesso::exigirFinanceiroPedidos), nem o bloco da ficha do pedido.
 // CSRF de todo POST pelo Roteador. Todos os valores são calculados no servidor (Dinheiro, centavos inteiros).
 declare(strict_types=1);
 
@@ -20,6 +21,7 @@ final class FinanceiroController
 
     private static function pedido(int $id): array
     {
+        Acesso::exigirFinanceiroPedidos();
         self::exigirBanco();
         $p = PedidoRepository::buscar($id);
         if (!$p) {
@@ -95,6 +97,7 @@ final class FinanceiroController
     /** GET /financeiro?f=vencer|atrasadas|recebidas&mes=AAAA-MM&vendedor= */
     public static function index(): void
     {
+        Acesso::exigirFinanceiroPedidos();
         self::exigirBanco();
         $f = (string) ($_GET['f'] ?? 'vencer');
         if (!in_array($f, ['vencer', 'atrasadas', 'recebidas'], true)) {
@@ -113,6 +116,7 @@ final class FinanceiroController
     /** GET /comissoes?mes=AAAA-MM&vendedor= */
     public static function comissoes(): void
     {
+        Acesso::exigirFinanceiroPedidos();
         self::exigirBanco();
         $mes = self::mes();
         $vend = Acesso::ehGestor() ? (int) ($_GET['vendedor'] ?? 0) : 0;
@@ -142,6 +146,7 @@ final class FinanceiroController
     /** GET /painel/financeiro?ano=AAAA: previsto × recebido por mês; investimento e custos só para o gestor. */
     public static function painel(): void
     {
+        Acesso::exigirFinanceiroPedidos();
         self::exigirBanco();
         $ano = (int) ($_GET['ano'] ?? 0);
         $atual = (int) (new DateTimeImmutable('now', fuso_exibicao()))->format('Y');

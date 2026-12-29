@@ -397,6 +397,9 @@ final class PainelTrafego
      * Por linha de produto. Venda com ambientes de valor: o valor da venda é repartido pelas linhas dos ambientes,
      * na proporção do valor de cada ambiente. Venda sem ambiente com valor: vai inteira para a linha principal.
      * "Vendas" = vendas que têm a linha (uma venda com cozinha e quarto conta nas duas; o total não é a soma).
+     * Margem (16/12/2026, decisão da usuária: a loja calcula a margem por segmento): cada venda de anúncio usa a margem
+     * do tipo de produto do lead (sob medida, modulado, série); sem margem no tipo, a da linha. A margem da linha no
+     * painel é a média ponderada pelo faturamento de anúncio; se parte dele não tem margem nenhuma, fica "—".
      */
     private static function linhas(array $f, bool $fin, bool $semCusto = false): array
     {
@@ -413,22 +416,28 @@ final class PainelTrafego
         $r = [];
         $somar = static function (array $l) use (&$r): void {
             $k = (string) (int) $l['g'];
-            $r[$k] ??= ['vendas' => 0, 'faturamento' => 0.0, 'vendas_anuncio' => 0, 'faturamento_anuncio' => 0.0];
+            $r[$k] ??= ['vendas' => 0, 'faturamento' => 0.0, 'vendas_anuncio' => 0, 'faturamento_anuncio' => 0.0, 'lucro_anuncio' => 0.0, 'sem_margem' => 0.0];
             $r[$k]['vendas'] += (int) $l['vendas'];
             $r[$k]['faturamento'] += (float) $l['faturamento'];
             $r[$k]['vendas_anuncio'] += (int) $l['vendas_anuncio'];
             $r[$k]['faturamento_anuncio'] += (float) $l['faturamento_anuncio'];
+            $r[$k]['lucro_anuncio'] += (float) $l['lucro_anuncio'];
+            $r[$k]['sem_margem'] += (float) $l['sem_margem'];
         };
         // Com ambientes de valor: rateio pela proporção do valor de cada ambiente
         foreach (Db::todas(
             "SELECT COALESCE(a.linha_id, 0) AS g, COUNT(DISTINCT o.id) AS vendas,
                     SUM(o.valor_venda * a.valor / t.soma) AS faturamento,
                     COUNT(DISTINCT IF(o.campanha_id IS NOT NULL, o.id, NULL)) AS vendas_anuncio,
-                    SUM(IF(o.campanha_id IS NOT NULL, o.valor_venda * a.valor / t.soma, 0)) AS faturamento_anuncio
+                    SUM(IF(o.campanha_id IS NOT NULL, o.valor_venda * a.valor / t.soma, 0)) AS faturamento_anuncio,
+                    SUM(IF(o.campanha_id IS NOT NULL, o.valor_venda * a.valor / t.soma * COALESCE(tp.margem_percentual, ml.margem_percentual, 0) / 100, 0)) AS lucro_anuncio,
+                    SUM(IF(o.campanha_id IS NOT NULL AND COALESCE(tp.margem_percentual, ml.margem_percentual) IS NULL, o.valor_venda * a.valor / t.soma, 0)) AS sem_margem
              FROM oportunidades o
              JOIN etapas e ON e.id = o.etapa_id
              JOIN (SELECT oportunidade_id, SUM(valor) AS soma FROM oportunidade_ambientes WHERE valor > 0 GROUP BY oportunidade_id) t ON t.oportunidade_id = o.id
              JOIN oportunidade_ambientes a ON a.oportunidade_id = o.id AND a.valor > 0
+             LEFT JOIN listas tp ON tp.id = o.tipo_produto_id
+             LEFT JOIN listas ml ON ml.id = a.linha_id
              WHERE $v AND $cond AND $w
              GROUP BY g",
             array_merge($pp, $p)
@@ -438,8 +447,12 @@ final class PainelTrafego
         // Sem ambiente com valor: inteira na linha principal
         foreach (Db::todas(
             "SELECT COALESCE(o.linha_principal_id, 0) AS g, COUNT(*) AS vendas, SUM(o.valor_venda) AS faturamento,
-                    SUM(o.campanha_id IS NOT NULL) AS vendas_anuncio, SUM(IF(o.campanha_id IS NOT NULL, o.valor_venda, 0)) AS faturamento_anuncio
+                    SUM(o.campanha_id IS NOT NULL) AS vendas_anuncio, SUM(IF(o.campanha_id IS NOT NULL, o.valor_venda, 0)) AS faturamento_anuncio,
+                    SUM(IF(o.campanha_id IS NOT NULL, o.valor_venda * COALESCE(tp.margem_percentual, ml.margem_percentual, 0) / 100, 0)) AS lucro_anuncio,
+                    SUM(IF(o.campanha_id IS NOT NULL AND COALESCE(tp.margem_percentual, ml.margem_percentual) IS NULL, o.valor_venda, 0)) AS sem_margem
              FROM oportunidades o JOIN etapas e ON e.id = o.etapa_id
+             LEFT JOIN listas tp ON tp.id = o.tipo_produto_id
+             LEFT JOIN listas ml ON ml.id = o.linha_principal_id
              WHERE $v AND $cond AND $w
                AND NOT EXISTS (SELECT 1 FROM oportunidade_ambientes a WHERE a.oportunidade_id = o.id AND a.valor > 0)
              GROUP BY g",
@@ -455,8 +468,15 @@ final class PainelTrafego
         $saida = [];
         foreach (array_unique(array_merge(array_keys($r), array_keys($iv))) as $k) {
             $k = (string) $k;
-            $x = $r[$k] ?? ['vendas' => 0, 'faturamento' => 0.0, 'vendas_anuncio' => 0, 'faturamento_anuncio' => 0.0];
-            $margem = isset($listas[$k]) && $listas[$k]['margem_percentual'] !== null ? (float) $listas[$k]['margem_percentual'] : null;
+            $x = $r[$k] ?? ['vendas' => 0, 'faturamento' => 0.0, 'vendas_anuncio' => 0, 'faturamento_anuncio' => 0.0, 'lucro_anuncio' => 0.0, 'sem_margem' => 0.0];
+            $margemLinha = isset($listas[$k]) && $listas[$k]['margem_percentual'] !== null ? (float) $listas[$k]['margem_percentual'] : null;
+            // Com faturamento de anúncio: média ponderada das margens das vendas (tipo de produto, senão a linha);
+            // parte sem margem nenhuma → "—". Sem faturamento de anúncio: a margem da linha, se houver.
+            if ($x['faturamento_anuncio'] > 0.005) {
+                $margem = $x['sem_margem'] > 0.005 ? null : round($x['lucro_anuncio'] / $x['faturamento_anuncio'] * 100, 2);
+            } else {
+                $margem = $margemLinha;
+            }
             $linha = [
                 'id' => (int) $k,
                 'nome' => $k === '0' ? 'Sem linha' : (string) ($listas[$k]['valor'] ?? 'Linha ' . $k),
